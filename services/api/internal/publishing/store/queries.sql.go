@@ -127,6 +127,32 @@ func (q *Queries) ChangeTime(ctx context.Context, arg ChangeTimeParams) (pgtype.
 	return occurred_at, err
 }
 
+const checkedAt = `-- name: CheckedAt :one
+SELECT checked_at FROM public_menus WHERE restaurant_id = $1
+`
+
+func (q *Queries) CheckedAt(ctx context.Context, restaurantID uuid.UUID) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, checkedAt, restaurantID)
+	var checked_at pgtype.Timestamptz
+	err := row.Scan(&checked_at)
+	return checked_at, err
+}
+
+const clearPublished = `-- name: ClearPublished :exec
+UPDATE media_renditions SET published_name = NULL, published_at = NULL, unused_since = NULL
+WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ClearPublishedParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) ClearPublished(ctx context.Context, arg ClearPublishedParams) error {
+	_, err := q.db.Exec(ctx, clearPublished, arg.RestaurantID, arg.Ids)
+	return err
+}
+
 const closeCategories = `-- name: CloseCategories :exec
 UPDATE publication_categories SET to_version = $1::int
 WHERE restaurant_id = $2 AND to_version IS NULL AND category_id = ANY($3::uuid[])
@@ -173,6 +199,65 @@ type CloseTranslationsParams struct {
 func (q *Queries) CloseTranslations(ctx context.Context, arg CloseTranslationsParams) error {
 	_, err := q.db.Exec(ctx, closeTranslations, arg.VersionNo, arg.RestaurantID, arg.Ids)
 	return err
+}
+
+const deleteOldSnapshots = `-- name: DeleteOldSnapshots :execrows
+DELETE FROM public_snapshots s
+WHERE s.restaurant_id = $1 AND s.created_at < $2::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM public_menus m WHERE m.restaurant_id = s.restaurant_id AND m.snapshot_id = s.id)
+  AND EXISTS (SELECT 1 FROM public_snapshots n
+        WHERE n.restaurant_id = s.restaurant_id AND n.version_no = s.version_no AND (n.created_at, n.id) > (s.created_at, s.id))
+`
+
+type DeleteOldSnapshotsParams struct {
+	RestaurantID uuid.UUID
+	Before       pgtype.Timestamptz
+}
+
+// The snapshots made before @before that are neither live nor the last of their
+// version.
+func (q *Queries) DeleteOldSnapshots(ctx context.Context, arg DeleteOldSnapshotsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldSnapshots, arg.RestaurantID, arg.Before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const expiredPictures = `-- name: ExpiredPictures :many
+SELECT id, published_name FROM media_renditions
+WHERE restaurant_id = $1 AND published_name IS NOT NULL AND unused_since <= $2::timestamptz
+ORDER BY id
+`
+
+type ExpiredPicturesParams struct {
+	RestaurantID uuid.UUID
+	UnusedBefore pgtype.Timestamptz
+}
+
+type ExpiredPicturesRow struct {
+	ID            uuid.UUID
+	PublishedName pgtype.Text
+}
+
+func (q *Queries) ExpiredPictures(ctx context.Context, arg ExpiredPicturesParams) ([]ExpiredPicturesRow, error) {
+	rows, err := q.db.Query(ctx, expiredPictures, arg.RestaurantID, arg.UnusedBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExpiredPicturesRow
+	for rows.Next() {
+		var i ExpiredPicturesRow
+		if err := rows.Scan(&i.ID, &i.PublishedName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertPublication = `-- name: InsertPublication :exec
@@ -241,6 +326,24 @@ func (q *Queries) InsertSnapshot(ctx context.Context, arg InsertSnapshotParams) 
 	return err
 }
 
+const itemInNewestVersion = `-- name: ItemInNewestVersion :one
+SELECT EXISTS (SELECT 1 FROM publication_items
+  WHERE restaurant_id = $1 AND item_id = $2 AND to_version IS NULL)
+`
+
+type ItemInNewestVersionParams struct {
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+}
+
+// Whether the newest version holds the dish.
+func (q *Queries) ItemInNewestVersion(ctx context.Context, arg ItemInNewestVersionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, itemInNewestVersion, arg.RestaurantID, arg.ItemID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const latestPublication = `-- name: LatestPublication :one
 SELECT version_no, branding_revision_id FROM publications
 WHERE restaurant_id = $1
@@ -271,6 +374,26 @@ func (q *Queries) LiveSnapshot(ctx context.Context, restaurantID uuid.UUID) ([]b
 	var sha256 []byte
 	err := row.Scan(&sha256)
 	return sha256, err
+}
+
+const liveVersions = `-- name: LiveVersions :one
+SELECT coalesce(m.version_no, 0)::int AS checked, coalesce(s.version_no, 0)::int AS shown
+FROM public_menus m
+LEFT JOIN public_snapshots s ON s.restaurant_id = m.restaurant_id AND s.id = m.snapshot_id
+WHERE m.restaurant_id = $1
+`
+
+type LiveVersionsRow struct {
+	Checked int32
+	Shown   int32
+}
+
+// The version of the live menu and that of the document it shows; 0: none.
+func (q *Queries) LiveVersions(ctx context.Context, restaurantID uuid.UUID) (LiveVersionsRow, error) {
+	row := q.db.QueryRow(ctx, liveVersions, restaurantID)
+	var i LiveVersionsRow
+	err := row.Scan(&i.Checked, &i.Shown)
+	return i, err
 }
 
 const markChecked = `-- name: MarkChecked :exec
@@ -339,6 +462,24 @@ func (q *Queries) MarkPublished(ctx context.Context, arg MarkPublishedParams) er
 	return err
 }
 
+const markUnused = `-- name: MarkUnused :exec
+UPDATE media_renditions SET unused_since = $1::timestamptz
+WHERE restaurant_id = $2 AND published_name IS NOT NULL AND unused_since IS NULL
+  AND NOT asset_id = ANY($3::uuid[])
+`
+
+type MarkUnusedParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	UsedAssetIds []uuid.UUID
+}
+
+// The day of a picture starts when no live menu uses it any more.
+func (q *Queries) MarkUnused(ctx context.Context, arg MarkUnusedParams) error {
+	_, err := q.db.Exec(ctx, markUnused, arg.Now, arg.RestaurantID, arg.UsedAssetIds)
+	return err
+}
+
 const markUsed = `-- name: MarkUsed :exec
 UPDATE media_renditions SET unused_since = NULL
 WHERE restaurant_id = $1 AND asset_id = ANY($2::uuid[]) AND unused_since IS NOT NULL
@@ -352,6 +493,20 @@ type MarkUsedParams struct {
 func (q *Queries) MarkUsed(ctx context.Context, arg MarkUsedParams) error {
 	_, err := q.db.Exec(ctx, markUsed, arg.RestaurantID, arg.AssetIds)
 	return err
+}
+
+const menuIsLive = `-- name: MenuIsLive :one
+SELECT EXISTS (SELECT 1 FROM publications p JOIN restaurants r ON r.id = p.restaurant_id
+  WHERE p.restaurant_id = $1 AND r.status NOT IN ('paused', 'churned'))
+`
+
+// Whether diners see a menu of the restaurant: it has a version and is not
+// paused or gone.
+func (q *Queries) MenuIsLive(ctx context.Context, restaurantID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, menuIsLive, restaurantID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const menuStanding = `-- name: MenuStanding :one
@@ -385,6 +540,127 @@ func (q *Queries) MenuStanding(ctx context.Context, restaurantID uuid.UUID) (Men
 		&i.Newest,
 	)
 	return i, err
+}
+
+const menusToTryAgain = `-- name: MenusToTryAgain :many
+SELECT p.restaurant_id FROM publications p
+LEFT JOIN public_menus m ON m.restaurant_id = p.restaurant_id
+WHERE p.version_no = (SELECT max(n.version_no) FROM publications n WHERE n.restaurant_id = p.restaurant_id)
+  AND (m.failed_at IS NOT NULL
+    OR p.created_at <= $1::timestamptz AND m.version_no IS DISTINCT FROM p.version_no)
+ORDER BY p.restaurant_id
+`
+
+// The restaurants whose last render failed, or whose newest version was written
+// before @written_before and is not the live one.
+func (q *Queries) MenusToTryAgain(ctx context.Context, writtenBefore pgtype.Timestamptz) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, menusToTryAgain, writtenBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var restaurant_id uuid.UUID
+		if err := rows.Scan(&restaurant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, restaurant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const menusWithSomethingNew = `-- name: MenusWithSomethingNew :many
+
+SELECT m.restaurant_id FROM public_menus m
+WHERE m.snapshot_id IS NOT NULL AND m.failed_at IS NULL
+  AND (EXISTS (SELECT 1 FROM vocab_labels l WHERE l.locale <> 'en' AND l.reviewed_at > m.checked_at)
+    OR EXISTS (SELECT 1 FROM publication_items p
+         JOIN menu_item_revisions r ON r.restaurant_id = p.restaurant_id AND r.id = p.revision_id
+         WHERE p.restaurant_id = m.restaurant_id AND p.to_version IS NULL
+           AND (r.offer_valid_from > m.checked_at AND r.offer_valid_from <= $1::timestamptz
+             OR r.offer_valid_to > m.checked_at AND r.offer_valid_to <= $1::timestamptz)
+           AND EXISTS (SELECT 1 FROM menu_item_revision_offers o
+                 WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id)))
+ORDER BY m.restaurant_id
+`
+
+// What publishing.due does on the worker's role: scans over all live menus that
+// return IDs only, then work on one restaurant at a time.
+// The live menus with an offer that started or ended since they were checked,
+// or a word of Menuly's lists approved since. A failed menu waits for the retry.
+func (q *Queries) MenusWithSomethingNew(ctx context.Context, now pgtype.Timestamptz) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, menusWithSomethingNew, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var restaurant_id uuid.UUID
+		if err := rows.Scan(&restaurant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, restaurant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const offerWindows = `-- name: OfferWindows :many
+SELECT p.item_id, r.offer_valid_from, r.offer_valid_to FROM publication_items p
+JOIN menu_item_revisions r ON r.restaurant_id = p.restaurant_id AND r.id = p.revision_id
+WHERE p.restaurant_id = $1 AND p.from_version <= $2::int
+  AND (p.to_version IS NULL OR p.to_version > $2::int)
+  AND (r.offer_valid_from > $3::timestamptz AND r.offer_valid_from <= $4::timestamptz
+    OR r.offer_valid_to > $3::timestamptz AND r.offer_valid_to <= $4::timestamptz)
+  AND EXISTS (SELECT 1 FROM menu_item_revision_offers o WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id)
+ORDER BY p.item_id
+`
+
+type OfferWindowsParams struct {
+	RestaurantID uuid.UUID
+	VersionNo    int32
+	Since        pgtype.Timestamptz
+	Now          pgtype.Timestamptz
+}
+
+type OfferWindowsRow struct {
+	ItemID         uuid.UUID
+	OfferValidFrom pgtype.Timestamptz
+	OfferValidTo   pgtype.Timestamptz
+}
+
+// The offer windows of the dishes of a version that opened or closed after
+// @since and not after @now.
+func (q *Queries) OfferWindows(ctx context.Context, arg OfferWindowsParams) ([]OfferWindowsRow, error) {
+	rows, err := q.db.Query(ctx, offerWindows,
+		arg.RestaurantID,
+		arg.VersionNo,
+		arg.Since,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OfferWindowsRow
+	for rows.Next() {
+		var i OfferWindowsRow
+		if err := rows.Scan(&i.ItemID, &i.OfferValidFrom, &i.OfferValidTo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const openCategories = `-- name: OpenCategories :many
@@ -646,6 +922,54 @@ func (q *Queries) Renditions(ctx context.Context, arg RenditionsParams) ([]Rendi
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restaurantsWithOldSnapshots = `-- name: RestaurantsWithOldSnapshots :many
+SELECT DISTINCT restaurant_id FROM public_snapshots WHERE created_at < $1::timestamptz ORDER BY restaurant_id
+`
+
+func (q *Queries) RestaurantsWithOldSnapshots(ctx context.Context, before pgtype.Timestamptz) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, restaurantsWithOldSnapshots, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var restaurant_id uuid.UUID
+		if err := rows.Scan(&restaurant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, restaurant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restaurantsWithPublicPictures = `-- name: RestaurantsWithPublicPictures :many
+SELECT DISTINCT restaurant_id FROM media_renditions WHERE published_name IS NOT NULL ORDER BY restaurant_id
+`
+
+func (q *Queries) RestaurantsWithPublicPictures(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, restaurantsWithPublicPictures)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var restaurant_id uuid.UUID
+		if err := rows.Scan(&restaurant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, restaurant_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

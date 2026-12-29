@@ -59,6 +59,7 @@ export function QuickScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
                         key={item.id}
                         item={item}
                         defaultRule={menu.settings.unavailable_default}
+                        live={menu.live}
                         can={can}
                         locked={request.locked}
                         calls={calls}
@@ -80,6 +81,7 @@ export function QuickScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
 function QuickRow({
   item,
   defaultRule,
+  live,
   can,
   locked,
   calls,
@@ -89,6 +91,7 @@ function QuickRow({
 }: {
   item: MenuItem;
   defaultRule: UnavailableRule;
+  live: boolean;
   can: ReturnType<typeof useCan>;
   locked: boolean;
   calls: Calls;
@@ -244,12 +247,14 @@ function QuickRow({
       ) : null}
       {saved ? (
         <p role="status" className="shell-ok">
-          {t("quick.saved")}
+          {t(live ? "save.live" : "quick.saved")}
         </p>
       ) : null}
       {pricesOpen && !locked && can("price") ? (
         <PriceEditor
           value={priceValue}
+          dish={name}
+          live={live}
           onSave={async (body) => {
             const result = await calls.putPrices(item.id, { ...body, version });
             if (result.ok) {

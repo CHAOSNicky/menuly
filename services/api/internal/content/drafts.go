@@ -493,3 +493,15 @@ func RevisionsByID(ctx context.Context, tx pgx.Tx, rid uuid.UUID, ids []uuid.UUI
 	}
 	return out, nil
 }
+
+// OfferNotBelowPrice reports whether an approved offer of the dish that has not
+// ended is not below its price, so that diners do not see it until the price
+// rises.
+func OfferNotBelowPrice(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, now time.Time) (bool, error) {
+	off, err := store.New(tx).OfferNotBelowPrice(ctx, store.OfferNotBelowPriceParams{RestaurantID: rid, ItemID: item,
+		Now: pgtype.Timestamptz{Time: now, Valid: true}})
+	if err != nil {
+		return false, fmt.Errorf("compare the offers with the prices: %w", err)
+	}
+	return off, nil
+}

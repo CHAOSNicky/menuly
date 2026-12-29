@@ -10933,8 +10933,11 @@ components:
     Menu:
       type: object
       additionalProperties: false
-      required: [settings, categories, onboarding]
+      required: [settings, categories, onboarding, live]
       properties:
+        live:
+          type: boolean
+          description: Diners see the menu (it has a version and the restaurant is not paused), so a Save reaches them.
         onboarding:
           type: string
           enum: [open, waiting, ended]
@@ -12123,8 +12126,16 @@ components:
     PriceUpdateResult:
       type: object
       additionalProperties: false
-      required: [version, price_mode, prices]
+      required: [version, price_mode, prices, offers_off]
       properties:
+        offers_off:
+          type: array
+          description: |
+            The dish, when an approved offer of it that has not ended is not below its price: the price is saved, the
+            offer is not shown to diners, and it shows again when the price rises. Otherwise empty.
+          items:
+            type: string
+            format: uuid
         version:
           type: integer
         price_mode:

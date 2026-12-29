@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/branding"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
@@ -229,7 +230,9 @@ func (w *RenderWorker) copyAsset(ctx context.Context, rid, asset uuid.UUID, file
 				return fmt.Errorf("record a public picture: %w", err)
 			}
 		}
-		return nil
+		_, err := audit.Record(ctx, tx, audit.Event{Name: "media.renditions_released", RestaurantID: rid,
+			TargetType: "restaurant", TargetID: rid, Payload: map[string]any{"count": len(files)}})
+		return err
 	})
 }
 

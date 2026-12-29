@@ -22,6 +22,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
@@ -33,6 +34,7 @@ type Handlers struct {
 	Now      func() time.Time    // nil: time.Now
 	Logger   *slog.Logger        // class B events (edit.validation_failed); nil: none
 	Notifier teamchange.Notifier // the Owner's email of the team's changes; nil: none
+	Live     livemenu.Hook       // takes the languages and the approved translations into the live menu; required
 }
 
 func (h *Handlers) now() time.Time {
@@ -51,6 +53,13 @@ func principal(w http.ResponseWriter, r *http.Request) (authz.Principal, bool) {
 		return authz.Principal{}, false
 	}
 	return p, true
+}
+
+// changed takes into the live menu what a approved or switched, as the last
+// call of the transaction. event is the record of the change; the zero ID, when
+// it has several, leaves the version that is written to record it.
+func (h *Handlers) changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, request *uuid.UUID, event uuid.UUID) error {
+	return h.Live.Changed(ctx, tx, rid, livemenu.Change{Kind: livemenu.KindSave, Actor: a, Request: request, EventID: event}, h.now())
 }
 
 // run runs fn in a transaction scoped to the principal's restaurant and answers
@@ -158,8 +167,11 @@ func (h *Handlers) SetEnabled(w http.ResponseWriter, r *http.Request) {
 		if err != nil || event == uuid.Nil {
 			return err
 		}
-		return pass.Tell(ctx, tx, p.RestaurantID, a, teamchange.Change{Kind: teamchange.KindLanguages, SubjectType: "restaurant",
-			SubjectID: p.RestaurantID, EventID: event}, h.now())
+		if err := pass.Tell(ctx, tx, p.RestaurantID, a, teamchange.Change{Kind: teamchange.KindLanguages, SubjectType: "restaurant",
+			SubjectID: p.RestaurantID, EventID: event}, h.now()); err != nil {
+			return err
+		}
+		return h.changed(ctx, tx, p.RestaurantID, a, pass.Request, event)
 	}) {
 		return
 	}
@@ -242,8 +254,12 @@ func (h *Handlers) Save(w http.ResponseWriter, r *http.Request) {
 		if err := invalid(fields); err != nil {
 			return err
 		}
-		out, err = Save(ctx, tx, p.RestaurantID, a, in, h.now())
-		return err
+		if out, err = Save(ctx, tx, p.RestaurantID, a, in, h.now()); err != nil {
+			return err
+		}
+		// a.Request is the request Save checked; during onboarding there is no
+		// version yet, so nothing of it is written.
+		return h.changed(ctx, tx, p.RestaurantID, a, a.Request, uuid.Nil)
 	}) {
 		return
 	}
@@ -319,7 +335,10 @@ func (h *Handlers) batch(w http.ResponseWriter, r *http.Request, withSource bool
 // Check is POST …/translations/{locale}/check.
 func (h *Handlers) Check(w http.ResponseWriter, r *http.Request) {
 	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, a teamchange.Actor, locale string, list []Seen) error {
-		return Check(ctx, tx, p.RestaurantID, a, locale, list, h.now())
+		if err := Check(ctx, tx, p.RestaurantID, a, locale, list, h.now()); err != nil {
+			return err
+		}
+		return h.changed(ctx, tx, p.RestaurantID, a, a.Request, uuid.Nil)
 	})
 }
 
@@ -333,7 +352,10 @@ func (h *Handlers) Discard(w http.ResponseWriter, r *http.Request) {
 // Confirm is POST …/translations/{locale}/confirm: "Still correct".
 func (h *Handlers) Confirm(w http.ResponseWriter, r *http.Request) {
 	h.batch(w, r, true, func(ctx context.Context, tx pgx.Tx, p authz.Principal, a teamchange.Actor, locale string, list []Seen) error {
-		return Confirm(ctx, tx, p.RestaurantID, a, locale, list, h.now())
+		if err := Confirm(ctx, tx, p.RestaurantID, a, locale, list, h.now()); err != nil {
+			return err
+		}
+		return h.changed(ctx, tx, p.RestaurantID, a, a.Request, uuid.Nil)
 	})
 }
 

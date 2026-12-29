@@ -38,7 +38,7 @@ type Handlers struct {
 	Now      func() time.Time // nil: time.Now
 	Logger   *slog.Logger     // class B events (edit.conflict_detected, edit.validation_failed); nil: none
 	Notifier Notifier         // emails of sent requests and of changes requested (Task 6); nil: none
-	Live     livemenu.Hook    // puts the menu an onboarding approval approves live
+	Live     livemenu.Hook    // takes what an onboarding approval and review decisions approve into the live menu; required
 }
 
 func (h *Handlers) now() time.Time {

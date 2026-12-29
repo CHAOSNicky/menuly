@@ -140,14 +140,19 @@ export function PriceFields({
 // the row, and the new `value` replaces what was typed.
 export function PriceEditor({
   value,
+  dish,
+  live,
   onSave,
   onConflict,
 }: {
   value: PriceValue;
+  dish: string;
+  /** Diners see the menu, so a save reaches them. */
+  live: boolean;
   onSave: (body: {
     price_mode: PriceMode;
     prices: PriceUpdateEntry[];
-  }) => Promise<Outcome<unknown>>;
+  }) => Promise<Outcome<{ offers_off: string[] }>>;
   onConflict?: () => void;
 }) {
   const t = useT();
@@ -155,7 +160,7 @@ export function PriceEditor({
   const [rows, setRows] = useState<PriceRow[]>(() => rowsFrom(value.prices));
   const [errors, setErrors] = useState<PriceErrors>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<{ offerHidden: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   // A new `value` (a save answered, or the row was read again) replaces what was typed, in
@@ -168,7 +173,7 @@ export function PriceEditor({
   }
 
   async function submit() {
-    setSaved(false);
+    setSaved(null);
     setProblem(null);
     const built = buildPrices(mode, rows);
     if ("errors" in built) {
@@ -179,7 +184,7 @@ export function PriceEditor({
     setBusy(true);
     try {
       const result = await onSave(built.body);
-      if (result.ok) setSaved(true);
+      if (result.ok) setSaved({ offerHidden: (result.data?.offers_off.length ?? 0) > 0 });
       else if (result.status === 422 && result.errors) setErrors(pricesErrorsFrom(result.errors));
       else if (result.status === 409) {
         setProblem("prices.error.version_conflict");
@@ -201,9 +206,10 @@ export function PriceEditor({
         </p>
       ) : null}
       {saved ? (
-        <p role="status" className="shell-ok">
-          {t("prices.saved")}
-        </p>
+        <div role="status" className="shell-ok">
+          <p>{t(live ? "save.live" : "prices.saved")}</p>
+          {saved.offerHidden ? <p>{t("save.offer_hidden", { dish })}</p> : null}
+        </div>
       ) : null}
       <button type="button" className="auth-primary" disabled={busy} onClick={() => void submit()}>
         {t("prices.save")}

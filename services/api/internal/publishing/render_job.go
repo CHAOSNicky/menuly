@@ -182,8 +182,14 @@ func (w *RenderWorker) swap(ctx context.Context, a RenderArgs, version int32) (m
 		if err != nil {
 			return err
 		}
-		if err := q.MarkUsed(ctx, store.MarkUsedParams{RestaurantID: rid, AssetIds: b.assets}); err != nil {
+		used := append([]uuid.UUID{}, b.assets...) // never NULL: no picture means every one is unused
+		if err := q.MarkUsed(ctx, store.MarkUsedParams{RestaurantID: rid, AssetIds: used}); err != nil {
 			return fmt.Errorf("mark the pictures as used: %w", err)
+		}
+		// The day after which publishing.due removes a picture starts here.
+		if err := q.MarkUnused(ctx, store.MarkUnusedParams{RestaurantID: rid, UsedAssetIds: used,
+			Now: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+			return fmt.Errorf("mark the unused pictures: %w", err)
 		}
 		return w.store(ctx, tx, a, version, b, now, time.Since(started))
 	})
@@ -251,6 +257,9 @@ func (w *RenderWorker) store(ctx context.Context, tx pgx.Tx, a RenderArgs, versi
 	if source.Valid {
 		sourceID = &a.EventID
 	}
+	if err := recordOfferWindows(ctx, tx, rid, version, now); err != nil {
+		return err
+	}
 	live, err := q.LiveSnapshot(ctx, rid)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("load the live snapshot: %w", err)
@@ -286,6 +295,37 @@ func (w *RenderWorker) store(ctx context.Context, tx pgx.Tx, a RenderArgs, versi
 			"public_item_count": b.dishes, "build_ms": took.Milliseconds(), "lag_ms": lag, "source_event_id": sourceID,
 		}})
 	return err
+}
+
+// recordOfferWindows records the offers of the version that started or ended
+// since the menu was last checked, before this render notes its own check; the
+// render lock makes each recorded once.
+func recordOfferWindows(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32, now time.Time) error {
+	q := store.New(tx)
+	since, err := q.CheckedAt(ctx, rid)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !since.Valid {
+		return nil // never shown: nothing changed for a diner
+	}
+	if err != nil {
+		return fmt.Errorf("load the last check: %w", err)
+	}
+	offers, err := q.OfferWindows(ctx, store.OfferWindowsParams{RestaurantID: rid, VersionNo: version, Since: since,
+		Now: pgtype.Timestamptz{Time: now, Valid: true}})
+	if err != nil {
+		return fmt.Errorf("load the offer windows: %w", err)
+	}
+	crossed := func(t pgtype.Timestamptz) bool { return t.Valid && t.Time.After(since.Time) && !t.Time.After(now) }
+	for _, o := range offers {
+		change := "started"
+		if crossed(o.OfferValidTo) {
+			change = "expired"
+		}
+		if _, err := audit.Record(ctx, tx, audit.Event{Name: "offer.window_changed", RestaurantID: rid, TargetType: "item",
+			TargetID: o.ItemID, Payload: map[string]any{"item_id": o.ItemID, "change": change}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // startOnce is what the first public menu of a restaurant starts: the time of

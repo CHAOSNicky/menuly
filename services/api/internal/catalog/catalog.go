@@ -16,9 +16,11 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog/store"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
@@ -47,6 +49,7 @@ type Service struct {
 	Now      func() time.Time    // nil: time.Now
 	Logger   *slog.Logger        // class B events (edit.conflict_detected); nil: none
 	Notifier teamchange.Notifier // the Owner's email of the team's changes; nil: none
+	Live     livemenu.Hook       // takes each change into the live menu; required
 }
 
 // Actor is the user who changes the menu: a restaurant user, or an internal
@@ -79,14 +82,22 @@ func auditCtx(ctx context.Context, a Actor) context.Context {
 
 // change runs one change of the menu: the rule for the team first, so its lock
 // on the restaurant row comes before every other (lock order), then fn in the
-// same transaction.
-func (s *Service) change(ctx context.Context, rid uuid.UUID, a Actor, op teamchange.Op, fn func(tx pgx.Tx, p teamchange.Pass) error) error {
+// same transaction, and last the live menu takes the change (livemenu.Hook).
+// kind is the livemenu kind of the change. fn names in live the audit event of
+// what it changed, and clears live.Kind when it changed nothing.
+func (s *Service) change(ctx context.Context, rid uuid.UUID, a Actor, op teamchange.Op, kind string,
+	fn func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error,
+) error {
 	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
 		p, err := teamchange.Gate(ctx, tx, rid, a, op, s.now())
 		if err != nil {
 			return err
 		}
-		return fn(tx, p)
+		live := livemenu.Change{Kind: kind, Actor: a, Request: p.Request}
+		if err := fn(tx, p, &live); err != nil || live.Kind == "" {
+			return err
+		}
+		return s.Live.Changed(auditCtx(ctx, a), tx, rid, live, s.now())
 	})
 }
 
@@ -151,6 +162,7 @@ type Menu struct {
 	Settings   tenancy.Settings
 	Categories []MenuCategory
 	Onboarding string // teamchange.OnboardingOpen, Waiting or Ended
+	Live       bool   // diners see the menu, so a Save reaches them
 }
 
 // MenuCategory is a category with its items in order.
@@ -179,6 +191,7 @@ type MenuItem struct {
 	Draft              *content.Draft    // the open draft of the governed content, nil without one or for a role that does not edit drafts
 	Approved           *content.Approved // the approved revision, nil without one or for a role that does not edit drafts
 	Photo              *content.Photo    // the photo the dish shows, nil without one or for a role that may not open it
+	OffersOff          bool              // after a price Save: an approved offer is not below its price, so it is not shown
 }
 
 // Menu reads the menu of restaurant rid in a fixed number of queries
@@ -193,6 +206,9 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts, 
 			return err
 		}
 		if m.Onboarding, err = teamchange.State(ctx, tx, rid); err != nil {
+			return err
+		}
+		if m.Live, err = publishing.Live(ctx, tx, rid); err != nil {
 			return err
 		}
 		q := store.New(tx)
@@ -312,9 +328,9 @@ func (s *Service) CreateCategory(ctx context.Context, rid uuid.UUID, a Actor, na
 		return Category{}, s.invalid(ctx, "category", err)
 	}
 	var out Category
-	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
+	err = s.change(ctx, rid, a, teamchange.Op{}, livemenu.KindSave, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		var err error
-		out, err = s.insertCategory(ctx, tx, p, rid, a, clean)
+		out, live.EventID, err = s.insertCategory(ctx, tx, p, rid, a, clean)
 		return err
 	})
 	if err != nil {
@@ -324,29 +340,31 @@ func (s *Service) CreateCategory(ctx context.Context, rid uuid.UUID, a Actor, na
 }
 
 // insertCategory adds the validated name at the end of the menu, inside the
-// transaction of a change.
-func (s *Service) insertCategory(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a Actor, clean string) (Category, error) {
+// transaction of a change; event is its category.created.
+func (s *Service) insertCategory(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a Actor, clean string) (
+	out Category, event uuid.UUID, err error,
+) {
 	q := store.New(tx)
 	menu, err := ensureMenu(ctx, q, rid)
 	if err != nil {
-		return Category{}, err
+		return Category{}, uuid.Nil, err
 	}
 	order, err := q.NextCategoryOrder(ctx, store.NextCategoryOrderParams{RestaurantID: rid, MenuID: menu})
 	if err != nil {
-		return Category{}, fmt.Errorf("next category position: %w", err)
+		return Category{}, uuid.Nil, fmt.Errorf("next category position: %w", err)
 	}
 	row, err := q.InsertCategory(ctx, store.InsertCategoryParams{ID: ids.New(), RestaurantID: rid, MenuID: menu, NameEn: clean,
 		SortOrder: order, Now: ts(s.now())})
 	if err != nil {
-		return Category{}, fmt.Errorf("insert category: %w", err)
+		return Category{}, uuid.Nil, fmt.Errorf("insert category: %w", err)
 	}
-	out := Category{ID: row.ID, Name: row.NameEn, SortOrder: row.SortOrder, Visibility: row.Visibility, Version: row.Version}
-	event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.created", RestaurantID: rid,
+	out = Category{ID: row.ID, Name: row.NameEn, SortOrder: row.SortOrder, Visibility: row.Visibility, Version: row.Version}
+	event, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.created", RestaurantID: rid,
 		TargetType: "category", TargetID: row.ID, Payload: map[string]any{"fields_changed": []string{"name"}}})
 	if err != nil {
-		return Category{}, err
+		return Category{}, uuid.Nil, err
 	}
-	return out, s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", row.ID, event, changed("created"))
+	return out, event, s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", row.ID, event, changed("created"))
 }
 
 // lockCategory loads and locks an unarchived category of the restaurant and
@@ -374,7 +392,7 @@ func (s *Service) RenameCategory(ctx context.Context, rid, cid uuid.UUID, a Acto
 		return 0, s.invalid(ctx, "category", err)
 	}
 	newVersion := version
-	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
+	err = s.change(ctx, rid, a, teamchange.Op{}, livemenu.KindSave, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		q := store.New(tx)
 		requests, err := content.LockTranslationRequests(ctx, tx, rid, nil, []uuid.UUID{cid})
 		if err != nil {
@@ -385,6 +403,7 @@ func (s *Service) RenameCategory(ctx context.Context, rid, cid uuid.UUID, a Acto
 			return err
 		}
 		if cur.NameEn == clean {
+			live.Kind = ""
 			return nil
 		}
 		if err := q.RenameCategory(ctx, store.RenameCategoryParams{RestaurantID: rid, ID: cid, NameEn: clean, Now: ts(s.now())}); err != nil {
@@ -397,6 +416,7 @@ func (s *Service) RenameCategory(ctx context.Context, rid, cid uuid.UUID, a Acto
 		if err != nil {
 			return err
 		}
+		live.EventID = event
 		if err := s.tell(ctx, tx, p, rid, a, teamchange.KindText, "category", cid, event, changed("name")); err != nil {
 			return err
 		}
@@ -423,13 +443,16 @@ func (s *Service) SetCategoryVisibility(ctx context.Context, rid, cid uuid.UUID,
 		return 0, s.invalid(ctx, "category", apperr.Invalid("validation", map[string]string{"visibility": "visibility_invalid"}))
 	}
 	newVersion := version
-	err := s.change(ctx, rid, a, teamchange.Op{Hide: visibility == VisibilityHidden}, func(tx pgx.Tx, p teamchange.Pass) error {
+	err := s.change(ctx, rid, a, teamchange.Op{Hide: visibility == VisibilityHidden}, livemenu.KindFast, func(tx pgx.Tx,
+		p teamchange.Pass, live *livemenu.Change,
+	) error {
 		q := store.New(tx)
 		cur, err := s.lockCategory(ctx, q, rid, cid, version)
 		if err != nil {
 			return err
 		}
 		if cur.Visibility == visibility {
+			live.Kind = ""
 			return nil
 		}
 		if err := q.SetCategoryVisibility(ctx, store.SetCategoryVisibilityParams{RestaurantID: rid, ID: cid, Visibility: visibility,
@@ -442,6 +465,7 @@ func (s *Service) SetCategoryVisibility(ctx context.Context, rid, cid uuid.UUID,
 		if err != nil {
 			return err
 		}
+		live.EventID = event
 		return s.tell(ctx, tx, p, rid, a, teamchange.KindVisibility, "category", cid, event,
 			teamchange.Detail{From: cur.Visibility, To: visibility})
 	})
@@ -457,7 +481,7 @@ func (s *Service) SetCategoryVisibility(ctx context.Context, rid, cid uuid.UUID,
 // restaurant's). It records one category.reordered with the number of
 // categories whose position changed, and nothing when none did.
 func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor, order []uuid.UUID) error {
-	return s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
+	return s.change(ctx, rid, a, teamchange.Op{}, livemenu.KindSave, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		q := store.New(tx)
 		menu, err := ensureMenu(ctx, q, rid)
 		if err != nil {
@@ -500,6 +524,7 @@ func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor,
 			}
 		}
 		if moved == 0 {
+			live.Kind = ""
 			return nil
 		}
 		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.reordered", RestaurantID: rid,
@@ -507,6 +532,7 @@ func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor,
 		if err != nil {
 			return err
 		}
+		live.EventID = event
 		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "menu", menu, event, changed("category_order"))
 	})
 }
@@ -514,7 +540,7 @@ func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor,
 // ArchiveCategory archives a category that has no unarchived item (FR-4.13);
 // a category with items is a 409 category_not_empty. There is no unarchive in T7.
 func (s *Service) ArchiveCategory(ctx context.Context, rid, cid uuid.UUID, a Actor, version int32) error {
-	return s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
+	return s.change(ctx, rid, a, teamchange.Op{}, livemenu.KindSave, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		q := store.New(tx)
 		requests, err := content.LockTranslationRequests(ctx, tx, rid, nil, []uuid.UUID{cid})
 		if err != nil {
@@ -539,6 +565,7 @@ func (s *Service) ArchiveCategory(ctx context.Context, rid, cid uuid.UUID, a Act
 		if err != nil {
 			return err
 		}
+		live.EventID = event
 		if err := s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", cid, event, changed("archived")); err != nil {
 			return err
 		}

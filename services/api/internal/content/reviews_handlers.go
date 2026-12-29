@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -23,7 +24,9 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/content/store"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
@@ -281,7 +284,7 @@ const MaxDecisionsBody = 64 << 10
 
 // DecideReview is POST …/review-requests/{id}/decisions: the Owner or a Manager
 // decides targets of a request of the previous release in the app. All the
-// decisions are applied or none.
+// decisions are applied or none, and what they approve reaches the live menu.
 func (h *Handlers) DecideReview(w http.ResponseWriter, r *http.Request) {
 	q, ok := beginReview(w, r)
 	if !ok {
@@ -319,6 +322,11 @@ func (h *Handlers) DecideReview(w http.ResponseWriter, r *http.Request) {
 	}
 	by := Approver{UserID: q.p.UserID, HasDietary: q.p.Has(authz.ContentDietaryAttributesSet)}
 	if h.run(w, r, q, 0, func(ctx context.Context, tx pgx.Tx) error {
+		// The restaurant first (lock order): the decisions lock requests, dishes
+		// and, last, the publish lock of the live menu.
+		if err := teamchange.Hold(ctx, tx, q.rid); err != nil {
+			return err
+		}
 		row, err := readReview(ctx, store.New(tx), q.rid, q.target)
 		if err != nil {
 			return err
@@ -333,26 +341,41 @@ func (h *Handlers) DecideReview(w http.ResponseWriter, r *http.Request) {
 		}
 		now := h.now()
 		notices, err := DecideReview(ctx, tx, q.rid, q.target, by, in.Evidence.Evidence(), decisions, now)
-		if err != nil || h.Notifier == nil {
+		if err != nil {
 			return err
 		}
-		var translators []uuid.UUID
-		for _, n := range notices {
-			if n.Translation {
-				translators = append(translators, n.Users...)
-				continue
-			}
-			if err := h.Notifier.ChangesRequested(ctx, tx, q.rid, n.Revision, n.Users); err != nil {
-				return err
-			}
+		if err := h.notifyChangesRequested(ctx, tx, q.rid, q.target, notices, now); err != nil {
+			return err
 		}
-		if len(translators) == 0 {
+		if !slices.ContainsFunc(decisions, func(d Decision) bool { return d.Decision == DecisionApproved }) {
 			return nil
 		}
-		return h.Notifier.TranslationChanges(ctx, tx, q.rid, q.target, now, translators)
+		return h.Live.Changed(ctx, tx, q.rid, livemenu.Change{Kind: livemenu.KindSave, Actor: teamchange.Actor{UserID: q.p.UserID}}, now)
 	}) {
 		noContent(w)
 	}
+}
+
+// notifyChangesRequested asks who entered the versions and translations that a
+// decision sent back to change them.
+func (h *Handlers) notifyChangesRequested(ctx context.Context, tx pgx.Tx, rid, request uuid.UUID, notices []ChangesNotice, now time.Time) error {
+	if h.Notifier == nil {
+		return nil
+	}
+	var translators []uuid.UUID
+	for _, n := range notices {
+		if n.Translation {
+			translators = append(translators, n.Users...)
+			continue
+		}
+		if err := h.Notifier.ChangesRequested(ctx, tx, rid, n.Revision, n.Users); err != nil {
+			return err
+		}
+	}
+	if len(translators) == 0 {
+		return nil
+	}
+	return h.Notifier.TranslationChanges(ctx, tx, rid, request, now, translators)
 }
 
 type queueRowJSON struct {

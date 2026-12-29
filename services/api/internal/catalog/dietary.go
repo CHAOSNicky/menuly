@@ -18,6 +18,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
@@ -43,9 +44,14 @@ func (s *Service) WaitingDietary(ctx context.Context, rid uuid.UUID, a Actor) ([
 // ConfirmDietary confirms the details of the versions seen, all or none. A team
 // member records who confirmed, how and when (rec); a restaurant user confirms
 // for themselves and rec is nil. It needs no change request: the record is its
-// own proof, and the Owner is told.
+// own proof, and the Owner is told. The answer a diner reads changes, so the
+// live menu takes it.
 func (s *Service) ConfirmDietary(ctx context.Context, rid uuid.UUID, a Actor, seen []content.Seen, rec *Recorded) error {
 	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+		// The restaurant first (lock order), as every change of the menu.
+		if err := teamchange.Hold(ctx, tx, rid); err != nil {
+			return err
+		}
 		now := s.now()
 		conf := content.Confirmation{By: a.UserID, At: now, Via: content.ViaApp}
 		if rec != nil {
@@ -67,13 +73,18 @@ func (s *Service) ConfirmDietary(ctx context.Context, rid uuid.UUID, a Actor, se
 		if err != nil {
 			return s.invalid(ctx, "revision", err)
 		}
+		live := livemenu.Change{Kind: livemenu.KindSave, Actor: a}
 		for _, c := range confirmed {
 			// A diet confirmation is told in onboarding too (teamchange.KindDietary).
 			if err := s.tell(ctx, tx, teamchange.Pass{}, rid, a, teamchange.KindDietary, "item", c.Item, c.Event, changed("dietary")); err != nil {
 				return err
 			}
+			live.EventID = c.Event
 		}
-		return nil
+		if len(confirmed) == 0 {
+			return nil
+		}
+		return s.Live.Changed(actx, tx, rid, live, now)
 	})
 }
 

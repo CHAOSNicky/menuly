@@ -186,6 +186,7 @@ func (h *Handlers) Menu(w http.ResponseWriter, r *http.Request) {
 			"version": m.Settings.Version},
 		"categories": cats,
 		"onboarding": m.Onboarding,
+		"live":       m.Live,
 	})
 }
 
@@ -589,7 +590,12 @@ func (h *Handlers) UpdatePrices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := toItemJSON(item)
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"version": out.Version, "price_mode": out.PriceMode, "prices": out.Prices})
+	offersOff := []uuid.UUID{}
+	if item.OffersOff {
+		offersOff = append(offersOff, iid)
+	}
+	httpx.WriteJSON(w, http.StatusOK,
+		map[string]any{"version": out.Version, "price_mode": out.PriceMode, "prices": out.Prices, "offers_off": offersOff})
 }
 
 // versionRequest decodes a body of one string field and a version; field is

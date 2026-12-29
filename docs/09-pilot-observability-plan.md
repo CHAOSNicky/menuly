@@ -182,7 +182,8 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | `public_snapshot.rendered` | A | `version_no`, `trigger` (`publish`, `change`, `restore`, `scheduled`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (the change that asked → live; null without one), `source_event_id` (that change, whose row names the person) | PB-6, PB-7, PB-8, PB-9 |
 | `public_snapshot.skipped_no_change` | A | `snapshot_sha256`, `source_event_id` | noise check |
 | `publication.failed` | B + persisted | `version_no` (null when none was read), `stage` (`build`, `validate`, `copy_images`, `write`), `error_code`, `attempt`; the log line adds `restaurant_id` | PB-4, PB-7 |
-| `media.renditions_released` | A | `photo_version_ids[]`, `count` | PH-2 |
+| `media.renditions_released` | A | `count`: the public files made for a picture | PH-2 |
+| `media.renditions_removed` | A (system) | `count`: the public files removed because no live menu used them for 24 hours | storage |
 | `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `paid_lapse_grace_ended`, `internal`, `other`), `paused_by` (`system` for the automatic pause) | OP-1, D-04 |
 | `trial.reminder_sent` | A (system) | `days_before_end`, `channel` (`email`) | D-04 |
 | `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at`; followed by `menu.paused` (automatic, D-04) | D-04 |
@@ -191,7 +192,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 |
 | `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
 | `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
-| `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `scheduled`) | D-20 |
+| `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`); recorded by the render that shows the change | D-20 |
 | `publication.photo_blocked` (next phase, D-182) | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |

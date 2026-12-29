@@ -18,6 +18,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -301,10 +302,14 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 		RestaurantID: rid, ID: id}); err != nil {
 		return none, fmt.Errorf("close the import: %w", err)
 	}
-	if _, err := audit.Default.Record(ctx, tx, audit.Event{Name: "import.applied", RestaurantID: rid, TargetType: "menu_import",
+	event, err = audit.Default.Record(ctx, tx, audit.Event{Name: "import.applied", RestaurantID: rid, TargetType: "menu_import",
 		TargetID: id, Payload: map[string]any{"categories": out.Sections, "items": out.Dishes, "translations": out.Translations,
-			"not_added": len(out.NotAdded)}}); err != nil {
+			"not_added": len(out.NotAdded)}})
+	if err != nil {
 		return none, err
 	}
-	return out, nil
+	// Last: what the import approved reaches the live menu (the menu's writers
+	// and this one share it).
+	return out, s.Menu.Live.Changed(ctx, tx, rid,
+		livemenu.Change{Kind: livemenu.KindSave, Actor: a, Request: pass.Request, EventID: event}, now)
 }

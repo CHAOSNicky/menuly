@@ -16,6 +16,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
@@ -114,7 +115,9 @@ func (f *migFx) asOwner(rid uuid.UUID, fn func(ctx context.Context, tx pgx.Tx) e
 		func(tx pgx.Tx) error { return fn(f.ownerCtx(), tx) })
 }
 
-func (f *migFx) catalogSvc() *catalog.Service { return &catalog.Service{Pool: f.d.Pools.Tenant} }
+func (f *migFx) catalogSvc() *catalog.Service {
+	return &catalog.Service{Pool: f.d.Pools.Tenant, Live: &publishing.Service{}}
+}
 
 func (f *migFx) validContent(c content.ItemContent) content.ItemContent {
 	f.t.Helper()

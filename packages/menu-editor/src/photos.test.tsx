@@ -239,6 +239,19 @@ describe("the Photos page", () => {
     await waitFor(() => expect(document.activeElement).toBe(dishOf("cup.jpg")));
   });
 
+  it("on a live menu says that diners see the photos within a minute", async () => {
+    show({
+      [`GET ${base}/menu`]: { body: { ...withPhotos({}), onboarding: "ended", live: true } },
+      [`POST ${base}/photos`]: { status: 204 },
+    });
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    tick();
+    fireEvent.click(save());
+    expect(await screen.findByText(en["save.live"])).toBeDefined();
+  });
+
   it("saves every photo at once, shows the new pictures and empties New", async () => {
     let body = withPhotos({ [item.dosa]: photoOf(700) });
     const seen = show({

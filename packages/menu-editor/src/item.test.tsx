@@ -191,6 +191,7 @@ describe("item form", () => {
                   amount_paise: 3500 * puts,
                 },
               ],
+              offers_off: [],
             },
           };
         },

@@ -514,7 +514,7 @@ ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
 -- with the same id ([R]: keyed by entry id, not position, so a reorder or a removed entry can never move an
 -- offer to another price). Rendering [R]: an offer is shown only inside its validity window, only while its entry
 -- exists and only while the offer amount is below the entry's current amount; otherwise it is hidden and flagged
--- for review (reconciliation check offer_entry_valid). publishing.offer_window re-renders the public snapshot
+-- for review (reconciliation check offer_entry_valid). publishing.due re-renders the public snapshot
 -- when a window opens or closes.
 CREATE TABLE menu_item_revision_offers (
   restaurant_id      uuid NOT NULL,
@@ -1110,7 +1110,7 @@ The render (doc 03 §7.2) takes `pg_advisory_xact_lock` on `render:{restaurant}`
 
 The public read path uses its own role `app_public` **[R]** and a read-only repository. It selects only `restaurants (id, slug, status)`, `restaurant_slug_history`, `qr_codes`, `public_menus (restaurant_id, snapshot_id)` and `public_snapshots (id, restaurant_id, sha256, document)`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its restaurant's `public_menus.snapshot_id` points to it; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
 
-Retention **[R]**: versions, their rows and the `publish` and `restore` snapshots are kept for the life of the account (rollback history, D-62); `change` and `scheduled` snapshots older than 90 days are pruned except the current one (each is reproducible from its version and the audit log).
+Retention **[R]**: versions and their rows are kept for the life of the account (rollback history, D-62). Snapshots over 90 days old that are neither live nor the last of their version are removed by `publishing.due` (each is reproducible from its version and the audit log).
 
 ### 3.9 Analytics
 

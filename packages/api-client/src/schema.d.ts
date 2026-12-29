@@ -6206,6 +6206,8 @@ export interface components {
             version: number;
         };
         Menu: {
+            /** @description Diners see the menu (it has a version and the restaurant is not paused), so a Save reaches them. */
+            live: boolean;
             /**
              * @description The team prepares the menu; it waits for the restaurant's approval; or onboarding has ended.
              * @enum {string}
@@ -6901,6 +6903,11 @@ export interface components {
             version: number;
         };
         PriceUpdateResult: {
+            /**
+             * @description The dish, when an approved offer of it that has not ended is not below its price: the price is saved, the
+             *     offer is not shown to diners, and it shows again when the price rises. Otherwise empty.
+             */
+            offers_off: string[];
             version: number;
             /** @enum {string} */
             price_mode: "listed" | "on_request";

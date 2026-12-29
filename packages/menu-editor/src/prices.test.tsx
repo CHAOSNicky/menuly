@@ -16,8 +16,9 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-const ok: Outcome = { ok: true, status: 200, code: undefined, errors: undefined, data: undefined };
-const fail = (status: number, code?: string, errors?: Record<string, string>): Outcome => ({
+type Saved = Outcome<{ offers_off: string[] }>;
+const ok: Saved = { ok: true, status: 200, code: undefined, errors: undefined, data: undefined };
+const fail = (status: number, code?: string, errors?: Record<string, string>): Saved => ({
   ok: false,
   status,
   code,
@@ -30,13 +31,19 @@ const full = { id: "e2", label_code: "full", label_custom: null, amount_paise: 1
 
 function editor(
   value: PriceValue,
-  onSave: (body: unknown) => Promise<Outcome>,
+  onSave: (body: unknown) => Promise<Saved>,
   onConflict?: () => void,
 ) {
   const { client } = scripted({ "GET /api/auth/session": session(OWNER_CAPS) });
   return renderAt(
     <AuthGate app="restaurant" client={client}>
-      <PriceEditor value={value} onSave={onSave} {...(onConflict ? { onConflict } : {})} />
+      <PriceEditor
+        value={value}
+        dish="Filter Coffee"
+        live={false}
+        onSave={onSave}
+        {...(onConflict ? { onConflict } : {})}
+      />
     </AuthGate>,
     "/",
   );
@@ -170,7 +177,12 @@ describe("price editor", () => {
           <button type="button" onClick={() => setValue(stored)}>
             Reload
           </button>
-          <PriceEditor value={value} onSave={() => Promise.resolve(ok)} />
+          <PriceEditor
+            value={value}
+            dish="Filter Coffee"
+            live={false}
+            onSave={() => Promise.resolve(ok)}
+          />
         </>
       );
     }

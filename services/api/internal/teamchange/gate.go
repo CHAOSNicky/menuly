@@ -151,6 +151,16 @@ func Gate(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, op Op, now tim
 	return pass, nil
 }
 
+// Hold locks the restaurant row, as Gate does for a change that does not write
+// it, for a change that needs no gate: the restaurant comes first in the lock
+// order, and the publish lock last.
+func Hold(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
+	if _, err := store.New(tx).OnboardingStateShared(ctx, rid); err != nil {
+		return fmt.Errorf("lock restaurant: %w", err)
+	}
+	return nil
+}
+
 // Where the restaurant's onboarding stands, as the menu read gives it.
 const (
 	OnboardingOpen    = "open"    // the team prepares the menu

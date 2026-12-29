@@ -73,6 +73,15 @@ describe("the restaurant's one Save", () => {
     expect(await screen.findByText("Saved. The menu is not live yet.")).toBeDefined();
   });
 
+  it("after Save on a live menu it says diners see it within a minute", async () => {
+    renderForm(
+      { [`POST ${base}/items/${item.dosa}/revisions`]: saved },
+      { itemId: item.dosa, menuBody: menu({ onboarding: "ended", live: true }) },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved. Diners see it within a minute.")).toBeDefined();
+  });
+
   it("a stale save keeps the typed text and explains", async () => {
     let reads = 0;
     renderForm(

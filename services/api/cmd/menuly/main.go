@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -276,19 +277,23 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if cfg.SarvamURL != "" {
 		provider.BaseURL = cfg.SarvamURL
 	}
+	river.AddWorker(workers, &publishing.DueWorker{Pool: pools.Platform, Queue: queue, Storage: storage, Dir: cfg.MediaDir,
+		Logger: logger, Now: time.Now})
 	// Without a key the reader fails each page with provider_not_configured.
 	river.AddWorker(workers, &menuimport.ReadWorker{Pool: pools.Platform, Storage: storage, Queue: queue, Logger: logger,
 		Extractor: provider, Provider: "sarvam", Model: sarvam.ExtractModel})
 	river.AddWorker(workers, &menuimport.TranslateWorker{Pool: pools.Platform, Queue: queue, Logger: logger,
 		Translator: provider, Provider: "sarvam", Model: sarvam.TranslateModel})
 	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9), the
-	// ordering jobs every minute and daily at 03:30.
+	// ordering jobs every minute and daily at 03:30, publishing.due every
+	// minute, every 15 minutes and daily at 03:45.
 	identity.RegisterJobs(workers, pools.Platform, logger)
 	ordering.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,
 		func(ctx context.Context) error { return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) },
 		func(ctx context.Context) error {
-			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop, append(identity.PeriodicJobs(), ordering.PeriodicJobs()...)...)
+			periodic := slices.Concat(identity.PeriodicJobs(), ordering.PeriodicJobs(), publishing.PeriodicJobs())
+			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop, periodic...)
 		},
 	)
 	logger.Info("stopped")

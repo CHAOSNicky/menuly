@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/photos/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
@@ -33,6 +34,7 @@ type Service struct {
 	Storage  media.Storage       // nil: object storage is not configured
 	Now      func() time.Time    // nil: time.Now
 	Notifier teamchange.Notifier // the Owner's email of the team's changes; nil: none
+	Live     livemenu.Hook       // takes the approved photos into the live menu; required
 }
 
 func (s *Service) now() time.Time {
@@ -62,7 +64,10 @@ func (s *Service) Save(ctx context.Context, rid uuid.UUID, a teamchange.Actor, t
 		if err != nil {
 			return err
 		}
-		return content.SetPhotos(ctx, tx, p, rid, a, locked, terms, changes, now)
+		if err := content.SetPhotos(ctx, tx, p, rid, a, locked, terms, changes, now); err != nil {
+			return err
+		}
+		return s.Live.Changed(ctx, tx, rid, livemenu.Change{Kind: livemenu.KindSave, Actor: a, Request: p.Request}, now)
 	})
 }
 

@@ -18,9 +18,11 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 )
 
@@ -58,6 +60,7 @@ type Restaurants struct {
 	// transaction.
 	Members *Members
 	Now     func() time.Time
+	Live    livemenu.Hook // renders the live menu again after a change of the address; required
 }
 
 func (r *Restaurants) now() time.Time {
@@ -515,9 +518,15 @@ func (r *Restaurants) UpdateProfile(ctx context.Context, rid, actor uuid.UUID, i
 			}
 			newVersion = version + 1
 		}
-		_, err = audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "profile.updated", RestaurantID: rid,
+		event, err := audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "profile.updated", RestaurantID: rid,
 			TargetType: "restaurant", TargetID: rid, Payload: map[string]any{"fields_changed": changed}})
-		return err
+		if err != nil {
+			return err
+		}
+		// The address a diner reads is rendered from the profile, not held by a
+		// version.
+		return r.Live.Changed(ctx, tx, rid,
+			livemenu.Change{Kind: livemenu.KindFast, Actor: teamchange.Actor{UserID: actor}, EventID: event}, now)
 	})
 	if err != nil {
 		return 0, err

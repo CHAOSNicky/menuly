@@ -1362,6 +1362,32 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.7: an offer of a dish of the live menu started or ended.
+		Name: "offer.window_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["item_id", "change"],
+  "properties": {
+    "item_id": ` + uuidSchema + `,
+    "change": {"enum": ["started", "expired"]}
+  }
+}`,
+	},
+	publicFiles("media.renditions_released"),
+	publicFiles("media.renditions_removed"),
+}
+
+// publicFiles is an event of doc 09 §4.7 about the public files of pictures: how
+// many were made or removed.
+func publicFiles(name string) Definition {
+	return Definition{Name: name, Class: ClassAudit, Version: 1, Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["count"],
+  "properties": {"count": {"type": "integer", "minimum": 1}}
+}`}
 }
 
 const uuidSchema = `{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}`

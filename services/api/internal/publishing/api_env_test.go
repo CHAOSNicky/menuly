@@ -31,6 +31,7 @@ type client struct {
 	user      uuid.UUID
 	app       identity.App
 	raw, csrf string
+	request   string // the recorded request that the team's changes name; "": none
 }
 
 type apiEnv struct {
@@ -135,6 +136,9 @@ func (a *apiEnv) send(c *client, method, path string, body any, check bool) *htt
 	req.Header.Set("Cookie", identity.CookieName(c.app)+"="+c.raw)
 	req.Header.Set("Origin", "https://"+host(c.app))
 	req.Header.Set("X-Menuly-CSRF", c.csrf)
+	if c.request != "" {
+		req.Header.Set("X-Menuly-Change-Request", c.request)
+	}
 	rec := httptest.NewRecorder()
 	a.h.ServeHTTP(rec, req)
 	if check {

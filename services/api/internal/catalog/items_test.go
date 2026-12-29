@@ -15,6 +15,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 )
 
 // dosa is the content of a new item as a request sends it.
@@ -701,7 +702,7 @@ func TestMenuReadQueryCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	svc := &catalog.Service{Pool: pool}
+	svc := &catalog.Service{Pool: pool, Live: &publishing.Service{}}
 	m, err := svc.Menu(ctx, restA, catalog.Actor{UserID: owner.user}, true, true)
 	if err != nil {
 		t.Fatal(err)

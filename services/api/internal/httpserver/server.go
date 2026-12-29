@@ -12,7 +12,9 @@ package httpserver
 import (
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -25,6 +27,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
@@ -161,7 +164,14 @@ func APIRoutes(d Deps) (Routes, error) {
 	authRoutes(routes.App, cfg, enqueue)
 	members := &tenancy.MemberHandlers{Members: &tenancy.Members{Pool: cfg.Pool, EnqueueAuthEmail: enqueue}, Keys: d.Keys}
 	memberRoutes(routes.App, members)
-	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members},
+	// The live menu: what a change of the menu, an approval or a Publish puts
+	// out, and what the worker renders. It queues on the client of the uploads,
+	// set below.
+	live := &publishing.Service{Pool: cfg.Pool, Now: d.Now}
+	if live.Now == nil {
+		live.Now = time.Now
+	}
+	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members, Live: live},
 		Members: members.Members, Keys: d.Keys, Domain: d.Config.Domain}
 	restaurantRoutes(routes.App, restaurants)
 	notifier := d.ReviewNotifier
@@ -171,18 +181,12 @@ func APIRoutes(d Deps) (Routes, error) {
 			return Routes{}, fmt.Errorf("review email queue: %w", err)
 		}
 	}
-	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}}
+	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}}
 	catalogRoutes(routes.App, menu)
-	// The live menu: what an approval or a Publish puts out, and what the worker
-	// renders. It queues on the client of the uploads, set below.
-	live := &publishing.Service{Pool: cfg.Pool, Now: d.Now}
-	if live.Now == nil {
-		live.Now = time.Now
-	}
 	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}
 	contentRoutes(routes.App, revisions)
 	publicationRoutes(routes.App, &publishing.Handlers{Service: live})
-	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
+	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}
 	translationRoutes(routes.App, translations)
 	noticeRoutes(routes.App, &teamchange.NoticeHandlers{Pool: cfg.Pool})
 	uploads := &media.Handlers{Service: &media.Service{Pool: cfg.Pool, Storage: d.Storage}}
@@ -197,11 +201,18 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	photoUploadRoutes(routes.App, uploads)
 	brandingUploadRoutes(routes.App, uploads)
-	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier}}
+	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier, Live: live}}
 	photoRoutes(routes.App, pictures)
 	brand := &branding.Handlers{Service: &branding.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier,
-		AfterSave: content.BrandingSaved}}
+		AfterSave: content.BrandingSaved, Live: live}}
 	brandingRoutes(routes.App, brand)
+	// menuimport takes the live menu of the menu service it writes with.
+	if err := requireLive(map[string]livemenu.Hook{
+		"catalog": menu.Service.Live, "content": revisions.Live, "translation": translations.Live, "photos": pictures.Service.Live,
+		"branding": brand.Service.Live, "tenancy": restaurants.Restaurants.Live,
+	}); err != nil {
+		return Routes{}, err
+	}
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
@@ -248,6 +259,17 @@ func APIRoutes(d Deps) (Routes, error) {
 		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
+}
+
+// requireLive refuses a service that changes the menu and has no live menu to
+// take the change into: it fails at startup, not at a request.
+func requireLive(writers map[string]livemenu.Hook) error {
+	for _, name := range slices.Sorted(maps.Keys(writers)) {
+		if writers[name] == nil {
+			return fmt.Errorf("%s: no live menu to take its changes into", name)
+		}
+	}
+	return nil
 }
 
 // publicationRoutes declares the restaurant's own publication (D-42, D-116):

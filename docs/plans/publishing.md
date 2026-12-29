@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 5 (every change goes live).
-- **Checks:** Tasks 1 to 4: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1; `pnpm check` and the Playwright journeys (Chromium) passed in Task 4.
+- **Next action:** Build, Task 6 (going back to an earlier version).
+- **Checks:** Tasks 1 to 5: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1; `pnpm check` passed in Task 5; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
 
 ## Global Constraints
 
@@ -247,9 +247,9 @@ When an Owner or Manager publishes their own menu, photos and branding of the te
 
 `publishing.due`, every minute, queues a render for each live menu with an offer that starts or ends between `checked_at` and now, or with a word of Menuly's lists approved since `checked_at`; and every 15 minutes for each restaurant whose last render failed or whose newest version is not live after 10 minutes. Daily at 03:45: it removes published pictures that no live menu has used for 24 hours, and snapshots over 90 days old that are neither live nor the last of their version.
 
-- [ ] Failing tests: `TestEveryWriterPublishes` (a table with one case per restaurant and team route that changes the menu: afterwards `Drift` is empty and one render job waits; the test walks the route table and fails on an unsafe menu route without a case); `TestRefusedChangeQueuesNothing`; `TestHideByTheTeamNeedsNoRequest`; `TestOfferStartsAndEnds`; `TestApprovedWordReachesLiveMenus`; `TestFailedMenuIsTriedAgain` (first publication and later change); `TestPriceAtOrBelowOffer` (saved; `offers_off` holds the dish; the public answer has no offer; it returns when the price rises); `TestUnusedPictureLeavesAfterADay`, `TestPictureOfAnotherMenuStays`; `TestOldSnapshotsGo`.
-- [ ] The `in_published_baseline` of the price and mark events tells the truth.
-- [ ] Texts: after a Save on a live menu "Saved. Diners see it within a minute."; "The offer on {dish} is hidden: it is not below the new price." Commit, push.
+- [x] Failing tests: `TestEveryWriterPublishes` (a table with one case per restaurant and team route that changes the menu: afterwards `Drift` is empty and one render job waits; the test walks the route table and fails on an unsafe menu route without a case); `TestRefusedChangeQueuesNothing`; `TestHideByTheTeamNeedsNoRequest`; `TestOfferStartsAndEnds`; `TestApprovedWordReachesLiveMenus`; `TestFailedMenuIsTriedAgain` (first publication and later change); `TestPriceAtOrBelowOffer` (saved; `offers_off` holds the dish; the public answer has no offer; it returns when the price rises); `TestUnusedPictureLeavesAfterADay`, `TestPictureOfAnotherMenuStays`; `TestOldSnapshotsGo`.
+- [x] The `in_published_baseline` of the price and mark events tells the truth.
+- [x] Texts: after a Save on a live menu "Saved. Diners see it within a minute."; "The offer on {dish} is hidden: it is not below the new price." Commit, push.
 
 ### Task 6: Going back to an earlier version
 
@@ -368,3 +368,9 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - `TestPublicMenuOfItsOwnHostOnly` (Task 3) also failed without this change, by the order of a Go map; its last step now sets what it needs.
 - `publishing.First` is a method of `publishing.Service`, which holds the job queue.
 - After review: a menu a diner would see empty is refused by Publish, send and approval; new tests failed first, and the checks above and the onboarding-approval journey passed again.
+
+**Task 5, every change goes live:**
+
+- The writer, price and due-job tests and the screen tests fail without the code (the due job's were shown to fail by switching it off), and pass with it. All Go packages passed with `-race`, with `make go-lint` and `make sqlc-check`; `pnpm check` passed; the one-save and quick-update journeys passed in Chromium at both widths. `make rlscheck`: not run (no migration change).
+- `TestEveryWriterPublishes` walks the route table, so a new route that changes something needs a case or a reason.
+- A restaurant that is paused reads as not live, so its Save says the menu is not live yet.

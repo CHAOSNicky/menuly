@@ -506,10 +506,12 @@ function ItemFormBody({
         // Until a Save succeeds, their photo stays in sight beside the picked one.
         setConflict(false);
         if (creating) {
-          setNotice(api === "restaurant" ? "save.not_live" : "item.created");
+          setNotice(
+            menu.live ? "save.live" : api === "restaurant" ? "save.not_live" : "item.created",
+          );
           onSaved?.((result.data as MenuItem).id);
         } else if ((result.data as Draft | undefined)?.state === "approved") {
-          onFlash({ key: "save.not_live", ok: true });
+          onFlash({ key: menu.live ? "save.live" : "save.not_live", ok: true });
           readAgain();
         } else if (newPhoto) {
           // Read again: the text may have kept the state it had.
@@ -776,6 +778,8 @@ function ItemFormBody({
         <fieldset className="menu-lock" disabled={request.locked}>
           <PriceEditor
             value={savedPrices?.value ?? priceValue}
+            dish={item.name || t("menu.item.untitled")}
+            live={menu.live}
             onConflict={reload}
             onSave={async (body) => {
               const result = await calls.putPrices(item.id, {

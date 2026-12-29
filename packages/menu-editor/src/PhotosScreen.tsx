@@ -148,7 +148,9 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
         // A dish chosen before the menu is read again waits for it.
         setOutdated(current);
         setTicked(null);
-        setNotice(api === "restaurant" ? "save.not_live" : "photo.saved");
+        setNotice(
+          current.live ? "save.live" : api === "restaurant" ? "save.not_live" : "photo.saved",
+        );
         setSaved((n) => n + 1);
         reload();
         return;

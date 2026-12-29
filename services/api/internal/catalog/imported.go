@@ -44,7 +44,7 @@ func (s *Service) AddSection(ctx context.Context, tx pgx.Tx, p teamchange.Pass, 
 	if err != nil {
 		return uuid.Nil, s.invalid(ctx, "category", err)
 	}
-	c, err := s.insertCategory(ctx, tx, p, rid, a, clean)
+	c, _, err := s.insertCategory(ctx, tx, p, rid, a, clean)
 	return c.ID, err
 }
 
@@ -55,5 +55,6 @@ func (s *Service) AddItem(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid
 	if err != nil {
 		return MenuItem{}, err
 	}
-	return s.insertItem(ctx, tx, p, rid, a, in, prices, c, viaImport)
+	out, _, err := s.insertItem(ctx, tx, p, rid, a, in, prices, c, viaImport)
+	return out, err
 }

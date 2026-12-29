@@ -191,3 +191,94 @@ WHERE id = @restaurant_id AND status = 'onboarding';
 -- name: ChangeTime :one
 -- When the change that asked for a render was recorded.
 SELECT occurred_at FROM audit_logs WHERE restaurant_id = @restaurant_id::uuid AND event_id = @event_id;
+
+-- name: ItemInNewestVersion :one
+-- Whether the newest version holds the dish.
+SELECT EXISTS (SELECT 1 FROM publication_items
+  WHERE restaurant_id = @restaurant_id AND item_id = @item_id AND to_version IS NULL);
+
+-- name: MenuIsLive :one
+-- Whether diners see a menu of the restaurant: it has a version and is not
+-- paused or gone.
+SELECT EXISTS (SELECT 1 FROM publications p JOIN restaurants r ON r.id = p.restaurant_id
+  WHERE p.restaurant_id = @restaurant_id AND r.status NOT IN ('paused', 'churned'));
+
+-- What publishing.due does on the worker's role: scans over all live menus that
+-- return IDs only, then work on one restaurant at a time.
+
+-- name: MenusWithSomethingNew :many
+-- The live menus with an offer that started or ended since they were checked,
+-- or a word of Menuly's lists approved since. A failed menu waits for the retry.
+SELECT m.restaurant_id FROM public_menus m
+WHERE m.snapshot_id IS NOT NULL AND m.failed_at IS NULL
+  AND (EXISTS (SELECT 1 FROM vocab_labels l WHERE l.locale <> 'en' AND l.reviewed_at > m.checked_at)
+    OR EXISTS (SELECT 1 FROM publication_items p
+         JOIN menu_item_revisions r ON r.restaurant_id = p.restaurant_id AND r.id = p.revision_id
+         WHERE p.restaurant_id = m.restaurant_id AND p.to_version IS NULL
+           AND (r.offer_valid_from > m.checked_at AND r.offer_valid_from <= @now::timestamptz
+             OR r.offer_valid_to > m.checked_at AND r.offer_valid_to <= @now::timestamptz)
+           AND EXISTS (SELECT 1 FROM menu_item_revision_offers o
+                 WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id)))
+ORDER BY m.restaurant_id;
+
+-- name: MenusToTryAgain :many
+-- The restaurants whose last render failed, or whose newest version was written
+-- before @written_before and is not the live one.
+SELECT p.restaurant_id FROM publications p
+LEFT JOIN public_menus m ON m.restaurant_id = p.restaurant_id
+WHERE p.version_no = (SELECT max(n.version_no) FROM publications n WHERE n.restaurant_id = p.restaurant_id)
+  AND (m.failed_at IS NOT NULL
+    OR p.created_at <= @written_before::timestamptz AND m.version_no IS DISTINCT FROM p.version_no)
+ORDER BY p.restaurant_id;
+
+-- name: CheckedAt :one
+SELECT checked_at FROM public_menus WHERE restaurant_id = @restaurant_id;
+
+-- name: OfferWindows :many
+-- The offer windows of the dishes of a version that opened or closed after
+-- @since and not after @now.
+SELECT p.item_id, r.offer_valid_from, r.offer_valid_to FROM publication_items p
+JOIN menu_item_revisions r ON r.restaurant_id = p.restaurant_id AND r.id = p.revision_id
+WHERE p.restaurant_id = @restaurant_id AND p.from_version <= @version_no::int
+  AND (p.to_version IS NULL OR p.to_version > @version_no::int)
+  AND (r.offer_valid_from > @since::timestamptz AND r.offer_valid_from <= @now::timestamptz
+    OR r.offer_valid_to > @since::timestamptz AND r.offer_valid_to <= @now::timestamptz)
+  AND EXISTS (SELECT 1 FROM menu_item_revision_offers o WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id)
+ORDER BY p.item_id;
+
+-- name: RestaurantsWithPublicPictures :many
+SELECT DISTINCT restaurant_id FROM media_renditions WHERE published_name IS NOT NULL ORDER BY restaurant_id;
+
+-- name: LiveVersions :one
+-- The version of the live menu and that of the document it shows; 0: none.
+SELECT coalesce(m.version_no, 0)::int AS checked, coalesce(s.version_no, 0)::int AS shown
+FROM public_menus m
+LEFT JOIN public_snapshots s ON s.restaurant_id = m.restaurant_id AND s.id = m.snapshot_id
+WHERE m.restaurant_id = @restaurant_id;
+
+-- name: MarkUnused :exec
+-- The day of a picture starts when no live menu uses it any more.
+UPDATE media_renditions SET unused_since = @now::timestamptz
+WHERE restaurant_id = @restaurant_id AND published_name IS NOT NULL AND unused_since IS NULL
+  AND NOT asset_id = ANY(@used_asset_ids::uuid[]);
+
+-- name: ExpiredPictures :many
+SELECT id, published_name FROM media_renditions
+WHERE restaurant_id = @restaurant_id AND published_name IS NOT NULL AND unused_since <= @unused_before::timestamptz
+ORDER BY id;
+
+-- name: ClearPublished :exec
+UPDATE media_renditions SET published_name = NULL, published_at = NULL, unused_since = NULL
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: RestaurantsWithOldSnapshots :many
+SELECT DISTINCT restaurant_id FROM public_snapshots WHERE created_at < @before::timestamptz ORDER BY restaurant_id;
+
+-- name: DeleteOldSnapshots :execrows
+-- The snapshots made before @before that are neither live nor the last of their
+-- version.
+DELETE FROM public_snapshots s
+WHERE s.restaurant_id = @restaurant_id AND s.created_at < @before::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM public_menus m WHERE m.restaurant_id = s.restaurant_id AND m.snapshot_id = s.id)
+  AND EXISTS (SELECT 1 FROM public_snapshots n
+        WHERE n.restaurant_id = s.restaurant_id AND n.version_no = s.version_no AND (n.created_at, n.id) > (s.created_at, s.id));

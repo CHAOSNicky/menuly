@@ -14,7 +14,10 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog/store"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 )
@@ -78,10 +81,11 @@ func sameEntry(e, s PriceEntry) bool {
 // ID of this item is updated in place, so edits and reorders keep the ID that
 // offers key on (T8); an entry without an ID is new; a stored entry the
 // request does not list is deleted. An ID that is not this item's is 422
-// `prices[i].id: entry_unknown`. All of it is one transaction, and the
-// deferred trigger of the entry rules is the last guard. A request that
-// changes nothing returns the item as it is: no version, no event. It does not
-// touch the item's draft.
+// `prices[i].id: entry_unknown`. A price may fall to or below an offer: it is
+// saved, the offer stops showing and OffersOff tells the person. All of it is
+// one transaction, and the deferred trigger of the entry rules is the last
+// guard. A request that changes nothing returns the item as it is: no version,
+// no event. It does not touch the item's draft.
 func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor, mode string, entries []PriceEntry, version int32) (MenuItem, error) {
 	dup := map[string]string{}
 	seen := map[uuid.UUID]bool{}
@@ -104,7 +108,7 @@ func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor,
 	}
 
 	var out MenuItem
-	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, livemenu.KindFast, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		q := store.New(tx)
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
@@ -134,8 +138,10 @@ func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor,
 			changed = !sameEntry(clean[i], before[i])
 		}
 		if !changed {
+			live.Kind = ""
 			out = MenuItem{ID: iid, CategoryID: cur.CategoryID, PriceMode: cur.PriceMode, Prices: before, Version: cur.Version}
-			return nil
+			out.OffersOff, err = content.OfferNotBelowPrice(ctx, tx, rid, iid, s.now())
+			return err
 		}
 		keep := map[uuid.UUID]bool{}
 		for _, e := range clean {
@@ -171,12 +177,20 @@ func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor,
 			return fmt.Errorf("set price mode: %w", err)
 		}
 		out = MenuItem{ID: iid, CategoryID: cur.CategoryID, PriceMode: mode, Prices: after, Version: cur.Version + 1}
-		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.prices_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
-			Payload: map[string]any{"before": priceList(before), "after": priceList(after), "price_mode_before": cur.PriceMode,
-				"price_mode_after": mode, "in_published_baseline": false}})
+		if out.OffersOff, err = content.OfferNotBelowPrice(ctx, tx, rid, iid, s.now()); err != nil {
+			return err
+		}
+		published, err := publishing.Published(ctx, tx, rid, iid)
 		if err != nil {
 			return err
 		}
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.prices_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+			Payload: map[string]any{"before": priceList(before), "after": priceList(after), "price_mode_before": cur.PriceMode,
+				"price_mode_after": mode, "in_published_baseline": published}})
+		if err != nil {
+			return err
+		}
+		live.EventID = event
 		return s.tell(ctx, tx, p, rid, a, teamchange.KindPrice, "item", iid, event,
 			teamchange.Detail{From: amounts(before), To: amounts(after)})
 	})
@@ -204,25 +218,31 @@ func (s *Service) SetAvailability(ctx context.Context, rid, iid uuid.UUID, a Act
 		return 0, s.invalid(ctx, "item", invalidField("availability", "availability_invalid"))
 	}
 	newVersion := version
-	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, livemenu.KindFast, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		q := store.New(tx)
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
 			return err
 		}
 		if cur.Availability == availability {
+			live.Kind = ""
 			return nil
 		}
 		if err := q.SetItemAvailability(ctx, store.SetItemAvailabilityParams{RestaurantID: rid, ID: iid, Availability: availability, Now: ts(s.now())}); err != nil {
 			return fmt.Errorf("set availability: %w", err)
 		}
 		newVersion = version + 1
-		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.availability_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
-			Payload: map[string]any{"from": cur.Availability, "to": availability, "unavailable_display": ruleOf(cur.UnavailableDisplay),
-				"in_published_baseline": false}})
+		published, err := publishing.Published(ctx, tx, rid, iid)
 		if err != nil {
 			return err
 		}
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.availability_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+			Payload: map[string]any{"from": cur.Availability, "to": availability, "unavailable_display": ruleOf(cur.UnavailableDisplay),
+				"in_published_baseline": published}})
+		if err != nil {
+			return err
+		}
+		live.EventID = event
 		return s.tell(ctx, tx, p, rid, a, teamchange.KindAvailability, "item", iid, event,
 			teamchange.Detail{From: cur.Availability, To: availability})
 	})
@@ -244,13 +264,14 @@ func (s *Service) SetUnavailableDisplay(ctx context.Context, rid, iid uuid.UUID,
 		want = pgtype.Text{String: *rule, Valid: true}
 	}
 	newVersion := version
-	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, livemenu.KindFast, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		q := store.New(tx)
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
 			return err
 		}
 		if cur.UnavailableDisplay == want {
+			live.Kind = ""
 			return nil
 		}
 		if err := q.SetItemUnavailableDisplay(ctx, store.SetItemUnavailableDisplayParams{RestaurantID: rid, ID: iid, UnavailableDisplay: want,
@@ -258,11 +279,17 @@ func (s *Service) SetUnavailableDisplay(ctx context.Context, rid, iid uuid.UUID,
 			return fmt.Errorf("set unavailable display: %w", err)
 		}
 		newVersion = version + 1
-		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.availability_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
-			Payload: map[string]any{"from": cur.Availability, "to": cur.Availability, "unavailable_display": ruleOf(want), "in_published_baseline": false}})
+		published, err := publishing.Published(ctx, tx, rid, iid)
 		if err != nil {
 			return err
 		}
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.availability_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+			Payload: map[string]any{"from": cur.Availability, "to": cur.Availability, "unavailable_display": ruleOf(want),
+				"in_published_baseline": published}})
+		if err != nil {
+			return err
+		}
+		live.EventID = event
 		return s.tell(ctx, tx, p, rid, a, teamchange.KindAvailability, "item", iid, event,
 			teamchange.Detail{Fields: []string{"unavailable_display"}, From: cur.UnavailableDisplay.String, To: want.String})
 	})
@@ -280,13 +307,16 @@ func (s *Service) SetItemVisibility(ctx context.Context, rid, iid uuid.UUID, a A
 		return 0, s.invalid(ctx, "item", invalidField("visibility", "visibility_invalid"))
 	}
 	newVersion := version
-	err := s.change(ctx, rid, a, teamchange.Op{Hide: visibility == VisibilityHidden}, func(tx pgx.Tx, p teamchange.Pass) error {
+	err := s.change(ctx, rid, a, teamchange.Op{Hide: visibility == VisibilityHidden}, livemenu.KindFast, func(tx pgx.Tx,
+		p teamchange.Pass, live *livemenu.Change,
+	) error {
 		q := store.New(tx)
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
 			return err
 		}
 		if cur.Visibility == visibility {
+			live.Kind = ""
 			return nil
 		}
 		if err := q.SetItemVisibility(ctx, store.SetItemVisibilityParams{RestaurantID: rid, ID: iid, Visibility: visibility, Now: ts(s.now())}); err != nil {
@@ -298,6 +328,7 @@ func (s *Service) SetItemVisibility(ctx context.Context, rid, iid uuid.UUID, a A
 		if err != nil {
 			return err
 		}
+		live.EventID = event
 		return s.tell(ctx, tx, p, rid, a, teamchange.KindVisibility, "item", iid, event,
 			teamchange.Detail{From: cur.Visibility, To: visibility})
 	})
@@ -312,7 +343,8 @@ func (s *Service) SetItemVisibility(ctx context.Context, rid, iid uuid.UUID, a A
 func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, field, value string, version int32, event string, hide bool,
 	set func(context.Context, pgx.Tx, uuid.UUID, string, int32) (string, int32, error)) (int32, error) {
 	newVersion := version
-	err := s.change(ctx, rid, a, teamchange.Op{Hide: hide, UpdatesRestaurant: true}, func(tx pgx.Tx, p teamchange.Pass) error {
+	op := teamchange.Op{Hide: hide, UpdatesRestaurant: true}
+	err := s.change(ctx, rid, a, op, livemenu.KindFast, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		from, v, err := set(ctx, tx, rid, value, version)
 		switch {
 		case errors.Is(err, tenancy.ErrVersionConflict):
@@ -320,6 +352,7 @@ func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, field, va
 		case err != nil:
 			return s.invalid(ctx, "restaurant", err)
 		case from == value:
+			live.Kind = ""
 			return nil
 		}
 		newVersion = v
@@ -328,6 +361,7 @@ func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, field, va
 		if err != nil {
 			return err
 		}
+		live.EventID = recorded
 		return s.tell(ctx, tx, p, rid, a, teamchange.KindSettings, "restaurant", rid, recorded,
 			teamchange.Detail{Fields: []string{field}, From: from, To: value})
 	})
