@@ -189,7 +189,6 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 |---|---|---|
 | AI menu reader | The one-Save flow of Roles and one Save | Reads and checks drafts in its own tables; the step that creates items is built last, after Roles and one Save is merged |
 | Roles and one Save | The first publication, which ends onboarding | The recorded onboarding approval ends onboarding, so the proof rule can be tried; Publishing switches it to the first publication |
-| Tables and ordering | The kitchen that marks an item as being made (cancel setting (c)) | `menuly admin mark-being-made` marks a line of a test restaurant; the real mark comes with Kitchen screen |
 | Photos | The upload base | AI menu reader builds it first; if it is late, Photos takes it over |
 | Tables and ordering | Diners who send orders and waiter calls | A plain test page, only for test restaurants, that sends an order and shows the PIN and "Allow this phone?" through the real server rules; the real screens come with Ordering on the diner's phone, and the test page is removed there |
 | Ordering on the diner's phone | Split bill, which is merged the day before it starts | If Split bill is late, the cart, the PIN and the phone screens are built first, Generate bill for one part last |
@@ -213,9 +212,15 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 **Left by Tables and ordering** for later tasks:
 
 - **Bills and payments:** replaces Close table at a restaurant that is not a test restaurant with dishes on the table (D-187), and sets `delete_after` of a takeaway customer's name from the bill.
-- **Kitchen screen:** replaces `menuly admin mark-being-made` with the real mark.
 - **Ordering on the diner's phone:** opens the guest routes beyond test restaurants, reads the published menu instead of the approved one, and removes the test page `/t/{code}`. Before it opens to a real restaurant it adds a per-address limit on guest reads and stops an outsider from filling the database with the orders of turned-away phones.
 - **Public menu and QR:** adds the restaurant's own code to `/q/`, which answers table codes only.
+
+**Left by Kitchen screen** for later tasks:
+
+- **Bills and payments:** a paid order with dishes not ready stays on the kitchen screen.
+- **Kitchen printing:** adds `ordering_settings.kitchen_output`; a fetched ticket counts as being made only where there is no screen.
+- **Ordering on the diner's phone:** a phone's takeaway mark after ordering goes through the same function as the staff's, so the kitchen sees "changed" (D-188 (b)).
+- **Moving and joining tables:** marks the moved orders as changed, so the screen shows the new table.
 
 ### 1.2 The UPI test page **[C]**
 

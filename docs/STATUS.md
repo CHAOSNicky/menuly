@@ -23,7 +23,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Kitchen screen** (Session 2): in the build. The server side is done; its screens are next.
+**Kitchen screen** (Session 2): built; its review and close is next.
 
 **Next:** Publishing (Session 1). Each task needs the founder's go-ahead.
 
