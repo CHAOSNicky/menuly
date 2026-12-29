@@ -18,7 +18,7 @@ The only place that records status; every other file links here. Decisions and g
 - AI menu reader, merged on 2026-12-24 (pull request 35)
 - Four languages, merged on 2026-12-25 (pull request 41)
 - Photos, merged on 2026-12-28 (pull request 42)
-- Tables and ordering, merged on 2026-12-28 (pull request 44)
+- Tables and ordering, merged on 2026-12-28 (pull request 44); closing a table is not yet tried on real phones
 
 ## Current task
 
