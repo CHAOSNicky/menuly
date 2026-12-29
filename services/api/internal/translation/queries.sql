@@ -65,10 +65,11 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: LockItems :many
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT id FROM menu_items
 WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]) AND archived_at IS NULL
 ORDER BY id
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: ItemsByID :many
 -- Unarchived items with their English, chosen as in ItemSources; the English is

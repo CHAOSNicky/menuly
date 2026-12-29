@@ -427,7 +427,7 @@ func TestDecisionRefusedWhenATranslationRequestAppears(t *testing.T) {
 				return content.LockForDecision(ctx, tx, f.a, d.ID)
 			})
 		}()
-		f.waitBlocked("%from menu_items%for update%", done)
+		f.waitBlocked("%from menu_items%for no key update%", done)
 		f.seedSentRequest(f.a, "kn", waiting) // commits while the decision waits
 		return nil
 	})

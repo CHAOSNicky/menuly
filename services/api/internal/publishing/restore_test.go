@@ -4,10 +4,14 @@ package publishing_test
 // restaurant's recorded request.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
@@ -355,14 +360,137 @@ func TestRestoreAccess(t *testing.T) {
 			t.Errorf("restaurant restore: %d", rec.Code)
 		}
 	}
-	// Bravo has no version, and alpha's request does not count there.
-	w.expect(w.admin, http.MethodGet, adm(restB, "/publications/1/preview"), nil, http.StatusNotFound, "not_found")
-	if got := w.expect(w.admin, http.MethodGet, adm(restB, "/publications"), nil, http.StatusOK, ""); len(got["versions"].([]any)) != 0 {
-		t.Errorf("bravo's versions %v", got["versions"])
+	// Bravo has its own versions, and alpha's request does not count there.
+	laddu := w.dish(restB, w.category(restB, "Sweets", 0), 0, "Laddu")
+	w.publish(restB)
+	w.revise(restB, laddu, "Motichoor Laddu")
+	w.changed(restB, w.change(livemenu.KindSave))
+	w.exec(`UPDATE restaurants SET onboarding_approved_at = now(), onboarding_approved_by = $2 WHERE id = $1`,
+		restB, w.manager.user)
+	bravo := func() []string {
+		return w.rows(`SELECT format('%s %s %s', i.id, i.approved_revision_id,
+				(SELECT max(version_no) FROM publications WHERE restaurant_id = i.restaurant_id))
+			FROM menu_items i WHERE i.restaurant_id = $1`, restB)
 	}
-	w.expect(w.admin, http.MethodPost, adm(restB, "/publications/1/restore"), body, http.StatusNotFound, "not_found")
+	held := bravo()
+	w.expect(w.admin, http.MethodPost, adm(restB, "/publications/1/restore"), body, http.StatusConflict, "change_request_invalid")
+	if got := bravo(); !slices.Equal(got, held) {
+		t.Errorf("bravo changed: %v, was %v", got, held)
+	}
 	if got := w.approved(); !slices.Equal(got, before) || w.newest() != 2 {
 		t.Error("a refused request changed something")
+	}
+}
+
+// heldNotifier holds a change of the team at its last step, with everything it
+// locks still held.
+type heldNotifier struct{ reached, release chan struct{} }
+
+func (h heldNotifier) TeamChanged(ctx context.Context, _ pgx.Tx, _ uuid.UUID, _ time.Time) error {
+	close(h.reached)
+	select {
+	case <-h.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// An order's lines read their dishes in the guest's order, so a restore that
+// locked the dishes against that would make the order wait, or deadlock with it.
+func TestRestoreLetsOrdersThrough(t *testing.T) {
+	t.Parallel()
+	w := newWriters(t)
+	dosa := w.dosa()
+	vada := w.newDish("Vada")
+	w.photographed(dosa)
+	w.brandSlogan("Fresh")
+	then := w.newest()
+	w.save(dosa, saveContent("Mysore Dosa", nil))
+	w.save(vada, saveContent("Medu Vada", nil))
+	w.photographed(dosa)
+	w.brandSlogan("Hot")
+	w.rename(w.mains, "Meals")
+	// The higher ID first: against the order of the restore's locks.
+	dishes := []uuid.UUID{dosa, vada}
+	slices.SortFunc(dishes, func(a, b uuid.UUID) int { return bytes.Compare(b[:], a[:]) })
+	var lines []map[string]any
+	for _, dish := range dishes {
+		lines = append(lines, map[string]any{"item_id": dish, "price_entry_id": w.item(dish).Prices[0].ID, "quantity": 1})
+	}
+
+	request := uuid.MustParse(w.admin.request)
+	held := heldNotifier{reached: make(chan struct{}), release: make(chan struct{})}
+	actor := teamchange.Actor{UserID: w.admin.user, Internal: true, Request: &request, Notify: held}
+	current := w.newest()
+	restored := make(chan error, 1)
+	go func() {
+		restored <- w.svc.Restore(t.Context(), restA, actor, int32(then), int32(current)) //nolint:gosec // G115: a handful of versions.
+	}()
+	select {
+	case <-held.reached:
+	case err := <-restored:
+		t.Fatalf("restore: %v", err)
+	}
+	ordered := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		ordered <- w.send(w.owner, http.MethodPost, app(restA, "/orders"), map[string]any{
+			"client_order_id": uuid.New(), "source": "counter", "customer_name": "Guest", "lines": lines}, false)
+	}()
+	var rec *httptest.ResponseRecorder
+	select {
+	case rec = <-ordered:
+	case <-time.After(5 * time.Second):
+		t.Error("the order waited for the restore")
+	}
+	close(held.release)
+	if err := <-restored; err != nil {
+		t.Errorf("restore: %v", err)
+	}
+	if rec == nil {
+		rec = <-ordered
+	}
+	if rec.Code != http.StatusCreated {
+		t.Errorf("order: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// deadlineRecorder records the write deadline a handler sets on its connection.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error {
+	d.deadline = t
+	return nil
+}
+
+// A large menu takes longer to restore than the server's 30 s write timeout, so
+// this route alone gets three minutes, through every writer of the middleware.
+func TestRestoreHasMoreTimeToAnswer(t *testing.T) {
+	t.Parallel()
+	w := newWriters(t)
+	then := w.newest()
+	w.newDish("Vada")
+	serve := func(method, path string, body any, status int) time.Duration {
+		rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		start := time.Now()
+		w.h.ServeHTTP(rec, w.request(w.admin, method, path, body))
+		if rec.Code != status {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body.String())
+		}
+		if rec.deadline.IsZero() {
+			return 0
+		}
+		return rec.deadline.Sub(start)
+	}
+	if got := serve(http.MethodGet, versionPath(restA, then, "/preview"), nil, http.StatusOK); got != 0 {
+		t.Errorf("the preview changes its deadline to %v", got)
+	}
+	got := serve(http.MethodPost, versionPath(restA, then, "/restore"), map[string]any{"current": w.newest()}, http.StatusAccepted)
+	if got < 3*time.Minute || got > 3*time.Minute+5*time.Second {
+		t.Errorf("the restore may answer within %v, want 3 minutes", got)
 	}
 }
 
@@ -404,24 +532,45 @@ func TestRestoreKeepsConfirmations(t *testing.T) {
 	dosa := w.dosa()
 	veg := map[string]any{"dietary_class": "veg", "jain_friendly": true, "allergen_state": "contains",
 		"allergen_codes": []string{"milk"}}
+	egg := map[string]any{"dietary_class": "egg", "allergen_state": "none_confirmed"}
 	w.save(dosa, saveContent("Masala Dosa", veg))
-	pongal, _ := w.unconfirmed() // a dish whose details nobody confirmed
+	// Confirmed then; today the same words stand unconfirmed.
+	idli := w.newDish("Idli")
+	w.save(idli, saveContent("Idli", veg))
+	w.unconfirmed() // a dish whose details nobody confirmed
+	pongal := uuid.MustParse(w.rows(`SELECT item_id::text FROM menu_item_revisions
+		WHERE restaurant_id = $1 AND name_en LIKE 'Pongal%'`, restA)[0])
+	name := w.rows(`SELECT name_en FROM menu_item_revisions WHERE item_id = $1`, pongal)[0]
 	then := w.newest()
 	confirmation := func() []string {
-		return w.rows(`SELECT format('%s %s %s %s %s', r.dietary_class, r.jain_friendly, r.dietary_confirmed_by,
+		return w.rows(`SELECT format('%s %s %s %s %s %s', r.name_en, r.dietary_class, r.jain_friendly, r.dietary_confirmed_by,
 				r.dietary_confirmed_at, r.dietary_confirmed_via)
-			FROM menu_items i JOIN menu_item_revisions r ON r.id = i.approved_revision_id WHERE i.id = $1
-				OR i.id = (SELECT item_id FROM menu_item_revisions WHERE id = $2) ORDER BY 1`, dosa, pongal)
+			FROM menu_items i JOIN menu_item_revisions r ON r.id = i.approved_revision_id WHERE i.id = ANY($1)
+			ORDER BY 1`, []uuid.UUID{dosa, idli, pongal})
 	}
 	want := confirmation()
 
-	w.save(dosa, saveContent("Masala Dosa", map[string]any{"dietary_class": "egg", "allergen_state": "none_confirmed"}))
+	w.save(dosa, saveContent("Masala Dosa", egg))
+	// A changed dish that must come back as unconfirmed as it was.
+	w.save(pongal, saveContent("Ven Pongal", egg))
+	// The team cannot confirm: changing Idli and back leaves it unconfirmed.
+	for _, details := range []map[string]any{egg, veg} {
+		w.expect(w.admin, http.MethodPost, adm(restA, "/items/"+idli.String()+"/revisions"), map[string]any{
+			"draft_id": nil, "version": nil, "approved_id": w.item(idli).Approved.RevisionID,
+			"content": saveContent("Idli", details),
+		}, http.StatusOK, "")
+	}
+	if got := w.rows(`SELECT 1::text FROM menu_items i JOIN menu_item_revisions r ON r.id = i.approved_revision_id
+		WHERE i.id = $1 AND r.dietary_class = 'veg' AND r.dietary_confirmed_by IS NULL`, idli); len(got) != 1 {
+		t.Fatal("the test left Idli confirmed")
+	}
 	w.restore(then)
 	if got := confirmation(); !slices.Equal(got, want) {
 		t.Errorf("confirmations %v, want %v", got, want)
 	}
-	if !strings.Contains(strings.Join(want, "\n"), w.owner.user.String()) || len(want) != 2 {
-		t.Fatalf("the test confirmed nothing: %v", want)
+	all := strings.Join(want, "\n")
+	if len(want) != 3 || strings.Count(all, w.owner.user.String()) != 2 || !strings.Contains(all, name+" veg f   ") {
+		t.Fatalf("the test confirmed otherwise than meant: %q", want)
 	}
 }
 
@@ -510,18 +659,29 @@ func TestRestoreWithAPriceAndAPairGone(t *testing.T) {
 	}
 }
 
-// translate is the team's Save of the Kannada name of a dish.
 func (w *writers) translate(dish uuid.UUID, name string) {
 	w.t.Helper()
+	w.translateSubject("item", dish, map[string]any{"name": name})
+}
+
+// translateSubject is the team's Kannada text of a dish, a category, the
+// restaurant (subject its ID) or a price label (subject its English).
+func (w *writers) translateSubject(kind string, subject any, text map[string]any) {
+	w.t.Helper()
 	sheet := w.expect(w.admin, http.MethodGet, adm(restA, "/translations/kn"), nil, http.StatusOK, "")
+	key, want := "subject_id", fmt.Sprint(subject)
+	if kind == "price_label_custom" {
+		key = "label"
+	}
 	var source any
 	for _, r := range sheet["rows"].([]any) {
-		if row := r.(map[string]any); row["subject_id"] == dish.String() {
+		if row := r.(map[string]any); row["subject_type"] == kind && row[key] == want {
 			source = row["source_sha256"]
 		}
 	}
-	w.expect(w.admin, http.MethodPut, adm(restA, "/translations/kn"), map[string]any{"subject_type": "item", "subject_id": dish,
-		"source_sha256": source, "open_id": nil, "version": 0, "name": name}, http.StatusOK, "")
+	body := map[string]any{"subject_type": kind, key: want, "source_sha256": source, "open_id": nil, "version": 0}
+	maps.Copy(body, text)
+	w.expect(w.admin, http.MethodPut, adm(restA, "/translations/kn"), body, http.StatusOK, "")
 }
 
 func TestRestoreChoosesTranslations(t *testing.T) {
@@ -556,6 +716,104 @@ func TestRestoreChoosesTranslations(t *testing.T) {
 		if have := got[english].Names["kn"]; have != kannada {
 			t.Errorf("%s in Kannada %q, want %q", english, have, kannada)
 		}
+	}
+}
+
+// menuTexts are every text of a menu that is translated, in all its languages,
+// from a preview or from the public answer.
+func menuTexts(t *testing.T, menu map[string]any) []string {
+	t.Helper()
+	var out []string
+	add := func(what string, words any) {
+		raw, err := json.Marshal(words)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, what+" "+string(raw))
+	}
+	add("name", menu["name"])
+	add("slogan", menu["slogan"])
+	add("description", menu["description"])
+	for _, c := range menu["categories"].([]any) {
+		category := c.(map[string]any)
+		add("category", category["names"])
+		for _, d := range category["dishes"].([]any) {
+			dish := d.(map[string]any)
+			add("dish", dish["names"])
+			add("about", dish["descriptions"])
+			for _, p := range dish["prices"].([]any) {
+				label := p.(map[string]any)["label"]
+				if key, ok := label.(string); ok {
+					label = menu["price_labels"].(map[string]any)[key]
+				}
+				add("price", label)
+			}
+		}
+	}
+	return out
+}
+
+func TestVersionPreviewReadsAsTheRestore(t *testing.T) {
+	t.Parallel()
+	w := newWriters(t)
+	w.enableKannada()
+	dosa, vada, poori := w.dosa(), w.newDish("Vada"), w.newDish("Poori")
+	w.expect(w.owner, http.MethodPut, app(restA, "/items/"+dosa.String()+"/prices"), map[string]any{"price_mode": "listed",
+		"prices":  []map[string]any{{"label_custom": "Plate of two", "amount_paise": 9000}, {"label_code": "full", "amount_paise": 12000}},
+		"version": w.item(dosa).Version}, http.StatusOK, "")
+	w.brandSlogan("Fresh")
+	w.translate(dosa, "ದೋಸೆ")
+	then := w.newest()
+
+	// Since then: a newer wording and first wordings of the English of then, and
+	// one for another English.
+	w.translate(dosa, "ಮಸಾಲೆ ದೋಸೆ")
+	w.translate(vada, "ವಡೆ")
+	w.translateSubject("category_name", w.mains, map[string]any{"name": "ಊಟ"})
+	w.translateSubject("restaurant", restA, map[string]any{"name": "ಆಲ್ಫಾ", "portion": "ತಾಜಾ"})
+	w.translateSubject("price_label_custom", "Plate of two", map[string]any{"name": "ಎರಡು"})
+	w.save(poori, saveContent("Puri", nil))
+	w.translate(poori, "ಪೂರಿ")
+	w.brandSlogan("Hot")
+
+	preview := w.expect(w.admin, http.MethodGet, versionPath(restA, then, "/preview"), nil, http.StatusOK, "")
+	shown := menuTexts(t, preview["menu"].(map[string]any))
+	w.restore(then)
+	w.render(restA)
+	var live map[string]any
+	if err := json.Unmarshal([]byte(w.live(restA)), &live); err != nil {
+		t.Fatal(err)
+	}
+	got := menuTexts(t, live)
+	if !slices.Equal(got, shown) {
+		t.Errorf("the preview showed\n%s\nthe restored menu says\n%s", strings.Join(shown, "\n"), strings.Join(got, "\n"))
+	}
+	for _, want := range []string{"ದೋಸೆ", "ವಡೆ", "ಊಟ", "ಆಲ್ಫಾ", "ತಾಜಾ", "ಎರಡು"} {
+		if !strings.Contains(strings.Join(got, "\n"), want) {
+			t.Errorf("no %s in the restored menu", want)
+		}
+	}
+}
+
+// A version from before the restaurant had branding comes back with the plain
+// design under the name of now.
+func TestVersionPreviewWithoutBranding(t *testing.T) {
+	t.Parallel()
+	w := newWriters(t)
+	then := w.newest()
+	w.brandSlogan("Fresh")
+	w.exec(`UPDATE restaurants SET display_name = 'Older name' WHERE id = $1`, restA)
+
+	preview := w.expect(w.admin, http.MethodGet, versionPath(restA, then, "/preview"), nil, http.StatusOK, "")
+	shown := menuTexts(t, preview["menu"].(map[string]any))
+	w.restore(then)
+	w.render(restA)
+	var live map[string]any
+	if err := json.Unmarshal([]byte(w.live(restA)), &live); err != nil {
+		t.Fatal(err)
+	}
+	if got := menuTexts(t, live); !slices.Equal(got, shown) {
+		t.Errorf("the preview showed %v, the restored menu says %v", shown, got)
 	}
 }
 

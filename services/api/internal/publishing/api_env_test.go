@@ -119,9 +119,8 @@ func host(app identity.App) string {
 	return "app." + testDomain
 }
 
-// send calls the API as c; check holds the answer against the contract, which a
-// route that does not exist is not in.
-func (a *apiEnv) send(c *client, method, path string, body any, check bool) *httptest.ResponseRecorder {
+// request is c's request with body as JSON, as its app sends it.
+func (a *apiEnv) request(c *client, method, path string, body any) *http.Request {
 	a.t.Helper()
 	var buf bytes.Buffer
 	if body != nil {
@@ -139,6 +138,14 @@ func (a *apiEnv) send(c *client, method, path string, body any, check bool) *htt
 	if c.request != "" {
 		req.Header.Set("X-Menuly-Change-Request", c.request)
 	}
+	return req
+}
+
+// send calls the API as c; check holds the answer against the contract, which a
+// route that does not exist is not in.
+func (a *apiEnv) send(c *client, method, path string, body any, check bool) *httptest.ResponseRecorder {
+	a.t.Helper()
+	req := a.request(c, method, path, body)
 	rec := httptest.NewRecorder()
 	a.h.ServeHTTP(rec, req)
 	if check {

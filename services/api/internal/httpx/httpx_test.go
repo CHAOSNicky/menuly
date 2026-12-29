@@ -186,7 +186,9 @@ func TestAccessLogHasNoQueryString(t *testing.T) {
 	var buf bytes.Buffer
 	h, get := newRouter(&buf)
 	get("/x/{id}", func(http.ResponseWriter, *http.Request) {})
-	do(t, h, http.MethodGet, "/x/123?token=secret&email=a@b.invalid", nil)
+	// Letters that neither a time nor a request ID can hold.
+	const id = "zzpathidzz"
+	do(t, h, http.MethodGet, "/x/"+id+"?token=secret&email=a@b.invalid", nil)
 	if strings.Contains(buf.String(), "secret") || strings.Contains(buf.String(), "a@b.invalid") {
 		t.Fatalf("query string reached the log: %s", buf.String())
 	}
@@ -205,7 +207,7 @@ func TestAccessLogHasNoQueryString(t *testing.T) {
 	if _, ok := access["duration_ms"]; !ok {
 		t.Errorf("no duration_ms: %v", access)
 	}
-	if strings.Contains(buf.String(), "123") {
+	if strings.Contains(buf.String(), id) {
 		t.Errorf("the concrete path (with its ID) must not be logged, only the route pattern: %s", buf.String())
 	}
 }

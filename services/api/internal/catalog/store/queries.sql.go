@@ -306,7 +306,7 @@ const itemForUpdate = `-- name: ItemForUpdate :one
 SELECT id, category_id, sort_order, price_mode, availability, unavailable_display, visibility, approved_revision_id, version
 FROM menu_items
 WHERE restaurant_id = $1 AND id = $2 AND archived_at IS NULL
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type ItemForUpdateParams struct {
@@ -328,6 +328,7 @@ type ItemForUpdateRow struct {
 
 // An unarchived item of the restaurant, locked until the transaction ends. The
 // lock serializes the item's price, availability and draft writes.
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) ItemForUpdate(ctx context.Context, arg ItemForUpdateParams) (ItemForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, itemForUpdate, arg.RestaurantID, arg.ID)
 	var i ItemForUpdateRow
@@ -550,7 +551,7 @@ SELECT id, name_en, sort_order, (archived_at IS NOT NULL)::bool AS archived
 FROM menu_categories
 WHERE restaurant_id = $1
 ORDER BY id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockAllCategoriesRow struct {
@@ -591,7 +592,7 @@ SELECT id, category_id, sort_order, (archived_at IS NOT NULL)::bool AS archived,
 FROM menu_items
 WHERE restaurant_id = $1
 ORDER BY id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockAllItemsRow struct {
@@ -602,6 +603,7 @@ type LockAllItemsRow struct {
 	Approved   bool
 }
 
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) LockAllItems(ctx context.Context, restaurantID uuid.UUID) ([]LockAllItemsRow, error) {
 	rows, err := q.db.Query(ctx, lockAllItems, restaurantID)
 	if err != nil {
@@ -683,7 +685,7 @@ const lockItemOrder = `-- name: LockItemOrder :many
 SELECT id, sort_order FROM menu_items
 WHERE restaurant_id = $1 AND category_id = $2 AND archived_at IS NULL
 ORDER BY sort_order, id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockItemOrderParams struct {
@@ -698,6 +700,7 @@ type LockItemOrderRow struct {
 
 // The unarchived items of a category in order, each locked until the
 // transaction ends.
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) LockItemOrder(ctx context.Context, arg LockItemOrderParams) ([]LockItemOrderRow, error) {
 	rows, err := q.db.Query(ctx, lockItemOrder, arg.RestaurantID, arg.CategoryID)
 	if err != nil {

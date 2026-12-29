@@ -24,44 +24,24 @@ type choice struct {
 
 // Restore makes the translations of the languages on rid's menu read as they did
 // in a version, for the English of now; held are the version's rows. For each
-// subject and language it takes the version's translation, else the newest one
-// ever approved for exactly this English, else none, so that English shows. What
-// differs from the live translation is stored again, approved by by on the
-// request. Open drafts stay. The caller holds the restaurant row, and the
-// English is already the version's.
+// subject and language it takes the chosen translation (choose), so that
+// English shows where there is none. What differs from the live translation is
+// stored again, approved by by on the request. Open drafts stay. The caller
+// holds the restaurant row, and the English is already the version's.
 func Restore(ctx context.Context, tx pgx.Tx, rid, by, request uuid.UUID, held []uuid.UUID, now time.Time) error {
 	q := store.New(tx)
 	enabled, err := enabledLocales(ctx, q, rid)
 	if err != nil {
 		return err
 	}
-	locales := slices.DeleteFunc(slices.Clone(enabled), func(l string) bool { return !slices.Contains(Locales, l) })
-	if len(locales) == 0 {
-		return nil
-	}
 	english, err := sources(ctx, q, rid, false)
 	if err != nil {
 		return err
 	}
-	want := map[choice]store.Translation{}
-	offer := func(rows []store.Translation) {
-		for _, r := range rows {
-			k := choice{keyOf(r), r.Locale}
-			if hash, ok := english[k.subjectKey]; ok && slices.Contains(locales, k.locale) && bytes.Equal(r.SourceSha256, hash[:]) {
-				want[k] = r
-			}
-		}
-	}
-	ever, err := q.EverApproved(ctx, store.EverApprovedParams{RestaurantID: rid, Locales: locales})
+	want, err := choose(ctx, q, rid, english, enabled, held)
 	if err != nil {
-		return fmt.Errorf("load the approved translations: %w", err)
+		return err
 	}
-	offer(ever) // the latest approval last
-	versions, err := q.TranslationRows(ctx, store.TranslationRowsParams{RestaurantID: rid, Ids: held})
-	if err != nil {
-		return fmt.Errorf("load the translations of the version: %w", err)
-	}
-	offer(versions)
 
 	live, err := q.LiveTranslations(ctx, rid)
 	if err != nil {
@@ -87,6 +67,60 @@ func Restore(ctx context.Context, tx pgx.Tx, rid, by, request uuid.UUID, held []
 		}
 	}
 	return nil
+}
+
+// Chosen are the translations Restore would leave a menu with, for a version's
+// preview: english is the English of the version's subjects, languages the ones
+// the menu shows.
+func Chosen(ctx context.Context, tx pgx.Tx, rid uuid.UUID, english map[Subject]Text, languages []string,
+	held []uuid.UUID,
+) ([]Published, error) {
+	hashes := make(map[subjectKey][32]byte, len(english))
+	for s, text := range english {
+		hashes[subjectKey{s.Type, s.key()}] = SourceHash(text)
+	}
+	chosen, err := choose(ctx, store.New(tx), rid, hashes, languages, held)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Published, 0, len(chosen))
+	for _, r := range chosen {
+		out = append(out, published(r))
+	}
+	return out, nil
+}
+
+// choose picks what a menu with this English reads with after going back to a
+// version, for each subject in each of the languages: the version's own
+// translation (held are its rows), else the newest one ever approved, in both
+// only one written for exactly this English, else none.
+func choose(ctx context.Context, q *store.Queries, rid uuid.UUID, english map[subjectKey][32]byte, languages []string,
+	held []uuid.UUID,
+) (map[choice]store.Translation, error) {
+	locales := slices.DeleteFunc(slices.Clone(languages), func(l string) bool { return !slices.Contains(Locales, l) })
+	want := map[choice]store.Translation{}
+	if len(locales) == 0 {
+		return want, nil
+	}
+	offer := func(rows []store.Translation) {
+		for _, r := range rows {
+			k := choice{keyOf(r), r.Locale}
+			if hash, ok := english[k.subjectKey]; ok && slices.Contains(locales, k.locale) && bytes.Equal(r.SourceSha256, hash[:]) {
+				want[k] = r
+			}
+		}
+	}
+	ever, err := q.EverApproved(ctx, store.EverApprovedParams{RestaurantID: rid, Locales: locales})
+	if err != nil {
+		return nil, fmt.Errorf("load the approved translations: %w", err)
+	}
+	offer(ever) // the latest approval last
+	versions, err := q.TranslationRows(ctx, store.TranslationRowsParams{RestaurantID: rid, Ids: held})
+	if err != nil {
+		return nil, fmt.Errorf("load the translations of the version: %w", err)
+	}
+	offer(versions)
+	return want, nil
 }
 
 // copyApproved stores the text of r again as an approved row: a row never

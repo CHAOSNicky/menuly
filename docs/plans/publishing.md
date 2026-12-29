@@ -16,7 +16,7 @@
 
 - The repository is public: placeholders only in tests (`Masala Dosa`, `Asha`, `owner@example.test`).
 - **Migrations 00059 and 00060**, expand-only (D-75): the release on `main` keeps working on the migrated database. 00061 is kept for a fix.
-- **Lock order:** `restaurants`, review requests, `menus`, categories, dishes, and the publish lock **last**. The publish lock is `pg_advisory_xact_lock` on `publish:{restaurant}`. `livemenu.Hook.Changed` takes it, and it is the last call of a transaction.
+- **Lock order:** `restaurants`, review requests, `menus`, categories, dishes, and the publish lock **last**. The publish lock is `pg_advisory_xact_lock` on `publish:{restaurant}`. `livemenu.Hook.Changed` takes it, and it is the last call of a transaction. Dish rows are locked `FOR NO KEY UPDATE`: an order line's foreign key reads them, so `FOR UPDATE` makes table orders wait, or deadlock.
 - **Never write a pointer to the live version on `restaurants`:** every Save holds that row `FOR SHARE`, and two Saves that both want to write it deadlock.
 - **Only the worker** writes `public_menus`, `public_snapshots` and files under `media/published/`.
 - **`app_platform` bypasses row-level security**, so every query the renderer runs names `restaurant_id`.
@@ -381,3 +381,6 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - Approved branding cannot be taken off a restaurant (database rule), so a version without branding comes back as the plain design under today's name.
 - The preview draws old pictures through the admin app's existing picture routes, which serve any version of that restaurant's photos; no new route.
 - The test that walks the team's routes for the recorded request lists the restore as held by the publishing tests, as it needs a published menu.
+- A two-dish order beside a held restore waited for it (failing test first), and goes through now that dish rows are locked `FOR NO KEY UPDATE`.
+- Measured: 300 dishes changed with text, photo and translations: 5.6 s, 13,576 statements. The server's write timeout is 30 s and the production instance is small, so the restore route has 3 minutes to answer. No request context deadline exists.
+- The preview of a version takes its translations and its plain design by the same code as the restore; tests compare its translated texts with the public answer after the restore.

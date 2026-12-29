@@ -25,18 +25,58 @@ var errNoVersion = apperr.New(apperr.NotFound, "not_found", "There is no such ve
 // display and languages. It runs in a fixed number of queries, and every one
 // names the restaurant: the worker's role passes by row-level security.
 func ReadVersion(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (content.MenuForApproval, error) {
+	m, held, err := readVersion(ctx, tx, rid, version)
+	if err != nil {
+		return m, err
+	}
+	list, err := translation.ByID(ctx, tx, rid, held)
+	if err != nil {
+		return content.MenuForApproval{}, err
+	}
+	translate(&m, rid, list)
+	return m, nil
+}
+
+// readRestored is the version as going back to it would publish it, for its
+// preview: ReadVersion, but with the translations a restore chooses and, for a
+// version without branding, the plain design it stores.
+func readRestored(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (content.MenuForApproval, error) {
+	m, held, err := readVersion(ctx, tx, rid, version)
+	if err != nil {
+		return m, err
+	}
+	if m.Branding == nil {
+		current, err := branding.Approved(ctx, tx, rid)
+		if err != nil {
+			return content.MenuForApproval{}, err
+		}
+		if current != nil {
+			m.Branding = &branding.Revision{Content: branding.Plain(current.DisplayName)}
+		}
+	}
+	list, err := translation.Chosen(ctx, tx, rid, englishOf(m, rid), m.Languages, held)
+	if err != nil {
+		return content.MenuForApproval{}, err
+	}
+	translate(&m, rid, list)
+	return m, nil
+}
+
+// readVersion reads the version without its translations, and the IDs of those
+// it holds.
+func readVersion(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (content.MenuForApproval, []uuid.UUID, error) {
 	q := store.New(tx)
 	none := content.MenuForApproval{}
 	brandingID, err := q.VersionBranding(ctx, store.VersionBrandingParams{RestaurantID: rid, VersionNo: version})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return none, errNoVersion
+		return none, nil, errNoVersion
 	}
 	if err != nil {
-		return none, fmt.Errorf("load version %d: %w", version, err)
+		return none, nil, fmt.Errorf("load version %d: %w", version, err)
 	}
 	rest, err := q.VersionRestaurant(ctx, rid)
 	if err != nil {
-		return none, fmt.Errorf("load the restaurant: %w", err)
+		return none, nil, fmt.Errorf("load the restaurant: %w", err)
 	}
 	// translation.Locales has no English, so English sorts first.
 	languages := slices.Clone(rest.EnabledLocales)
@@ -45,17 +85,17 @@ func ReadVersion(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (
 	})
 	out := content.MenuForApproval{TaxDisplay: rest.TaxDisplay, UnavailableDefault: rest.UnavailableDefault, Languages: languages}
 
-	texts, err := versionTexts(ctx, tx, q, rid, version, languages)
+	held, err := q.VersionTranslations(ctx, store.VersionTranslationsParams{RestaurantID: rid, VersionNo: version})
 	if err != nil {
-		return none, err
+		return none, nil, fmt.Errorf("load the translations of version %d: %w", version, err)
 	}
 	categories, err := q.VersionCategories(ctx, store.VersionCategoriesParams{RestaurantID: rid, VersionNo: version})
 	if err != nil {
-		return none, fmt.Errorf("load the categories: %w", err)
+		return none, nil, fmt.Errorf("load the categories: %w", err)
 	}
 	rows, err := q.VersionDishes(ctx, store.VersionDishesParams{RestaurantID: rid, VersionNo: version})
 	if err != nil {
-		return none, fmt.Errorf("load the dishes: %w", err)
+		return none, nil, fmt.Errorf("load the dishes: %w", err)
 	}
 	items := make([]uuid.UUID, len(rows))
 	revisionIDs := make([]uuid.UUID, len(rows))
@@ -64,11 +104,11 @@ func ReadVersion(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (
 	}
 	revisions, err := content.RevisionsByID(ctx, tx, rid, revisionIDs)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 	entries, err := q.VersionPrices(ctx, store.VersionPricesParams{RestaurantID: rid, ItemIds: items})
 	if err != nil {
-		return none, fmt.Errorf("load the prices: %w", err)
+		return none, nil, fmt.Errorf("load the prices: %w", err)
 	}
 	prices := map[uuid.UUID][]content.PriceEntry{}
 	var labels []string
@@ -84,12 +124,11 @@ func ReadVersion(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (
 	for _, r := range rows {
 		revision, ok := revisions[r.RevisionID]
 		if !ok {
-			return none, fmt.Errorf("version %d names a revision that is not there: %s", version, r.RevisionID)
+			return none, nil, fmt.Errorf("version %d names a revision that is not there: %s", version, r.RevisionID)
 		}
 		d := content.MenuDish{ID: r.ItemID, PriceMode: r.PriceMode, Availability: r.Availability, Visibility: r.Visibility,
 			UnavailableDisplay: text(r.UnavailableDisplay), Prices: prices[r.ItemID], Revision: revision.ID,
-			SHA256: revision.SHA256, Content: revision.Content, Confirmation: revision.Confirmation,
-			Translations: texts[translation.Subject{Type: translation.SubjectItem, ID: r.ItemID}]}
+			SHA256: revision.SHA256, Content: revision.Content, Confirmation: revision.Confirmation}
 		if r.PhotoVersionID.Valid {
 			d.Photo = &content.MenuPhoto{ID: r.PhotoVersionID.UUID}
 		}
@@ -97,48 +136,67 @@ func ReadVersion(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (
 	}
 	for _, c := range categories {
 		out.Categories = append(out.Categories, content.MenuCategory{ID: c.CategoryID, Name: c.NameEn, Visibility: c.Visibility,
-			Dishes:       dishes[c.CategoryID],
-			Translations: texts[translation.Subject{Type: translation.SubjectCategory, ID: c.CategoryID}]})
+			Dishes: dishes[c.CategoryID]})
 	}
 	slices.Sort(labels)
 	for _, l := range labels {
-		out.Labels = append(out.Labels, content.MenuLabel{Label: l,
-			Translations: texts[translation.Subject{Type: translation.SubjectLabel, Label: l}]})
+		out.Labels = append(out.Labels, content.MenuLabel{Label: l})
 	}
 	if brandingID.Valid {
 		if out.Branding, err = branding.ByID(ctx, tx, rid, brandingID.UUID); err != nil {
-			return none, err
+			return none, nil, err
 		}
-		out.BrandingTranslations = texts[translation.Subject{Type: translation.SubjectRestaurant, ID: rid}]
 	}
-	return out, nil
+	return out, held, nil
 }
 
-// versionTexts are the translations of the version in the languages the menu
-// shows today, by subject. A price label is its own subject.
-func versionTexts(ctx context.Context, tx pgx.Tx, q *store.Queries, rid uuid.UUID, version int32, languages []string) (
-	map[translation.Subject][]content.MenuTranslation, error,
-) {
-	held, err := q.VersionTranslations(ctx, store.VersionTranslationsParams{RestaurantID: rid, VersionNo: version})
-	if err != nil {
-		return nil, fmt.Errorf("load the translations of version %d: %w", version, err)
+// englishOf is the English of everything of m that is translated, by subject.
+func englishOf(m content.MenuForApproval, rid uuid.UUID) map[translation.Subject]translation.Text {
+	out := map[translation.Subject]translation.Text{}
+	for _, c := range m.Categories {
+		out[translation.Subject{Type: translation.SubjectCategory, ID: c.ID}] = translation.Text{Name: c.Name}
+		for _, d := range c.Dishes {
+			out[translation.Subject{Type: translation.SubjectItem, ID: d.ID}] = translation.Text{Name: d.Content.NameEN,
+				Description: d.Content.DescriptionEN, Ingredients: d.Content.IngredientsEN, Portion: d.Content.PortionEN}
+		}
 	}
-	list, err := translation.ByID(ctx, tx, rid, held)
-	if err != nil {
-		return nil, err
+	for _, l := range m.Labels {
+		out[translation.Subject{Type: translation.SubjectLabel, Label: l.Label}] = translation.Text{Name: l.Label}
 	}
-	out := map[translation.Subject][]content.MenuTranslation{}
+	if b := m.Branding; b != nil {
+		out[translation.Subject{Type: translation.SubjectRestaurant, ID: rid}] =
+			translation.RestaurantText(b.DisplayName, b.Description, b.Slogan)
+	}
+	return out
+}
+
+// translate puts the translations of list into m, those in a language the menu
+// shows. A price label is its own subject.
+func translate(m *content.MenuForApproval, rid uuid.UUID, list []translation.Published) {
+	texts := map[translation.Subject][]content.MenuTranslation{}
 	for _, t := range list {
-		if !slices.Contains(languages, t.Locale) {
+		if !slices.Contains(m.Languages, t.Locale) {
 			continue
 		}
 		s := t.Subject
 		if s.Type != translation.SubjectLabel {
 			s.Label = ""
 		}
-		out[s] = append(out[s], content.MenuTranslation{ID: t.ID, Locale: t.Locale, Text: t.Text})
+		texts[s] = append(texts[s], content.MenuTranslation{ID: t.ID, Locale: t.Locale, Text: t.Text})
 	}
-	return out, nil
+	for i := range m.Categories {
+		c := &m.Categories[i]
+		c.Translations = texts[translation.Subject{Type: translation.SubjectCategory, ID: c.ID}]
+		for j := range c.Dishes {
+			c.Dishes[j].Translations = texts[translation.Subject{Type: translation.SubjectItem, ID: c.Dishes[j].ID}]
+		}
+	}
+	for i := range m.Labels {
+		m.Labels[i].Translations = texts[translation.Subject{Type: translation.SubjectLabel, Label: m.Labels[i].Label}]
+	}
+	if m.Branding != nil {
+		m.BrandingTranslations = texts[translation.Subject{Type: translation.SubjectRestaurant, ID: rid}]
+	}
 }
 
 func text(t pgtype.Text) *string {

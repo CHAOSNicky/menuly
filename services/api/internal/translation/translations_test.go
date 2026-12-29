@@ -410,7 +410,7 @@ func TestTwoFirstSavesConflict(t *testing.T) {
 		text translation.Text
 		like string
 	}{
-		"item":  {itemSub(f.item[f.a]), dosaKN, "%menu_items%for update%"},
+		"item":  {itemSub(f.item[f.a]), dosaKN, "%menu_items%for no key update%"},
 		"label": {labelSub("Family pack"), familyKN, "%insert into translations%"},
 	} {
 		t.Run(name, func(t *testing.T) {

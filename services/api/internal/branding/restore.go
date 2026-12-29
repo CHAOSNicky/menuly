@@ -33,7 +33,7 @@ func Restore(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, 
 		}
 		target = held.Content
 	} else {
-		target = Content{DisplayName: current.DisplayName, Template: TemplateEmber, Effects: true}
+		target = Plain(current.DisplayName)
 	}
 	if current != nil && current.SHA256 == target.Hash() {
 		return nil, nil, nil
@@ -47,4 +47,9 @@ func Restore(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, 
 		return nil, nil, err
 	}
 	return &saved, ended, nil
+}
+
+// Plain is the design a version without branding comes back with, under name.
+func Plain(name string) Content {
+	return Content{DisplayName: name, Template: TemplateEmber, Effects: true}
 }

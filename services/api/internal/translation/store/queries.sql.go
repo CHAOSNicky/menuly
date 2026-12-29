@@ -981,7 +981,7 @@ const lockItems = `-- name: LockItems :many
 SELECT id FROM menu_items
 WHERE restaurant_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NULL
 ORDER BY id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockItemsParams struct {
@@ -989,6 +989,7 @@ type LockItemsParams struct {
 	Ids          []uuid.UUID
 }
 
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) LockItems(ctx context.Context, arg LockItemsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockItems, arg.RestaurantID, arg.Ids)
 	if err != nil {

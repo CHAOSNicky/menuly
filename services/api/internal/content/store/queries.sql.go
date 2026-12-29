@@ -1706,7 +1706,7 @@ const lockItem = `-- name: LockItem :one
 SELECT id, approved_revision_id
 FROM menu_items
 WHERE restaurant_id = $1 AND id = $2 AND archived_at IS NULL
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockItemParams struct {
@@ -1722,6 +1722,7 @@ type LockItemRow struct {
 // The item row, locked until the transaction ends: every change of a revision's
 // state or of the approved-revision pointer holds it (the deferred rule of
 // migration 00010 takes FOR SHARE locks on the item at commit).
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) LockItem(ctx context.Context, arg LockItemParams) (LockItemRow, error) {
 	row := q.db.QueryRow(ctx, lockItem, arg.RestaurantID, arg.ID)
 	var i LockItemRow
@@ -1734,7 +1735,7 @@ SELECT i.id FROM menu_items i
 WHERE i.restaurant_id = $1 AND i.archived_at IS NULL
   AND i.id IN (SELECT r.item_id FROM menu_item_revisions r WHERE r.restaurant_id = $1 AND r.id = ANY ($2::uuid[]))
 ORDER BY i.id
-FOR UPDATE OF i
+FOR NO KEY UPDATE OF i
 `
 
 type LockItemsOfRevisionsParams struct {
@@ -1744,6 +1745,7 @@ type LockItemsOfRevisionsParams struct {
 
 // The unarchived items of the revisions, locked in ascending ID order (lock
 // order, T8 plan: the rows are locked in the order they are returned).
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) LockItemsOfRevisions(ctx context.Context, arg LockItemsOfRevisionsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockItemsOfRevisions, arg.RestaurantID, arg.Ids)
 	if err != nil {
@@ -1789,9 +1791,10 @@ func (q *Queries) LockMenuCategories(ctx context.Context, restaurantID uuid.UUID
 }
 
 const lockMenuItems = `-- name: LockMenuItems :many
-SELECT id FROM menu_items WHERE restaurant_id = $1 AND archived_at IS NULL ORDER BY id FOR UPDATE
+SELECT id FROM menu_items WHERE restaurant_id = $1 AND archived_at IS NULL ORDER BY id FOR NO KEY UPDATE
 `
 
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) LockMenuItems(ctx context.Context, restaurantID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockMenuItems, restaurantID)
 	if err != nil {
@@ -1885,7 +1888,7 @@ const lockPhotoItems = `-- name: LockPhotoItems :many
 SELECT id FROM menu_items
 WHERE restaurant_id = $1 AND id = ANY ($2::uuid[]) AND archived_at IS NULL
 ORDER BY id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockPhotoItemsParams struct {
@@ -1895,6 +1898,7 @@ type LockPhotoItemsParams struct {
 
 // Photos of dishes (Photos plan). The item's row lock guards its versions.
 // The unarchived items of a save of photos, locked in ascending ID order.
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) LockPhotoItems(ctx context.Context, arg LockPhotoItemsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockPhotoItems, arg.RestaurantID, arg.Ids)
 	if err != nil {

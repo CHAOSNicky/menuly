@@ -6,9 +6,9 @@ package content
 // Lock order (T8 plan, Global Constraints): review request rows in ascending ID
 // order, then the item row, then the revisions. Every function here that
 // changes a revision's state or moves the item's approved-revision pointer holds
-// the item row FOR UPDATE first: the deferred approved_revision_rule trigger of
-// migration 00010 takes FOR SHARE locks on the item at commit, and a writer that
-// reached the revision first could deadlock with it. A decision (approve,
+// the item row FOR NO KEY UPDATE first: the deferred approved_revision_rule
+// trigger of migration 00010 takes FOR SHARE locks on the item at commit, and a
+// writer that reached the revision first could deadlock with it. A decision (approve,
 // request changes, withdraw) first locks the sent review requests that hold a
 // pending target on the revision (LockOpenRequestsOf), through LockForDecision.
 

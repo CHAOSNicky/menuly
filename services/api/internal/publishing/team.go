@@ -29,6 +29,10 @@ import (
 // versionPage is how many versions one page of the list holds.
 const versionPage = 20
 
+// restoreTimeout is how long a restore may take to answer: it writes every dish
+// that differs, so a large menu takes longer than the server's write timeout.
+const restoreTimeout = 3 * time.Minute
+
 type versionJSON struct {
 	VersionNo    int32          `json:"version_no"`
 	Kind         string         `json:"kind"`
@@ -119,7 +123,7 @@ func (h *Handlers) VersionPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	out := versionPreviewJSON{VersionNo: no}
 	if !h.run(w, r, func(ctx context.Context, tx pgx.Tx, rid, _ uuid.UUID) error {
-		menu, err := ReadVersion(ctx, tx, rid, no)
+		menu, err := readRestored(ctx, tx, rid, no)
 		if err != nil {
 			return err
 		}
@@ -167,6 +171,9 @@ func (h *Handlers) Restore(w http.ResponseWriter, r *http.Request) {
 	}
 	a, err := teamchange.ActorOf(r, p)
 	if err == nil {
+		// Only a writer without a connection, as in tests, cannot set it; the
+		// server's own timeout then stays.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(restoreTimeout))
 		a.Notify = h.Notifier
 		err = h.Service.Restore(r.Context(), p.RestaurantID, a, no, *in.Current)
 	}

@@ -129,10 +129,11 @@ SELECT item_id FROM menu_item_revisions WHERE restaurant_id = @restaurant_id AND
 -- The item row, locked until the transaction ends: every change of a revision's
 -- state or of the approved-revision pointer holds it (the deferred rule of
 -- migration 00010 takes FOR SHARE locks on the item at commit).
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT id, approved_revision_id
 FROM menu_items
 WHERE restaurant_id = @restaurant_id AND id = @id AND archived_at IS NULL
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockOpenRequestsOf :many
 -- The sent review requests that hold a pending target on the revision, locked
@@ -262,11 +263,12 @@ WHERE r.restaurant_id = @restaurant_id AND r.id = ANY (@ids::uuid[]);
 -- name: LockItemsOfRevisions :many
 -- The unarchived items of the revisions, locked in ascending ID order (lock
 -- order, T8 plan: the rows are locked in the order they are returned).
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT i.id FROM menu_items i
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL
   AND i.id IN (SELECT r.item_id FROM menu_item_revisions r WHERE r.restaurant_id = @restaurant_id AND r.id = ANY (@ids::uuid[]))
 ORDER BY i.id
-FOR UPDATE OF i;
+FOR NO KEY UPDATE OF i;
 
 -- name: LockRevisionsForSend :many
 -- The revisions, locked in ascending ID order, after their items.
@@ -632,7 +634,8 @@ SELECT id FROM menus WHERE restaurant_id = @restaurant_id AND is_default FOR UPD
 SELECT id FROM menu_categories WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR UPDATE;
 
 -- name: LockMenuItems :many
-SELECT id FROM menu_items WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR UPDATE;
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
+SELECT id FROM menu_items WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR NO KEY UPDATE;
 
 -- name: ApprovalCategories :many
 SELECT id, name_en, visibility FROM menu_categories
@@ -680,10 +683,11 @@ SELECT * FROM review_requests WHERE restaurant_id = @restaurant_id AND kind = 'o
 
 -- name: LockPhotoItems :many
 -- The unarchived items of a save of photos, locked in ascending ID order.
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT id FROM menu_items
 WHERE restaurant_id = @restaurant_id AND id = ANY (@ids::uuid[]) AND archived_at IS NULL
 ORDER BY id
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: CurrentPhotosOfItems :many
 -- The open and the approved version of each item's photo.

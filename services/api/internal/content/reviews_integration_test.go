@@ -1278,7 +1278,7 @@ func TestSendWaitsForDecisionLocks(t *testing.T) {
 			}
 			actDone := make(chan error, 1)
 			go func() { actDone <- act.run(f, d, func() {}) }()
-			f.waitBlocked("%menu_items%for update%", actDone)
+			f.waitBlocked("%menu_items%for no key update%", actDone)
 			closeRelease()
 			if err := <-sendDone; err != nil {
 				t.Fatalf("send: %v", err)
@@ -1308,7 +1308,7 @@ func TestSendWaitsForDecisionLocks(t *testing.T) {
 				_, err := f.send(r, t0.Add(time.Hour))
 				sendDone <- err
 			}()
-			f.waitBlocked("%menu_items%for update%", sendDone)
+			f.waitBlocked("%menu_items%for no key update%", sendDone)
 			release()
 			if err := <-actDone; err != nil {
 				t.Fatalf("%s: %v", act.name, err)
