@@ -151,3 +151,8 @@
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
 }
+
+.branding-wait {
+  margin: 0;
+  padding: 1rem;
+}

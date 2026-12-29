@@ -3,7 +3,7 @@
 ## Now
 
 - **Done:** the build (Tasks 1 to 10), pushed. The founder's decisions are D-190 to D-195. `impeccable.style` is allowed in the cloud environment (2026-12-29).
-- **In progress:** Review and close. The three reviews are done and their accepted findings fixed; the design check of the dashboards (Impeccable) comes next.
+- **In progress:** Review and close. The three reviews and the design check of the dashboards are done and their accepted findings fixed.
 - **Questions for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). Nothing waits for the answer.
 - **Traps:**
   - The design archives and brand pictures are not in the repository (real names and photos). Ask the founder to attach them again only to compare looks.
@@ -11,7 +11,7 @@
   - The database tests of `make check`: PostgreSQL 17 in Docker on port 5433 and `scripts/seaweedfs.sh run`.
   - Below 900 px a journey opens the sidebar first (`sidebar()` in `e2e/lib/ui.ts`).
 - **Review list:** `spec-reviewer` and `security-reviewer` (uploads, tenant isolation, picture links), both without a model; `/code-review`; Impeccable (read its skills, install at project scope with telemetry off, `critique` and `audit` on the dashboards, doc 13 §6); fixes; `make check`; documents and `docs/STATUS.md`. The pull request's text tells Session 2 that `packages/ordering` changed its look.
-- **Next action:** Impeccable `critique` and `audit` on the dashboards, `make check`, the documents and `docs/STATUS.md`, on Opus 5.6 at effort `medium`.
+- **Next action:** `make check`, every journey, then the pull request when the founder asks, on Opus 5.6 at effort `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -381,6 +381,19 @@ Not accepted:
 - "The rights tick of a logo or cover is not stored" (security review). A version goes live only when every picture that was not approved before was ticked in the same request, so its approval row, with the person and the time, is the record.
 
 Checks: the packages' unit tests, the API's branding, content and server tests on PostgreSQL 17, `make go-lint`, ESLint and types passed. In Chromium the menu designs passed (the dish page's eight locked pictures renewed after a look at them) and the Branding journey passed on a phone and a desktop.
+
+**Design check of the dashboards** (Impeccable 4.13.22, `critique` and `audit`, in one pass by the session itself, on 30 pages at 360 and 1280 px in English; its detector on the source and, at 1280 px, on the pages). Fixed:
+
+- "More details" on the dish form did not look like something that opens: it has an arrow.
+- Buttons of the printed-menu pages were plain browser buttons; every button without a class has the outline look, and the main ones are Saffron.
+- Ticks and choices were the browser's blue and 13 px on some pages; they are Forest and 20 px. File buttons match the brand.
+- Fields of the ordering pages had small text, which makes an iPhone zoom in; every field has 16 px.
+- On a wide screen a main button was as wide as the page; it is as wide as its words. Row buttons line up with their fields.
+- "Skip to content" pushed the page down when it got the focus; it lies over the page.
+- The menu preview was an empty frame until the design's code arrived; it says that it loads.
+- Smaller: the light scroll bar in the sidebar, empty photo boxes, uneven group titles and gaps.
+
+Not accepted: the glow and light of the first menu design and its edge-to-edge row (the founder's design, D-37), the font (the brand's), and a "broken image" whose address is set by code.
 
 ### Calls made while building
 

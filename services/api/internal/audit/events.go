@@ -1110,7 +1110,7 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.3: a version of the branding was saved. The target is the
+		// doc 09 §4.4: a version of the branding was saved. The target is the
 		// version; fields_changed names what differs from the one shown before,
 		// with no text of it.
 		Name: "branding_revision.created", Class: ClassAudit, Version: 1,

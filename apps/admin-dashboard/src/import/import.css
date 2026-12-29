@@ -1,4 +1,4 @@
-/* The menu upload. Tokens are the auth screens' placeholders until the T10 design system. */
+/* Reading a printed menu. */
 .import-upload {
   max-width: 40rem;
 }
@@ -23,7 +23,11 @@
 }
 
 .import-choice input {
-  width: auto;
+  width: 1.25rem;
+}
+
+.import-upload > .auth-primary {
+  margin-top: 1rem;
 }
 
 .import-note {

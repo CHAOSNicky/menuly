@@ -254,6 +254,7 @@ function Upload({ rid }: { rid: string }) {
       ) : null}
       <button
         type="button"
+        className="auth-primary"
         disabled={busy || waiting || over || assets.length === 0 || !estimate || saved === null}
         onClick={() => void start()}
       >

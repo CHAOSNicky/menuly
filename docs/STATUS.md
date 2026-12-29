@@ -22,7 +22,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Branding and menu designs** (Session 1): the build is done; review and close is next. Both menu designs, more dish details and Menuly's brand on the dashboards.
+**Branding and menu designs** (Session 1): built and reviewed; the pull request opens when the founder asks. Both menu designs, more dish details and Menuly's brand on the dashboards. The pull request's text tells Session 2 that `packages/ordering` and the shared buttons, ticks and fields of `packages/dashboard-shell` changed their look. Not run: the browser checks in Firefox and WebKit, which CI runs.
 
 **Next:** Publishing (Session 1). Each task needs the founder's go-ahead.
 
@@ -147,6 +147,7 @@ A working version to try by **about 23 January 2027**. The first restaurant open
 
 ## Open questions
 
+- Whether `.claude/rules/frontend.md` gets this rule (doc 13 §8), because a style of the menu designs twice reached an element it was not written for: "After a change in `packages/menu-render`, run `menu-designs.spec.ts`; search for a new class name before using it."
 - When the Overview page (sales, orders, top dishes) and the Analytics numbers of the dashboard design are built. The Overview page needs bills. Analytics of viewed dishes stays excluded in the first pilot (D-23).
 
 ## Task names

@@ -87,4 +87,6 @@ export interface MenuProps {
   slots?: Slots;
   // Inside a dashboard, not the diner's own page.
   preview?: boolean;
+  // Shown until the design's code has arrived.
+  loading?: ReactNode;
 }

@@ -6,6 +6,14 @@ import { Menu } from "./Menu";
 afterEach(() => cleanup());
 
 describe("menu", () => {
+  // First in this file: a design that has arrived draws at once.
+  it("shows the page's own words until the design has arrived", async () => {
+    render(<Menu view={fixture} locale="en" onLocale={() => {}} loading={<p>Wait</p>} />);
+    expect(screen.getByText("Wait")).toBeTruthy();
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByText("Wait")).toBeNull();
+  });
+
   it.each(["ember", "blossom"] as const)(
     "draws the %s design with its colours",
     async (template) => {

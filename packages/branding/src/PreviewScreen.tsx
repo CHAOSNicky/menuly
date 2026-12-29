@@ -38,7 +38,13 @@ export function PreviewFrame({ view }: { view: MenuView }) {
         </button>
       </div>
       <div className="branding-phone">
-        <Menu view={view} locale={locale} onLocale={setLocale} preview />
+        <Menu
+          view={view}
+          locale={locale}
+          onLocale={setLocale}
+          preview
+          loading={<p className="branding-wait">{t("common.loading")}</p>}
+        />
       </div>
     </section>
   );

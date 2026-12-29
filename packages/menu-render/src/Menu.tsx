@@ -19,7 +19,7 @@ export function Menu(props: MenuProps) {
       data-preview={props.preview ? true : undefined}
       style={palette(view.template, view.mainColour, view.accentColour)}
     >
-      <Suspense fallback={null}>
+      <Suspense fallback={props.loading ?? null}>
         <Design {...props} />
       </Suspense>
     </div>

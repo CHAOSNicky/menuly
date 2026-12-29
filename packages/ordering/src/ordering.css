@@ -127,6 +127,15 @@
   max-width: 24rem;
 }
 
+/* The button of a row of fields stands beside the fields, not beside their names. */
+form.ordering-actions {
+  align-items: end;
+}
+
+.ordering-take > button {
+  justify-self: start;
+}
+
 .ordering-picker {
   margin: 0;
   padding: 0;

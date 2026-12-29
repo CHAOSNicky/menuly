@@ -386,12 +386,18 @@
 }
 
 .photos-thumb {
+  position: relative;
   box-sizing: border-box;
   width: 5rem;
   height: 5rem;
   overflow: hidden;
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius-field);
+  background: var(--ui-paper);
+}
+
+.photos-thumb .menu-card-blank {
+  width: 2rem;
 }
 
 .photos-thumb .menu-photo {
@@ -431,8 +437,27 @@
   min-height: 2.75rem;
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* The arrow that says it opens: display: flex takes the browser's own away. */
+.menu-details summary::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.menu-details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.menu-prices > .auth-link-button {
+  justify-self: start;
 }
 
 .menu-pairs {
