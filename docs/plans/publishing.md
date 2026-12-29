@@ -82,7 +82,7 @@
 - `public_snapshots (id, restaurant_id, version_no, trigger, source_event_id NULL, schema_version, document jsonb, sha256, created_at)`; `trigger IN ('publish','change','restore','scheduled')`.
 - `public_menus (restaurant_id PRIMARY KEY, snapshot_id NULL, version_no NULL, first_published_at NULL, checked_at NULL, failed_at NULL, failed_code NULL)`.
 - `media_renditions.published_name text UNIQUE NULL`, `published_at timestamptz NULL`, `unused_since timestamptz NULL`.
-- `team_changes.kind` also allows `restored`.
+- `team_changes.kind` also allows `restored` and `contacts`.
 - Row-level security as in 00058. `app_tenant`: `SELECT, INSERT` on the publication tables, `UPDATE (to_version)`; `SELECT` on `public_menus`. `app_platform`: `SELECT` on what the renderer reads (`photo_versions` and `branding_revisions` included, which it cannot read today), `ALL` on `public_menus` and `public_snapshots`, `UPDATE` of the three rendition columns. `app_public`: `SELECT (restaurant_id, snapshot_id)` on `public_menus` and `SELECT (id, restaurant_id, sha256, document)` on `public_snapshots`, whose policy shows only the row its restaurant points to. `app_diner`: nothing.
 
 **Migration 00060** (`subscriptions`):

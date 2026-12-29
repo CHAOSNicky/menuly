@@ -1436,7 +1436,7 @@ var definitions = []Definition{
 	ordered("subscription.recorded", `{"paid_until": {"type": "string", "format": "date"}}`),
 	ordered("restaurant.churned", `{"reason": {"type": "string", "minLength": 1, "maxLength": 500}}`),
 	{
-		// doc 09 §4.4: a recorded payment brought back a restaurant that had left.
+		// doc 09 §4.7: a recorded payment brought back a restaurant that had left.
 		Name: "restaurant.reactivated", Class: ClassAudit, Version: 1,
 		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
 	},

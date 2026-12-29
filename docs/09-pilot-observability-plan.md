@@ -433,7 +433,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 |---|---|---|
 | `audit_logs` (domain events) | At least 3 years | Accountability, approval evidence, product history |
 | Workflow tables, publications (content publishes) | Life of the restaurant account, then per D-31 | Product data |
-| `change` and `scheduled` snapshots | 90 days except current (doc 05 §3.8) | Reproducible from their baseline and the audit log |
+| Public snapshots | 90 days; after that only the live one and the last of each version (doc 05 §3.8) | Reproducible from their baseline and the audit log |
 | `public_traffic_daily`, ops tables | Life of the pilot + 3 years (aggregates, no personal data) | Future decisions |
 | Application, Caddy access and PostgreSQL logs (the API's authentication logs contain dashboard users' IPs; the Caddy access log holds none) | 14 days in journald + 180 days as daily S3 archives (D-95) | CERT-In directions (§9.3); minimisation |
 | CloudTrail | 1 year | Security |
