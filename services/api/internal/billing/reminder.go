@@ -37,6 +37,32 @@ type reminder struct {
 	date time.Time // the day its text names
 }
 
+// NoticeEmail is what the email of a notice says beside its kind.
+type NoticeEmail struct {
+	Date time.Time // the date its text names
+	// PausedByMenuly: a reminder of a coming end while Menuly's pause is on,
+	// which has a text of its own.
+	PausedByMenuly bool
+}
+
+// email is what n says, from the facts at the time it is sent. A date after
+// "until" is the last full day: what ends, ends early on the day it is about.
+func (n reminder) email(f Facts) NoticeEmail {
+	e := NoticeEmail{Date: n.date}
+	if f.MenulyPausedAt == nil {
+		return e
+	}
+	switch n.kind {
+	case noticeTrial7, noticeTrial3, noticeTrial1:
+		// The trial's own end: at a restaurant that takes orders it is the day
+		// before the pause.
+		return NoticeEmail{Date: dayIn(f.TrialEndsAt), PausedByMenuly: true}
+	case noticeGraceStarted, noticeGraceLast:
+		e.PausedByMenuly = true
+	}
+	return e
+}
+
 // reminders returns the reminder that the facts call for at now, nil for none,
 // and the earlier ones that it replaces.
 func reminders(f Facts, now time.Time) (*reminder, []reminder) {
@@ -51,16 +77,16 @@ func reminders(f Facts, now time.Time) (*reminder, []reminder) {
 			kind = noticeLapsePaused
 		}
 		paused, closes := dayIn(*s.PausedAt), dayIn(*s.AccessEndsAt)
-		all = []reminder{{kind, paused, paused, closes},
+		all = []reminder{{kind, paused, paused, closes.AddDate(0, 0, -1)},
 			{noticeAccess7, closes.AddDate(0, 0, -accessNotice), closes, closes}}
 	case f.PaidUntil != nil && graceEnd(*f.PaidUntil).After(f.TrialEndsAt):
 		// The paid time, not the trial, ends in the pause.
 		paid, pauses := day(*f.PaidUntil), dayIn(*s.PausesAt)
-		if today.After(paid) {
-			all = []reminder{{noticeGraceStarted, paid.AddDate(0, 0, 1), pauses, pauses}}
-			if today.Before(pauses) { // its subject says "tomorrow"
-				all = append(all, reminder{noticeGraceLast, pauses.AddDate(0, 0, -1), pauses, paid})
-			}
+		last := pauses.AddDate(0, 0, -1) // the last full day of the extra days
+		// Neither is true on the day of the pause.
+		if today.After(paid) && today.Before(pauses) {
+			all = []reminder{{noticeGraceStarted, paid.AddDate(0, 0, 1), pauses, last},
+				{noticeGraceLast, last, pauses, paid}}
 		}
 	default:
 		pauses := dayIn(*s.PausesAt)

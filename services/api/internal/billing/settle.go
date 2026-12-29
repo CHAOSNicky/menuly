@@ -125,10 +125,12 @@ func covered(f Facts, now time.Time) (time.Time, string) {
 	switch {
 	case now.Before(paid):
 		return ends, stateActive
+	case f.TrialEndsAt.After(extra):
+		// A test restaurant's trial moved past the paid time: the later end,
+		// the trial's, is the cause.
+		return ends, trial
 	case now.Before(extra):
 		return ends, stateGrace
-	case now.Before(f.TrialEndsAt):
-		return ends, stateTrialing
 	}
 	return ends, stateLapsed
 }

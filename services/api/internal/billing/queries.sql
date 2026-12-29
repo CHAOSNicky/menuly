@@ -69,3 +69,11 @@ ORDER BY s.restaurant_id;
 INSERT INTO owner_notices (id, restaurant_id, kind, due_on, event_on, skipped_at)
 VALUES (@id, @restaurant_id, @kind, @due_on, @event_on, sqlc.narg(skipped_at))
 ON CONFLICT DO NOTHING;
+
+-- name: ReviveNotice :one
+-- A reminder that is due, was skipped and never sent: the date it is about moved
+-- away and has come back. One that a later reminder replaced is never due again.
+UPDATE owner_notices SET skipped_at = NULL
+WHERE restaurant_id = @restaurant_id AND kind = @kind AND event_on = @event_on
+  AND skipped_at IS NOT NULL AND emailed_at IS NULL
+RETURNING id;

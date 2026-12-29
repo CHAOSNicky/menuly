@@ -292,14 +292,24 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 
 | Kind | Subject | Text |
 | --- | --- | --- |
-| `trial_7`, `trial_3`, `trial_1` | Your menu pauses on {date} | Your free trial ends then. To keep the menu online, tell Menuly before that day. |
-| `trial_paused` | Your menu is paused | Your free trial has ended. Diners see that the menu is not available. Everything you entered is kept, and you can look at it until {date}. Tell Menuly to switch it on again. |
-| `grace_started` | Your subscription has ended | Your menu stays online until {date}. |
+| `trial_7`, `trial_3`, `trial_1` | Your menu pauses on {date} | Your free trial is over by then. To keep the menu online, tell Menuly before that day. |
+| `trial_paused` | Your menu is paused | Your free trial has ended. Diners see that the menu is not available. Everything you entered is kept, and you can look at it until {last full day}. Tell Menuly to switch it on again. |
+| `grace_started` | Your subscription has ended | Your menu stays online until {last full day}. |
 | `grace_last` | Your menu pauses tomorrow | Your subscription ended on {date}. |
 | `lapse_paused` | Your menu is paused | Your subscription has ended. The rest as `trial_paused`. |
-| `access_7` | Your dashboard closes on {date} | Your menu is paused. After that day you can no longer sign in to this restaurant. Your data is kept, and Menuly can switch everything on again. |
+| `access_7` | Your dashboard closes on {date} | Your menu is paused. From that day you can no longer sign in to this restaurant. Your data is kept, and Menuly can switch everything on again. |
 | `menuly_paused` | Menuly has paused your menu | Diners see that the menu is not available. You can still correct your menu and take orders by hand. Menuly switches it on again. |
 | `menuly_resumed` | Your menu is online again | Diners can open it now. |
+
+The menu, or the dashboard, ends early on the day a notice is about (00:00, 05:00 or the hour of the first publication), so "until" names the day before: the last full day. While Menuly's pause is on, the reminders of a coming end keep their days and read so, chosen when the email is sent:
+
+| Kind | Subject | Text |
+| --- | --- | --- |
+| `trial_7`, `trial_3`, `trial_1` | Your free trial ends on {date} | Menuly has paused your menu at the moment. When the trial is over, nothing can be changed any more. To go on, tell Menuly before that day. |
+| `grace_started` | Your subscription has ended | Menuly has paused your menu at the moment. You can change it until {last full day}. |
+| `grace_last` | From tomorrow your menu cannot be changed | Your subscription ended on {date}. To go on, tell Menuly. |
+
+In these trial reminders {date} is the trial's own last day, which at a restaurant that takes orders is the day before the pause. Where the trial or subscription paused the menu already, Menuly's pause tells nothing. Of several unsent notices of Menuly's pause, or of its end, only the newest is sent.
 
 - [x] Failing tests: `TestReminderDays` (each kind on its day, from 10:00, once); `TestLateReminders` (a worker silent from day 7 to day 2: one reminder, with the true date); `TestPaymentStopsReminders`; `TestPauseAtFive`; `TestTickTwiceIsQuiet` (also two workers at once); `TestNoticeWithoutAnOwner`; `TestResumeNotice` (a resume writes `menuly_resumed`, one after the trial's end does not); `TestFailedEmailIsRetried`; each kind in four languages with its date, no unfilled placeholder. Commit, push.
 
@@ -397,3 +407,4 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - The new tests failed against empty stubs (no notice, no email, no pause), then passed. All Go packages (billing, notify, audit, identity, migrations and the commands with `-race`), `make go-lint`, `make sqlc-check`, a fresh `make migrate`, `make rlscheck` and `make secrets-scan` passed; the worker starts and stops cleanly. `pnpm check` (no front-end change; prettier passed on the documents) and Playwright: not run.
 - Migration 00060 changed: the one-notice-per-day rule leaves out Menuly's pause and resume, which are told each time.
 - `trial.expired` and `subscription.grace_ended` are recorded when the pause takes effect, in the same change as `menu.paused`. A restaurant has at most one active Owner, so each notice is one email.
+- After review (a fix round): Menuly's pause has its own reminder texts, "until" names the last full day, only the newest notice of a pause or resume is sent, a reminder whose date moved back is written again, the later of the paid time and a moved trial end gives the cause, and the job logs each failed restaurant. The new and corrected tests failed first; billing, notify, audit, migrations and the commands pass with `-race`, with `make go-lint`, `make sqlc-check` and `make secrets-scan`.

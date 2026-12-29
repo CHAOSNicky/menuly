@@ -32,7 +32,7 @@ type OwnerNoticeEmailWorker struct {
 }
 
 // Work emails the restaurant's active Owner one notice, if it is still true and
-// was not sent. The notice stays locked while the email is sent, so two runs
+// was not sent, and no newer one says the same. The notice stays locked while the email is sent, so two runs
 // cannot both send it; a failed send leaves it for the retry. Without an active
 // Owner it stays unsent.
 func (w *OwnerNoticeEmailWorker) Work(ctx context.Context, job *river.Job[billing.OwnerNoticeArgs]) error {
@@ -58,12 +58,12 @@ func (w *OwnerNoticeEmailWorker) Work(ctx context.Context, job *river.Job[billin
 			skip = "done_already"
 			return nil
 		}
-		named, wanted, err := billing.StillWanted(ctx, tx, a.RestaurantID, notice.Kind, notice.EventOn.Time, now)
+		email, wanted, err := billing.StillWanted(ctx, tx, a.RestaurantID, notice.Kind, notice.EventOn.Time, now)
 		if err != nil {
 			return jobs.Coded("prepare_failed", err)
 		}
-		if !wanted {
-			skip = "no_longer_true"
+		if !wanted || notice.Overtaken {
+			skip = "overtaken"
 			if err := q.SkipOwnerNotice(ctx, store.SkipOwnerNoticeParams{Now: stamped,
 				RestaurantID: a.RestaurantID, ID: a.NoticeID}); err != nil {
 				return jobs.Coded("record_failed", fmt.Errorf("skip the notice: %w", err))
@@ -79,7 +79,7 @@ func (w *OwnerNoticeEmailWorker) Work(ctx context.Context, job *river.Job[billin
 			return jobs.Coded("prepare_failed", fmt.Errorf("load owner: %w", err))
 		}
 		link := httpx.Origin(httpx.GroupApp, w.Domain, w.OriginPort) + "/r/" + a.RestaurantID.String()
-		msg, err := composeOwnerNotice(owner.UiLocale, owner.Email, link, owner.DisplayName, notice.Kind, named)
+		msg, err := composeOwnerNotice(owner.UiLocale, owner.Email, link, owner.DisplayName, notice.Kind, email)
 		if err != nil {
 			return jobs.Coded("prepare_failed", err)
 		}
@@ -126,10 +126,11 @@ func recordOwnerNotice(ctx context.Context, tx pgx.Tx, rid, user uuid.UUID, kind
 
 // composeOwnerNotice builds the email of a notice of kind in the reader's
 // language, naming the date as that language writes it.
-func composeOwnerNotice(locale, to, link, restaurantName, kind string, named time.Time) (Message, error) {
+func composeOwnerNotice(locale, to, link, restaurantName, kind string, email billing.NoticeEmail) (Message, error) {
 	locale = emailLocale(locale)
 	data := newTemplateData(link)
-	data.RestaurantName, data.Kind, data.Date = restaurantName, kind, emailDate(locale, named)
+	data.RestaurantName, data.Kind, data.Date = restaurantName, kind, emailDate(locale, email.Date)
+	data.PausedByMenuly = email.PausedByMenuly
 	subject, body, err := render(TemplateOwnerNotice+"."+locale, data)
 	return Message{To: to, Subject: subject, Text: body}, err
 }

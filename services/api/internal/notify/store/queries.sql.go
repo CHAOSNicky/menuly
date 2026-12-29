@@ -133,10 +133,14 @@ func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRe
 }
 
 const lockOwnerNotice = `-- name: LockOwnerNotice :one
-SELECT kind, event_on, emailed_at, skipped_at
-FROM owner_notices
-WHERE restaurant_id = $1 AND id = $2
-FOR UPDATE
+SELECT n.kind, n.event_on, n.emailed_at, n.skipped_at,
+       (n.kind IN ('menuly_paused', 'menuly_resumed') AND EXISTS (
+          SELECT 1 FROM owner_notices l
+          WHERE l.restaurant_id = n.restaurant_id AND l.kind = n.kind AND l.skipped_at IS NULL AND l.id > n.id
+        ))::boolean AS overtaken
+FROM owner_notices n
+WHERE n.restaurant_id = $1 AND n.id = $2
+FOR UPDATE OF n
 `
 
 type LockOwnerNoticeParams struct {
@@ -149,9 +153,12 @@ type LockOwnerNoticeRow struct {
 	EventOn   pgtype.Date
 	EmailedAt pgtype.Timestamptz
 	SkippedAt pgtype.Timestamptz
+	Overtaken bool
 }
 
 // Locked until the email is recorded, so two runs cannot both send it.
+// overtaken: Menuly paused or resumed again since, and only the newest of such
+// notices is sent. IDs are UUIDv7, so a later one is greater.
 func (q *Queries) LockOwnerNotice(ctx context.Context, arg LockOwnerNoticeParams) (LockOwnerNoticeRow, error) {
 	row := q.db.QueryRow(ctx, lockOwnerNotice, arg.RestaurantID, arg.ID)
 	var i LockOwnerNoticeRow
@@ -160,6 +167,7 @@ func (q *Queries) LockOwnerNotice(ctx context.Context, arg LockOwnerNoticeParams
 		&i.EventOn,
 		&i.EmailedAt,
 		&i.SkippedAt,
+		&i.Overtaken,
 	)
 	return i, err
 }

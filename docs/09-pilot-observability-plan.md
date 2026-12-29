@@ -193,7 +193,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | `restaurant.churned` / `restaurant.reactivated` | A | `reason` (internal, `churned` only); the row's actor names who did it | D-31 |
 | `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 |
 | `subscription.recorded` | A | `paid_until` (manual record, D-39); the row's actor names who did it | D-04, D-39 |
-| `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is recorded when the pause takes effect, followed by `menu.paused` | D-04 |
+| `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_started` is also recorded when the extra days passed while the worker was down; `grace_ended` is recorded when the pause takes effect, followed by `menu.paused` | D-04 |
 | `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`); recorded by the render that shows the change | D-20 |
 | `publication.photo_blocked` (next phase, D-182) | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |

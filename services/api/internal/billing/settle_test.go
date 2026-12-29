@@ -140,6 +140,13 @@ func TestWork(t *testing.T) {
 		{"a trial longer than the date paid", with(func(f *billing.Facts) {
 			f.TrialEndsAt, f.PaidUntil = at(6, 1, 12, 0), date(2, 1)
 		}), at(3, 1, 9, 0), full("trialing", at(6, 1, 12, 0))},
+		// The later end is the cause: no extra days and no lapse before it.
+		{"in the extra days of a shorter paid time", with(func(f *billing.Facts) {
+			f.TrialEndsAt, f.PaidUntil = at(6, 1, 12, 0), date(2, 1)
+		}), at(2, 5, 9, 0), full("trialing", at(6, 1, 12, 0))},
+		{"a trial longer than the date paid, over", with(func(f *billing.Facts) {
+			f.TrialEndsAt, f.PaidUntil = at(6, 1, 12, 0), date(2, 1)
+		}), at(6, 2, 9, 0), paused("trial_ended", "trial_ended", "read_only", at(6, 1, 12, 0))},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := billing.Work(c.f, c.now)

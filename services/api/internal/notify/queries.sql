@@ -158,10 +158,16 @@ UPDATE team_changes SET emailed_at = @now WHERE restaurant_id = @restaurant_id A
 
 -- name: LockOwnerNotice :one
 -- Locked until the email is recorded, so two runs cannot both send it.
-SELECT kind, event_on, emailed_at, skipped_at
-FROM owner_notices
-WHERE restaurant_id = @restaurant_id AND id = @id
-FOR UPDATE;
+-- overtaken: Menuly paused or resumed again since, and only the newest of such
+-- notices is sent. IDs are UUIDv7, so a later one is greater.
+SELECT n.kind, n.event_on, n.emailed_at, n.skipped_at,
+       (n.kind IN ('menuly_paused', 'menuly_resumed') AND EXISTS (
+          SELECT 1 FROM owner_notices l
+          WHERE l.restaurant_id = n.restaurant_id AND l.kind = n.kind AND l.skipped_at IS NULL AND l.id > n.id
+        ))::boolean AS overtaken
+FROM owner_notices n
+WHERE n.restaurant_id = @restaurant_id AND n.id = @id
+FOR UPDATE OF n;
 
 -- name: MarkOwnerNoticeEmailed :exec
 UPDATE owner_notices SET emailed_at = @now WHERE restaurant_id = @restaurant_id AND id = @id;

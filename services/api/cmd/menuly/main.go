@@ -271,7 +271,7 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &notify.OwnerNoticeEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}, Now: time.Now})
-	river.AddWorker(workers, &billing.TickWorker{Pool: pools.Platform, Now: time.Now})
+	river.AddWorker(workers, &billing.TickWorker{Pool: pools.Platform, Logger: logger, Now: time.Now})
 	river.AddWorker(workers, &media.ValidateWorker{Pool: pools.Platform, Storage: storage, Logger: logger})
 	queue, err := jobs.NewInsertClient(pools.Platform)
 	if err != nil {

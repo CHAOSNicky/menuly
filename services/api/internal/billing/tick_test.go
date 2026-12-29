@@ -5,6 +5,7 @@ package billing_test
 // each notice with a sender that keeps what it was given.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -176,16 +177,16 @@ func TestReminderDays(t *testing.T) {
 			{at: at(1, 2, 12, 0)},
 			{at: at(1, 23, 23, 0)},
 			{at: at(1, 24, 9, 59)},
-			{at(1, 24, 10, 0), "Your menu pauses on 31 January 2026", "Your free trial ends then. To keep the menu online, tell Menuly before that day."},
+			{at(1, 24, 10, 0), "Your menu pauses on 31 January 2026", "Your free trial is over by then. To keep the menu online, tell Menuly before that day."},
 			{at: at(1, 24, 10, 5)},
 			{at: at(1, 27, 12, 0)},
-			{at(1, 28, 10, 0), "Your menu pauses on 31 January 2026", "Your free trial ends then."},
-			{at(1, 30, 10, 0), "Your menu pauses on 31 January 2026", "Your free trial ends then."},
+			{at(1, 28, 10, 0), "Your menu pauses on 31 January 2026", "Your free trial is over by then."},
+			{at(1, 30, 10, 0), "Your menu pauses on 31 January 2026", "Your free trial is over by then."},
 			{at: at(1, 31, 10, 0)},
 			{at(1, 31, 12, 0), "Your menu is paused", "Your free trial has ended. Diners see that the menu is not available. " +
-				"Everything you entered is kept, and you can look at it until 2 March 2026. Tell Menuly to switch it on again."},
+				"Everything you entered is kept, and you can look at it until 1 March 2026. Tell Menuly to switch it on again."},
 			{at: at(2, 22, 12, 0)},
-			{at(2, 23, 10, 0), "Your dashboard closes on 2 March 2026", "Your menu is paused. After that day you can no longer " +
+			{at(2, 23, 10, 0), "Your dashboard closes on 2 March 2026", "Your menu is paused. From that day you can no longer " +
 				"sign in to this restaurant. Your data is kept, and Menuly can switch everything on again."},
 			{at: at(3, 1, 10, 0)},
 			{at: at(3, 2, 12, 0)},
@@ -204,12 +205,12 @@ func TestReminderDays(t *testing.T) {
 			{at: at(1, 30, 12, 0)},
 			{at: at(2, 10, 23, 0)},
 			{at: at(2, 11, 9, 59)},
-			{at(2, 11, 10, 0), "Your subscription has ended", "Your menu stays online until 18 February 2026."},
+			{at(2, 11, 10, 0), "Your subscription has ended", "Your menu stays online until 17 February 2026."},
 			{at: at(2, 16, 12, 0)},
 			{at(2, 17, 10, 0), "Your menu pauses tomorrow", "Your subscription ended on 10 February 2026."},
 			{at: at(2, 17, 23, 0)},
 			{at(2, 18, 10, 0), "Your menu is paused", "Your subscription has ended. Diners see that the menu is not available. " +
-				"Everything you entered is kept, and you can look at it until 20 March 2026. Tell Menuly to switch it on again."},
+				"Everything you entered is kept, and you can look at it until 19 March 2026. Tell Menuly to switch it on again."},
 			{at: at(3, 12, 12, 0)},
 			{at(3, 13, 10, 0), "Your dashboard closes on 20 March 2026", "Your menu is paused."},
 		})
@@ -224,7 +225,7 @@ func TestLateReminders(t *testing.T) {
 	t.Run("silent from 7 days before to 2 days before", func(t *testing.T) {
 		e, box := newEnv(t), &mailbox{}
 		e.publish(restA)
-		e.walk(box, restA, []step{{at: at(1, 23, 12, 0)}, {at(1, 29, 11, 0), pauses, "Your free trial ends then."},
+		e.walk(box, restA, []step{{at: at(1, 23, 12, 0)}, {at(1, 29, 11, 0), pauses, "Your free trial is over by then."},
 			{at: at(1, 29, 11, 5)}})
 		e.wantNotices(restA, "trial_7 01-31 skipped", "trial_3 01-31 sent")
 	})
@@ -232,7 +233,7 @@ func TestLateReminders(t *testing.T) {
 	t.Run("silent over the whole trial", func(t *testing.T) {
 		e, box := newEnv(t), &mailbox{}
 		e.publish(restA)
-		e.walk(box, restA, []step{{at(2, 2, 11, 0), "Your menu is paused", "until 2 March 2026"}, {at: at(2, 3, 11, 0)}})
+		e.walk(box, restA, []step{{at(2, 2, 11, 0), "Your menu is paused", "until 1 March 2026"}, {at: at(2, 3, 11, 0)}})
 		e.wantNotices(restA, "trial_paused 01-31 sent")
 	})
 	t.Run("silent until the dashboard almost closed", func(t *testing.T) {
@@ -249,7 +250,7 @@ func TestLateReminders(t *testing.T) {
 		e.publish(restA)
 		e.walk(box, restA, []step{{at: at(1, 24, 10, 0)}})
 		e.wantNotices(restA, "trial_7 01-31 pending")
-		e.walk(box, restA, []step{{at(1, 28, 10, 0), pauses, "Your free trial ends then."}})
+		e.walk(box, restA, []step{{at(1, 28, 10, 0), pauses, "Your free trial is over by then."}})
 		e.wantNotices(restA, "trial_7 01-31 skipped", "trial_3 01-31 sent")
 	})
 }
@@ -282,7 +283,7 @@ func TestPaymentStopsReminders(t *testing.T) {
 		e.clock = at(1, 24, 10, 1)
 		e.expect(e.login(e.platform), "PUT", adm(restA, "/subscription/trial-end"),
 			map[string]any{"ends_at": at(2, 14, 12, 0)}, 204, "")
-		e.walk(box, restA, []step{{at: at(1, 24, 10, 5)}, {at(2, 7, 10, 0), "Your menu pauses on 14 February 2026", "Your free trial ends then."}})
+		e.walk(box, restA, []step{{at: at(1, 24, 10, 5)}, {at(2, 7, 10, 0), "Your menu pauses on 14 February 2026", "Your free trial is over by then."}})
 		e.wantNotices(restA, "trial_7 01-31 skipped", "trial_7 02-14 sent")
 	})
 }
@@ -308,7 +309,7 @@ func TestPauseAtFive(t *testing.T) {
 	if msgs := e.mail(box); len(msgs) != 0 {
 		t.Errorf("before 10:00: emails %q", subjects(msgs))
 	}
-	e.walk(box, restA, []step{{at(2, 1, 10, 0), "Your menu is paused", "until 3 March 2026"}})
+	e.walk(box, restA, []step{{at(2, 1, 10, 0), "Your menu is paused", "until 2 March 2026"}})
 }
 
 // The events of the subscription's end and of the recovery period's, and that a
@@ -335,6 +336,26 @@ func TestTickRecordsEvents(t *testing.T) {
 		e.wantStanding(restA, "paused none recovery_ended lapsed")
 		e.wantEvents(restA, "trial.recovery_period_ended",
 			`{"recovery_ends_at": "2026-03-19T18:30:00Z", "sessions_revoked": 2, "subscription_state": "lapsed"}`)
+	})
+	// The worker was silent through all the extra days, so it never saw them.
+	t.Run("the extra days passed unseen", func(t *testing.T) {
+		for _, orders := range []bool{false, true} {
+			e := newEnv(t)
+			e.publish(restA)
+			if orders {
+				e.floor(restA)
+			}
+			e.clock = at(1, 20, 9, 0)
+			e.pay(restA, "2026-02-10")
+			e.tickAt(at(2, 18, 1, 0))
+			e.tickAt(at(2, 25, 12, 0))
+			names := e.text(`SELECT string_agg(event_name, ' ' ORDER BY occurred_at, event_id) FROM audit_logs
+				WHERE restaurant_id = $1 AND event_name IN ('subscription.grace_started', 'subscription.grace_ended', 'menu.paused')`,
+				restA)
+			if names != "subscription.grace_started subscription.grace_ended menu.paused" {
+				t.Errorf("takes orders %v: events %q", orders, names)
+			}
+		}
 	})
 	t.Run("a team action settles first", func(t *testing.T) {
 		e := newEnv(t)
@@ -394,9 +415,7 @@ func TestTickGoesOnAfterAFailure(t *testing.T) {
 	e := newEnv(t)
 	e.publish(restA)
 	e.publish(restB)
-	e.exec(fmt.Sprintf(`CREATE FUNCTION refuse_alpha() RETURNS trigger LANGUAGE plpgsql AS $$
-		BEGIN IF NEW.restaurant_id = '%s' THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$`, restA))
-	e.exec(`CREATE TRIGGER refuse_alpha BEFORE UPDATE ON subscriptions FOR EACH ROW EXECUTE FUNCTION refuse_alpha()`)
+	e.refuseUpdates(restA)
 	e.clock = at(1, 31, 12, 0)
 	if err := billing.Tick(t.Context(), e.d.Pools.Platform, e.clock); err == nil || !strings.Contains(err.Error(), restA.String()) {
 		t.Errorf("tick: %v, want the failure of alpha", err)
@@ -486,10 +505,169 @@ func TestResumeNotice(t *testing.T) {
 		e.pause(restA)
 		e.resume(restA)
 		e.pause(restA)
-		want(t, e.mail(box), paused, paused)
-		e.wantNotices(restA, "menuly_paused 01-10 skipped", "menuly_resumed 01-10 sent", "menuly_paused 01-10 sent",
-			"menuly_resumed 01-10 skipped", "menuly_paused 01-10 sent")
+		want(t, e.mail(box), paused)
+		e.resume(restA)
+		e.pause(restA)
+		e.resume(restA)
+		want(t, e.mail(box), back)
+		e.wantNotices(restA, "menuly_paused 01-10 skipped", "menuly_resumed 01-10 sent", "menuly_paused 01-10 skipped",
+			"menuly_resumed 01-10 skipped", "menuly_paused 01-10 sent", "menuly_resumed 01-10 skipped",
+			"menuly_paused 01-10 skipped", "menuly_resumed 01-10 sent")
 	})
+	t.Run("a menu the trial paused already", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.tickAt(at(1, 31, 13, 0))
+		e.mail(box)
+		e.pause(restA)
+		want(t, e.mail(box))
+		e.wantNotices(restA, "trial_paused 01-31 sent")
+	})
+	t.Run("the trial ends before the email goes", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.clock = at(1, 31, 11, 0)
+		e.pause(restA)
+		e.tickAt(at(1, 31, 13, 0))
+		want(t, e.mail(box), "Your menu is paused")
+		e.wantNotices(restA, "menuly_paused 01-31 skipped", "trial_paused 01-31 sent")
+	})
+}
+
+// While Menuly's pause is on, the reminders of a coming end keep their days and
+// say what that end takes away: changing the menu.
+func TestRemindersWhileMenulyPaused(t *testing.T) {
+	const trial = "Menuly has paused your menu at the moment. When the trial is over, nothing can be changed any more. " +
+		"To go on, tell Menuly before that day."
+	t.Run("the trial", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.clock = at(1, 10, 9, 0)
+		e.pause(restA)
+		e.mail(box)
+		const ends = "Your free trial ends on 31 January 2026"
+		e.walk(box, restA, []step{{at(1, 24, 10, 0), ends, trial}, {at(1, 28, 10, 0), ends, trial},
+			{at(1, 30, 10, 0), ends, trial}})
+	})
+	// The trial ends the day before the pause of a restaurant that takes orders.
+	t.Run("a restaurant that takes orders", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.floor(restA)
+		e.clock = at(1, 10, 9, 0)
+		e.pause(restA)
+		e.mail(box)
+		e.walk(box, restA, []step{{at(1, 25, 10, 0), "Your free trial ends on 31 January 2026", trial}})
+	})
+	t.Run("the extra days", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.clock = at(1, 20, 9, 0)
+		e.pay(restA, "2026-02-10")
+		e.pause(restA)
+		e.mail(box)
+		e.walk(box, restA, []step{
+			{at(2, 11, 10, 0), "Your subscription has ended",
+				"Menuly has paused your menu at the moment. You can change it until 17 February 2026."},
+			{at(2, 17, 10, 0), "From tomorrow your menu cannot be changed",
+				"Your subscription ended on 10 February 2026. To go on, tell Menuly."},
+		})
+	})
+	t.Run("the text is chosen when the email is sent", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.tickAt(at(1, 24, 10, 0))
+		e.pause(restA)
+		if got := subjects(e.mail(box)); !slices.Equal(got,
+			[]string{"Your free trial ends on 31 January 2026", "Menuly has paused your menu"}) {
+			t.Errorf("paused after the reminder was written: %q", got)
+		}
+		e.tickAt(at(1, 28, 10, 0))
+		e.resume(restA)
+		if got := subjects(e.mail(box)); !slices.Equal(got,
+			[]string{"Your menu pauses on 31 January 2026", "Your menu is online again"}) {
+			t.Errorf("resumed after the reminder was written: %q", got)
+		}
+	})
+}
+
+// At a test restaurant that paid, a trial moved past the paid time is what ends:
+// the reminders and the pause are the trial's.
+func TestTrialMovedPastThePaidTime(t *testing.T) {
+	e, box := newEnv(t), &mailbox{}
+	e.publish(restA)
+	e.clock = at(1, 20, 9, 0)
+	e.pay(restA, "2026-02-10")
+	e.expect(e.login(e.platform), "PUT", adm(restA, "/subscription/trial-end"),
+		map[string]any{"ends_at": at(3, 10, 12, 0)}, 204, "")
+	e.walk(box, restA, []step{{at: at(2, 11, 10, 0)}, {at: at(2, 17, 10, 0)}})
+	e.wantStanding(restA, "active full - trialing")
+	e.walk(box, restA, []step{
+		{at(3, 3, 10, 0), "Your menu pauses on 10 March 2026", "Your free trial is over by then."},
+		{at(3, 10, 12, 0), "Your menu is paused", "Your free trial has ended."},
+	})
+	e.wantStanding(restA, "paused read_only trial_ended trial_ended")
+	e.wantEvents(restA, "menu.paused", `{"by": "trial"}`)
+	e.wantEvents(restA, "subscription.grace_started")
+	e.wantEvents(restA, "subscription.grace_ended")
+}
+
+// A reminder skipped because a test trial's end moved is due again when the end
+// moves back; one that a later reminder replaced stays skipped.
+func TestReminderWhenTheEndMovesBack(t *testing.T) {
+	move := func(e *env, to time.Time) {
+		e.t.Helper()
+		e.expect(e.login(e.platform), "PUT", adm(restA, "/subscription/trial-end"), map[string]any{"ends_at": to}, 204, "")
+	}
+	t.Run("moved away and back", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.tickAt(at(1, 24, 10, 0))
+		e.clock = at(1, 24, 10, 1)
+		move(e, at(2, 14, 12, 0))
+		if msgs := e.mail(box); len(msgs) != 0 {
+			t.Errorf("emails %q of an end that moved", subjects(msgs))
+		}
+		move(e, trialEnd)
+		e.walk(box, restA, []step{{at(1, 24, 10, 5), "Your menu pauses on 31 January 2026", ""}, {at: at(1, 24, 10, 10)}})
+		e.wantNotices(restA, "trial_7 01-31 sent")
+	})
+	t.Run("replaced", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.walk(box, restA, []step{{at(1, 29, 11, 0), "Your menu pauses on 31 January 2026", ""}})
+		move(e, at(2, 14, 12, 0))
+		move(e, trialEnd)
+		e.walk(box, restA, []step{{at: at(1, 29, 11, 5)}})
+		e.wantNotices(restA, "trial_7 01-31 skipped", "trial_3 01-31 sent")
+	})
+}
+
+// The job logs which restaurant failed, with a code and not the error's text.
+func TestTickWorkerLogsTheFailedRestaurant(t *testing.T) {
+	e := newEnv(t)
+	e.publish(restA)
+	e.publish(restB)
+	e.refuseUpdates(restA)
+	e.clock = at(1, 31, 12, 0)
+	var logs bytes.Buffer
+	w := &billing.TickWorker{Pool: e.d.Pools.Platform, Logger: slog.New(slog.NewJSONHandler(&logs, nil)), Now: e.now}
+	if err := w.Work(t.Context(), &river.Job[billing.TickArgs]{}); err == nil {
+		t.Error("the job did not fail")
+	}
+	got := logs.String()
+	if !strings.Contains(got, `"restaurant_id":"`+restA.String()+`"`) || !strings.Contains(got, `"error_code":"tick_failed"`) ||
+		strings.Contains(got, "refused") || strings.Contains(got, restB.String()) {
+		t.Errorf("logged %s", got)
+	}
+}
+
+// refuseUpdates makes every change of rid's subscription fail.
+func (e *env) refuseUpdates(rid uuid.UUID) {
+	e.t.Helper()
+	e.exec(fmt.Sprintf(`CREATE FUNCTION refuse_updates() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN IF NEW.restaurant_id = '%s' THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$`, rid))
+	e.exec(`CREATE TRIGGER refuse_updates BEFORE UPDATE ON subscriptions FOR EACH ROW EXECUTE FUNCTION refuse_updates()`)
 }
 
 func (e *env) email(user uuid.UUID) string {

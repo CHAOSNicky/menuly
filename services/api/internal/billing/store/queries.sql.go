@@ -149,6 +149,28 @@ func (q *Queries) RestaurantsDue(ctx context.Context, arg RestaurantsDueParams) 
 	return items, nil
 }
 
+const reviveNotice = `-- name: ReviveNotice :one
+UPDATE owner_notices SET skipped_at = NULL
+WHERE restaurant_id = $1 AND kind = $2 AND event_on = $3
+  AND skipped_at IS NOT NULL AND emailed_at IS NULL
+RETURNING id
+`
+
+type ReviveNoticeParams struct {
+	RestaurantID uuid.UUID
+	Kind         string
+	EventOn      pgtype.Date
+}
+
+// A reminder that is due, was skipped and never sent: the date it is about moved
+// away and has come back. One that a later reminder replaced is never due again.
+func (q *Queries) ReviveNotice(ctx context.Context, arg ReviveNoticeParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, reviveNotice, arg.RestaurantID, arg.Kind, arg.EventOn)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const setRestaurantStanding = `-- name: SetRestaurantStanding :exec
 SELECT set_restaurant_standing($1::uuid, $2::text, $3::text,
   $4::text, $5::timestamptz, $6::timestamptz,

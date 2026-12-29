@@ -89,7 +89,7 @@ func Start(ctx context.Context, tx pgx.Tx, rid uuid.UUID, publishedAt time.Time)
 
 // Pause is Menuly's own pause of a menu (D-198), for reason, which is internal.
 func Pause(ctx context.Context, tx pgx.Tx, rid uuid.UUID, reason string, now time.Time) error {
-	_, _, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
+	_, after, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
 		if r.facts.ChurnedAt != nil {
 			return nil, errAlreadyChurned
 		}
@@ -99,7 +99,9 @@ func Pause(ctx context.Context, tx pgx.Tx, rid uuid.UUID, reason string, now tim
 		r.facts.MenulyPausedAt = &now
 		return []audit.Event{event("menu.paused", map[string]any{"by": byMenuly, "reason": reason})}, nil
 	})
-	if err != nil {
+	// Where the trial or subscription paused the menu already, the Owner was told
+	// of that pause and can change nothing.
+	if err != nil || after.PausedAt != nil {
 		return err
 	}
 	return tell(ctx, tx, rid, noticeMenulyPaused, now)
@@ -242,7 +244,9 @@ func automatic(before, after Standing, f Facts) []audit.Event {
 	}
 	graceEnds := func() map[string]any { return map[string]any{"grace_ends_at": utc(graceEnd(*f.PaidUntil))} }
 	var out []audit.Event
-	if before.State != stateGrace && after.State == stateGrace {
+	// The extra days began, or passed whole while the worker was down.
+	if before.State != stateGrace && after.State == stateGrace ||
+		before.State == stateActive && after.State == stateLapsed {
 		out = append(out, event("subscription.grace_started", graceEnds()))
 	}
 	switch {

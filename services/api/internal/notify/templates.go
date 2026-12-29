@@ -93,8 +93,10 @@ type templateData struct {
 	Changes []changeLine
 	More    int
 	// Kind and Date are those of the notice to the Owner: what it is about and
-	// the date it names, written in the reader's language.
-	Kind, Date string
+	// the date it names, written in the reader's language. PausedByMenuly is set
+	// for a reminder while Menuly's pause is on.
+	Kind, Date     string
+	PausedByMenuly bool
 }
 
 // changeLine is one subject of the team changes email, named as it is now

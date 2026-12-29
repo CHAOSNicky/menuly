@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chaosnicky/menuly/services/api/internal/billing"
 )
 
 // Every notice to the Owner exists in the four languages (D-139): a subject and
@@ -16,33 +18,39 @@ func TestOwnerNoticeInFourLanguages(t *testing.T) {
 	// Whether the email of each kind names a date, as owner_notices.kind lists them.
 	kinds := map[string]bool{"trial_7": true, "trial_3": true, "trial_1": true, "trial_paused": true, "grace_started": true,
 		"grace_last": true, "lapse_paused": true, "access_7": true, "menuly_paused": false, "menuly_resumed": false}
+	// While Menuly's pause is on, the reminders of a coming end read differently.
+	own := map[string]bool{"trial_7": true, "trial_3": true, "trial_1": true, "grace_started": true, "grace_last": true}
 	for locale, date := range dates {
 		seen := map[string]bool{}
 		for kind, dated := range kinds {
-			m, err := composeOwnerNotice(locale, "owner@example.test", link, "Test Cafe", kind, named)
-			if err != nil {
-				t.Fatalf("%s %s: %v", kind, locale, err)
+			for _, menuly := range []bool{false, true} {
+				m, err := composeOwnerNotice(locale, "owner@example.test", link, "Test Cafe", kind,
+					billing.NoticeEmail{Date: named, PausedByMenuly: menuly && own[kind]})
+				if err != nil {
+					t.Fatalf("%s %s: %v", kind, locale, err)
+				}
+				all := m.Subject + "\n" + m.Text
+				if strings.ContainsAny(all, "{}₹") || strings.Contains(all, "<no value>") || strings.Count(m.Text, link) != 1 ||
+					!strings.Contains(m.Text, "Test Cafe") {
+					t.Errorf("%s %s: %q %q", kind, locale, m.Subject, m.Text)
+				}
+				if n := strings.Count(all, date); (n > 0) != dated {
+					t.Errorf("%s %s: the date stands %d times:\n%s", kind, locale, n, all)
+				}
+				if script := emailScripts[locale]; script != nil && (!script.MatchString(m.Subject) || !script.MatchString(m.Text)) {
+					t.Errorf("%s %s: not in its script: %q %q", kind, locale, m.Subject, m.Text)
+				}
+				// No case ending would be needed on a date or a name.
+				if got := wordAfterValue.FindString(strings.ReplaceAll(all, date, "DATE")); got != "" {
+					t.Errorf("%s %s: a word follows a value: %q", kind, locale, got)
+				}
+				seen[m.Subject+m.Text] = true
 			}
-			all := m.Subject + "\n" + m.Text
-			if strings.ContainsAny(all, "{}₹") || strings.Contains(all, "<no value>") || strings.Count(m.Text, link) != 1 ||
-				!strings.Contains(m.Text, "Test Cafe") {
-				t.Errorf("%s %s: %q %q", kind, locale, m.Subject, m.Text)
-			}
-			if n := strings.Count(all, date); (n > 0) != dated {
-				t.Errorf("%s %s: the date stands %d times:\n%s", kind, locale, n, all)
-			}
-			if script := emailScripts[locale]; script != nil && (!script.MatchString(m.Subject) || !script.MatchString(m.Text)) {
-				t.Errorf("%s %s: not in its script: %q %q", kind, locale, m.Subject, m.Text)
-			}
-			// No case ending would be needed on a date or a name.
-			if got := wordAfterValue.FindString(strings.ReplaceAll(all, date, "DATE")); got != "" {
-				t.Errorf("%s %s: a word follows a value: %q", kind, locale, got)
-			}
-			seen[m.Subject+m.Text] = true
 		}
-		// The three reminders of a trial's end read the same.
-		if len(seen) != len(kinds)-2 {
-			t.Errorf("%s: %d different emails", locale, len(seen))
+		// The three reminders of a trial's end read the same, in both of their
+		// texts; the two of the extra days have two texts each.
+		if want := len(kinds) - 2 + 3; len(seen) != want {
+			t.Errorf("%s: %d different emails, want %d", locale, len(seen), want)
 		}
 	}
 }
