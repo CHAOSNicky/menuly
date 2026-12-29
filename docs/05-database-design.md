@@ -1050,6 +1050,8 @@ CREATE TABLE publication_categories (
 );
 
 -- Approved translations of a version (D-51, D-17). Absent row => English shown for that locale (D-18).
+-- translation_id has no foreign key, for the reason category_id has none; rows of translations are
+-- never deleted, and the ID is copied from that table in the statement that writes the row.
 CREATE TABLE publication_translations (
   restaurant_id  uuid NOT NULL,
   translation_id uuid NOT NULL,                  -- an 'approved' translation of the published English
@@ -1058,8 +1060,7 @@ CREATE TABLE publication_translations (
   subject_key    text NOT NULL,                  -- translations.subject_key: an ID, or the label text
   from_version   int NOT NULL,
   to_version     int,
-  PRIMARY KEY (restaurant_id, subject_type, subject_key, locale, from_version),
-  FOREIGN KEY (restaurant_id, translation_id) REFERENCES translations (restaurant_id, id)
+  PRIMARY KEY (restaurant_id, subject_type, subject_key, locale, from_version)
 );
 
 -- What customers receive: always rendered from one version + current fast-update fields

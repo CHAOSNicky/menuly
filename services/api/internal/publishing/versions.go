@@ -83,10 +83,14 @@ func (s *Service) Changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livem
 	if latest.VersionNo == 0 && c.Kind != livemenu.KindFirst {
 		return nil
 	}
+	version := latest.VersionNo
 	if c.Kind != livemenu.KindFast {
-		if _, _, err := Sync(ctx, tx, rid, c, now); err != nil {
+		if version, _, err = Sync(ctx, tx, rid, c, now); err != nil {
 			return err
 		}
+	}
+	if version == 0 { // a first publication of nothing: no menu to render
+		return nil
 	}
 	if _, err := s.Queue.InsertTx(ctx, tx, RenderArgs{RestaurantID: rid, Trigger: trigger, EventID: c.EventID}, nil); err != nil {
 		return fmt.Errorf("enqueue %s: %w", RenderKind, err)

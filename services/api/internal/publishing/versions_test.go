@@ -325,7 +325,8 @@ func (e *env) atOnce(first, second func(tx pgx.Tx) error) {
 
 func TestTwoSavesAtOnce(t *testing.T) {
 	t.Parallel()
-	// Each case is two Saves of one restaurant; they are run in both orders.
+	// Each case is two Saves of one restaurant; they are run in both orders. A
+	// case prepares what it needs and returns what its Save writes.
 	type save func(e *env, category, dosa, idli uuid.UUID) func(tx pgx.Tx) error
 	reviseDosa := func(e *env, _, dosa, _ uuid.UUID) func(tx pgx.Tx) error {
 		return func(tx pgx.Tx) error {
@@ -363,12 +364,27 @@ func TestTwoSavesAtOnce(t *testing.T) {
 			return err
 		}
 	}
+	// A price brought back a label whose translation the live version does not
+	// hold yet, and a Save rewords that translation.
+	rewordLabel := func(e *env, _, _, idli uuid.UUID) func(tx pgx.Tx) error {
+		e.exec(`UPDATE restaurants SET enabled_locales = '{en,kn}' WHERE id = $1`, restA)
+		var old uuid.UUID
+		e.do(restA, func(tx pgx.Tx) (err error) {
+			old, err = e.labelName(tx, restA, "Family", "ಕುಟುಂಬ")
+			return err
+		})
+		e.priceLabel(idli, "Family")
+		e.changed(restA, e.change(livemenu.KindFast))
+		return func(tx pgx.Tx) error { return e.reword(tx, restA, old, "Family", "ಪರಿವಾರ") }
+	}
 	cases := map[string][2]save{
-		"two dishes":               {reviseDosa, reviseIdli},
-		"a dish beside a new dish": {reviseDosa, newDish},
-		"a new dish beside a dish": {newDish, reviseDosa},
-		"a dish beside a rename":   {reviseDosa, rename},
-		"a rename beside a dish":   {rename, reviseDosa},
+		"two dishes":                                    {reviseDosa, reviseIdli},
+		"a dish beside a new dish":                      {reviseDosa, newDish},
+		"a new dish beside a dish":                      {newDish, reviseDosa},
+		"a dish beside a rename":                        {reviseDosa, rename},
+		"a rename beside a dish":                        {rename, reviseDosa},
+		"a dish beside a reworded label that came back": {reviseDosa, rewordLabel},
+		"a reworded label that came back beside a dish": {rewordLabel, reviseDosa},
 	}
 	for name, saves := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -385,6 +401,11 @@ func TestTwoSavesAtOnce(t *testing.T) {
 			}
 			if got := e.drift(restA); len(got) != 0 {
 				t.Fatalf("drift = %v", got)
+			}
+			// Drift leaves labels out, so their rows are compared here.
+			live := e.rows(`SELECT translation_id::text FROM publication_translations WHERE restaurant_id = $1 AND to_version IS NULL`, restA)
+			if want := e.rows(`SELECT id::text FROM translations WHERE restaurant_id = $1 AND state = 'approved'`, restA); !slices.Equal(live, want) {
+				t.Fatalf("live translations = %v, want %v", live, want)
 			}
 		})
 	}
@@ -439,6 +460,63 @@ func TestChangedBeforeFirstPublicationDoesNothing(t *testing.T) {
 	}
 	if got := e.renders(restA); len(got) != 0 {
 		t.Fatalf("renders = %v", got)
+	}
+}
+
+// A first publication of nothing writes no version, so there is no menu to
+// render.
+func TestFirstPublicationOfNothingAsksForNoRender(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	gone := e.category(restA, "Old", 1)
+	e.exec(`UPDATE menu_categories SET archived_at = now() WHERE id = $1`, gone)
+	e.changed(restA, e.change(livemenu.KindFirst))
+	if got := e.versions(restA); got != 0 {
+		t.Fatalf("versions = %d", got)
+	}
+	if got := e.renders(restA); len(got) != 0 {
+		t.Fatalf("renders = %v", got)
+	}
+}
+
+// A price label is versioned by its text, and Drift leaves labels out: one that
+// a price brought back shows English until the next Save.
+func TestPriceLabelTranslations(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	dosa := e.dish(restA, e.category(restA, "Tiffin", 1), 1, "Masala Dosa")
+	e.priceLabel(dosa, "Family")
+	e.exec(`UPDATE restaurants SET enabled_locales = '{en,kn}' WHERE id = $1`, restA)
+	var family, jumbo uuid.UUID
+	e.do(restA, func(tx pgx.Tx) (err error) {
+		if family, err = e.labelName(tx, restA, "Family", "ಕುಟುಂಬ"); err != nil {
+			return err
+		}
+		jumbo, err = e.labelName(tx, restA, "Jumbo", "ಜಂಬೋ")
+		return err
+	})
+	e.changed(restA, e.change(livemenu.KindFirst))
+
+	held := func(no int) []string {
+		return e.rows(`SELECT format('%s %s %s %s', translation_id, locale, subject_type, subject_key) FROM publication_translations
+			WHERE restaurant_id = $1 AND from_version <= $2 AND (to_version IS NULL OR to_version > $2)`, restA, no)
+	}
+	if got, want := held(1), []string{family.String() + " kn price_label_custom Family"}; !slices.Equal(got, want) {
+		t.Fatalf("version 1 holds %v, want %v", got, want)
+	}
+
+	e.priceLabel(dosa, "Jumbo")
+	e.changed(restA, e.change(livemenu.KindFast))
+	if got := e.drift(restA); len(got) != 0 {
+		t.Fatalf("drift = %v", got)
+	}
+
+	e.changed(restA, e.change(livemenu.KindSave))
+	if got, want := held(2), []string{jumbo.String() + " kn price_label_custom Jumbo"}; !slices.Equal(got, want) {
+		t.Fatalf("version 2 holds %v, want %v", got, want)
+	}
+	if got := e.changes(restA, 2); !got.TranslationsChanged {
+		t.Fatalf("changes = %+v", got)
 	}
 }
 

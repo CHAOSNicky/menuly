@@ -242,6 +242,38 @@ func (e *env) categoryName(rid, category uuid.UUID, english, name string) uuid.U
 	return id
 }
 
+// labelName adds an approved Kannada translation of a restaurant's own price
+// label.
+func (e *env) labelName(tx pgx.Tx, rid uuid.UUID, label, name string) (uuid.UUID, error) {
+	hash := translation.SourceHash(translation.Text{Name: label, Ingredients: []string{}})
+	id := uuid.New()
+	_, err := tx.Exec(context.Background(), `INSERT INTO translations (id, restaurant_id, locale, subject_type, label_text,
+			source_sha256, name, origin, content_sha256, state, created_by)
+		VALUES ($1, $2, 'kn', 'price_label_custom', $3, $4, $5, 'human', decode(repeat('ab', 32), 'hex'), 'approved', $6)`,
+		id, rid, label, hash[:], name, e.user)
+	return id, err
+}
+
+// reword takes the approved translation's place with another wording, as a Save
+// does: it locks the row, supersedes it and adds the new one.
+func (e *env) reword(tx pgx.Tx, rid, old uuid.UUID, label, name string) error {
+	ctx := context.Background()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM translations WHERE id = $1 FOR UPDATE`, old); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE translations SET state = 'superseded' WHERE id = $1`, old); err != nil {
+		return err
+	}
+	_, err := e.labelName(tx, rid, label, name)
+	return err
+}
+
+// priceLabel sets the label of the dish's price: a price change, so no content.
+func (e *env) priceLabel(item uuid.UUID, label string) {
+	e.t.Helper()
+	e.exec(`UPDATE menu_item_price_entries SET label_custom = $2 WHERE item_id = $1`, item, label)
+}
+
 // versionRows is what version no of the restaurant holds, a line for each row.
 func (e *env) versionRows(rid uuid.UUID, no int) []string {
 	e.t.Helper()

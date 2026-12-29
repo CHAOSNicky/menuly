@@ -208,7 +208,7 @@ sequenceDiagram
 - **Fast update** renders from the **current baseline**. Items absent from the baseline are ignored; their price/availability is stored and appears when the item goes live. It never reads `approved` revisions that are not in the baseline. This is the guarantee behind D-63.
 - **First publication and a published menu upload** show the Owner or Manager the menu as diners will see it before they approve or publish **[C]**. They take all approved content together and leave out drafts; the live menu stays unchanged until the new publication succeeds **[C]** D-42. A **Save on a live menu** adds only its own change to the current baseline **[C]**.
 - **Rollback** makes an earlier baseline current and renders a new public snapshot from it with current fast-update fields; the historical snapshots stay stored.
-- **First successful publication** sets `restaurants.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
+- **First successful publication** sets `public_menus.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
 - The snapshot builder has one allow-list of public fields, validates against a JSON schema and fails closed (current snapshot stays live).
 
 ### 7.3 Caching (D-95; D-46)

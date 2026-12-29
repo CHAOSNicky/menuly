@@ -29,9 +29,12 @@ CREATE TABLE publications (
 -- that brought the row to the first version without it (to_version; NULL while
 -- the newest version has it).
 --
--- publication_items.category_id has no foreign key: its check would lock a
--- category that another Save holds while that Save waits for the publish lock.
--- Categories are never deleted, and menu_items already checks the ID.
+-- publication_items.category_id and publication_translations.translation_id
+-- have no foreign key: its check would lock a category or a translation that
+-- another Save holds while that Save waits for the publish lock. Rows of both
+-- are never deleted; menu_items checks the category, and a translation's ID is
+-- copied from its table in the statement that writes it.
+-- The other keys stay: a gap left by an older release (D-75) is closed once.
 CREATE TABLE publication_items (
   restaurant_id    uuid NOT NULL,
   item_id          uuid NOT NULL,
@@ -76,7 +79,6 @@ CREATE TABLE publication_translations (
   from_version   int  NOT NULL,
   to_version     int,
   PRIMARY KEY (restaurant_id, subject_type, subject_key, locale, from_version),
-  FOREIGN KEY (restaurant_id, translation_id) REFERENCES translations (restaurant_id, id),
   FOREIGN KEY (restaurant_id, from_version) REFERENCES publications (restaurant_id, version_no),
   FOREIGN KEY (restaurant_id, to_version) REFERENCES publications (restaurant_id, version_no),
   CHECK (to_version > from_version)
