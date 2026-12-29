@@ -77,7 +77,11 @@ CREATE FUNCTION set_restaurant_standing(
 ) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
-  IF p_restaurant_id IS DISTINCT FROM public.app_current_restaurant() THEN
+  -- Never back to onboarding, and only a test restaurant's trial moves (D-04).
+  IF p_restaurant_id IS DISTINCT FROM public.app_current_restaurant() OR p_status = 'onboarding'
+      OR EXISTS (SELECT 1 FROM public.subscriptions s JOIN public.restaurants r ON r.id = s.restaurant_id
+        WHERE s.restaurant_id = p_restaurant_id AND r.kind <> 'test'
+          AND s.trial_ends_at IS DISTINCT FROM p_trial_ends_at) THEN
     RAISE EXCEPTION 'standing_not_allowed' USING ERRCODE = 'insufficient_privilege';
   END IF;
   -- An active Platform Owner or Menuly Admin: the roles that hold these
@@ -109,18 +113,31 @@ $$;
 -- restaurants, which the API's role cannot.
 -- +goose StatementBegin
 CREATE FUNCTION end_closed_restaurant_sessions(p_restaurant_id uuid, p_now timestamptz) RETURNS bigint
-LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  WITH ended AS (
-    UPDATE public.sessions s SET revoked_at = p_now
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE
+  ended bigint;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = p_restaurant_id AND r.dashboard_access = 'none') THEN
+    RETURN 0;
+  END IF;
+  -- Two restaurants of one member may close at once, and neither transaction
+  -- sees the other's. Both hold the member's row, in ID order, so the second
+  -- looks only after the first is done. NO KEY UPDATE lets the foreign keys on
+  -- users through.
+  PERFORM 1 FROM public.users u
+    WHERE u.id IN (SELECT m.user_id FROM public.restaurant_memberships m
+                   WHERE m.restaurant_id = p_restaurant_id AND m.status = 'active')
+    ORDER BY u.id FOR NO KEY UPDATE;
+  UPDATE public.sessions s SET revoked_at = p_now
     WHERE s.app = 'restaurant' AND s.revoked_at IS NULL
-      AND EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = p_restaurant_id AND r.dashboard_access = 'none')
       AND s.user_id IN (SELECT m.user_id FROM public.restaurant_memberships m
                         WHERE m.restaurant_id = p_restaurant_id AND m.status = 'active')
       AND NOT EXISTS (SELECT 1 FROM public.restaurant_memberships o
                       JOIN public.restaurants r ON r.id = o.restaurant_id
-                      WHERE o.user_id = s.user_id AND o.status = 'active' AND r.dashboard_access <> 'none')
-    RETURNING 1)
-  SELECT count(*) FROM ended
+                      WHERE o.user_id = s.user_id AND o.status = 'active' AND r.dashboard_access <> 'none');
+  GET DIAGNOSTICS ended = ROW_COUNT;
+  RETURN ended;
+END
 $$;
 -- +goose StatementEnd
 

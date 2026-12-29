@@ -90,6 +90,9 @@ func Start(ctx context.Context, tx pgx.Tx, rid uuid.UUID, publishedAt time.Time)
 // Pause is Menuly's own pause of a menu (D-198), for reason, which is internal.
 func Pause(ctx context.Context, tx pgx.Tx, rid uuid.UUID, reason string, now time.Time) error {
 	_, _, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
+		if r.facts.ChurnedAt != nil {
+			return nil, errAlreadyChurned
+		}
 		if r.facts.MenulyPausedAt != nil {
 			return nil, errAlreadyPaused
 		}
@@ -102,6 +105,9 @@ func Pause(ctx context.Context, tx pgx.Tx, rid uuid.UUID, reason string, now tim
 // Resume ends Menuly's pause, and no other.
 func Resume(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) error {
 	_, _, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
+		if r.facts.ChurnedAt != nil {
+			return nil, errAlreadyChurned
+		}
 		if r.facts.MenulyPausedAt == nil {
 			return nil, errNotPaused
 		}
@@ -158,8 +164,12 @@ func MoveTrialEnd(ctx context.Context, tx pgx.Tx, rid uuid.UUID, endsAt, now tim
 		if r.kind != kindTest {
 			return nil, errTestOnly
 		}
-		// The pause is worked out from the new end.
-		r.facts.TrialEndsAt, r.facts.PausedAt = endsAt, nil
+		// The pause is worked out from the new end; at a restaurant that left,
+		// the one taken before stays.
+		r.facts.TrialEndsAt, r.facts.PlannedAt = endsAt, nil
+		if r.facts.ChurnedAt == nil {
+			r.facts.PausedAt = nil
+		}
 		return []audit.Event{event("trial.end_moved", map[string]any{"ends_at": utc(endsAt)})}, nil
 	})
 	return err
@@ -252,7 +262,7 @@ func load(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (restaurant, error) {
 		kind: row.Kind, churnReason: row.ChurnReason.String,
 		facts: Facts{FirstPublishedAt: row.TrialStartsAt.Time, TrialEndsAt: row.TrialEndsAt.Time, PaidUntil: paidUntil,
 			TakesOrders: orders.On, PausedAt: timeOf(row.PausedAt), MenulyPausedAt: timeOf(row.MenulyPausedAt),
-			ChurnedAt: timeOf(row.ChurnedAt)},
+			PlannedAt: timeOf(row.PausesAt), ChurnedAt: timeOf(row.ChurnedAt)},
 		standing: Standing{Status: row.Status, Access: row.DashboardAccess, AccessReason: row.DashboardAccessReason.String,
 			State: row.State, PausesAt: timeOf(row.PausesAt), PausedAt: timeOf(row.PausedAt),
 			AccessEndsAt: timeOf(row.AccessEndsAt)},

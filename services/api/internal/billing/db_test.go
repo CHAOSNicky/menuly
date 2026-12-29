@@ -96,6 +96,82 @@ func TestStandingFunctionRefuses(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, denied)
 		}
 	}
+	diner := func(fn func(pgx.Tx) error) error {
+		return db.InDinerTx(context.Background(), e.d.Pools.Tenant, restA, fn)
+	}
+	if got := try(diner, setStanding, restA); got != denied {
+		t.Errorf("app_diner: %q, want %q", got, denied)
+	}
+}
+
+// The function never takes a restaurant back to onboarding, and moves the end
+// of a trial only at a test restaurant (D-04).
+func TestStandingFunctionValues(t *testing.T) {
+	e := newEnv(t)
+	e.publish(restA)
+	e.publish(restB)
+	const call = `SELECT set_restaurant_standing($1, $2, 'full', NULL, NULL, NULL, NULL, 'trialing', $3, NULL, NULL, NULL,
+		NULL, now())`
+	moved := trialEnd.Add(24 * time.Hour)
+	for _, c := range []struct {
+		name   string
+		rid    uuid.UUID
+		status string
+		ends   time.Time
+		want   string
+	}{
+		{"onboarding", restA, "onboarding", trialEnd, denied},
+		{"a test restaurant's trial end", restA, "active", moved, ""},
+		{"a pilot restaurant's trial end", restB, "active", moved, denied},
+		{"a pilot restaurant's trial end, unchanged", restB, "active", trialEnd, ""},
+	} {
+		if got := try(e.as(c.rid, e.admin), call, c.rid, c.status, c.ends); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Two restaurants of one member close at the same moment: neither closing sees
+// the other restaurant open for good, so the sessions end.
+func TestTwoClosingsEndTheSessions(t *testing.T) {
+	e := newEnv(t)
+	e.publish(restA)
+	e.publish(restB)
+	e.join(restB, e.manager, "manager")
+	member := e.login(e.manager)
+	e.clock = trialEnd.Add(31 * 24 * time.Hour)
+	ctx := context.Background()
+	done := make(chan error, 1)
+	e.platformTx(func(tx pgx.Tx) error {
+		if _, _, err := billing.Settle(ctx, tx, restA, e.clock); err != nil {
+			return err
+		}
+		go func() {
+			done <- db.InTx(ctx, e.d.Pools.Platform, func(tx pgx.Tx) error {
+				_, _, err := billing.Settle(ctx, tx, restB, e.clock)
+				return err
+			})
+		}()
+		// Commit once the other closing waits for this one, or ended.
+		deadline := time.Now().Add(10 * time.Second)
+		for len(done) == 0 && e.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock'`) == 0 {
+			if time.Now().After(deadline) {
+				t.Error("the other closing neither waited nor ended")
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return nil
+	})
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	e.wantStanding(restA, "paused none recovery_ended trial_ended")
+	e.wantStanding(restB, "paused none recovery_ended trial_ended")
+	if n := e.count(`SELECT count(*) FROM sessions WHERE user_id = $1 AND revoked_at IS NULL`, member.user); n != 0 {
+		t.Errorf("%d sessions of a member without an open restaurant are live", n)
+	}
 }
 
 func TestSubscriptionGrants(t *testing.T) {

@@ -1154,7 +1154,7 @@ CREATE TABLE owner_notices (                   -- reminders to the Owner (D-199)
 );
 ```
 
-**The rule** (`billing.Work`, no database) **[C]** D-04, D-31, D-198. The trial ends 30 days after the first publication. A paid time runs to the end of the `paid_until` day in India and has 7 more days; the later of the two counts. The pause comes then, or, at a restaurant that takes orders, at the next 05:00 India time; once it took effect it stays until something is paid.
+**The rule** (`billing.Work`, no database) **[C]** D-04, D-31, D-198. The trial ends 30 days after the first publication. A paid time runs to the end of the `paid_until` day in India and has 7 more days; the later of the two counts. The pause comes then, or, at a restaurant that takes orders, at the next 05:00 India time; once it took effect it stays until something is paid. It never starts before the menu was really paused: when table orders are switched off before the planned 05:00, it starts when the standing is next worked out. No pause starts or ends while the restaurant has left; one taken before is kept.
 
 | Facts | `status` | `dashboard_access` |
 | --- | --- | --- |
@@ -1163,7 +1163,7 @@ CREATE TABLE owner_notices (                   -- reminders to the Owner (D-199)
 | Trial ended, or 7 extra days over | `paused` | `read_only` for 30 days (`trial_ended` or `paid_lapse`), then `none` (`recovery_ended`) |
 | Left Menuly | `churned` | `none` |
 
-`app_tenant` reads `subscriptions` and writes a standing only through `set_restaurant_standing` (`SECURITY DEFINER`; the transaction's restaurant, by an active Platform Owner or Menuly Admin); it may read and add `owner_notices`. `app_platform` writes both. `app_public` and `app_diner` have no access. `end_closed_restaurant_sessions` (`SECURITY DEFINER`) revokes the restaurant sessions of members of a closed restaurant who have no other open one.
+`app_tenant` reads `subscriptions` and writes a standing only through `set_restaurant_standing` (`SECURITY DEFINER`; the transaction's restaurant, by an active Platform Owner or Menuly Admin; never back to `onboarding`, and a trial's end changes only at a test restaurant); it may read and add `owner_notices`. `app_platform` writes both. `app_public` and `app_diner` have no access. `end_closed_restaurant_sessions` (`SECURITY DEFINER`) revokes the restaurant sessions of members of a closed restaurant who have no other open one; it holds those members' rows first, so two restaurants closing at once cannot both miss a session.
 
 Plans, prices and service records are not built yet (subscription price ₹1,000 per month, D-93; plans D-138):
 

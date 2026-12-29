@@ -104,6 +104,26 @@ func TestWork(t *testing.T) {
 
 		{"churned", with(func(f *billing.Facts) { f.ChurnedAt = moment(at(1, 5, 9, 0)) }), at(1, 6, 9, 0),
 			billing.Standing{Status: "churned", Access: "none", AccessReason: "churned", State: "trialing", PausesAt: &end}},
+		{"churned, then the trial ended: no pause is taken", with(func(f *billing.Facts) { f.ChurnedAt = moment(at(1, 5, 9, 0)) }),
+			end.Add(time.Hour),
+			billing.Standing{Status: "churned", Access: "none", AccessReason: "churned", State: "trial_ended", PausesAt: &end}},
+		{"churned after the pause: it is kept", with(func(f *billing.Facts) {
+			f.PausedAt, f.ChurnedAt = &end, moment(end.Add(time.Hour))
+		}), end.Add(2 * time.Hour), billing.Standing{Status: "churned", Access: "none", AccessReason: "churned",
+			State: "trial_ended", PausesAt: &end, PausedAt: &end, AccessEndsAt: &gone}},
+		{"churned, its trial moved ahead: the pause is kept", with(func(f *billing.Facts) {
+			f.TrialEndsAt, f.PausedAt, f.ChurnedAt = at(6, 1, 12, 0), &end, moment(end.Add(time.Hour))
+		}), end.Add(2 * time.Hour), billing.Standing{Status: "churned", Access: "none", AccessReason: "churned",
+			State: "trialing", PausesAt: &end, PausedAt: &end, AccessEndsAt: &gone}},
+
+		// Orders switched off after the trial's end, before 05:00: the menu was
+		// live until now, so the pause starts now.
+		{"orders switched off before the planned pause", with(func(f *billing.Facts) { f.PlannedAt = moment(at(2, 1, 5, 0)) }),
+			at(1, 31, 21, 0), paused("trial_ended", "trial_ended", "read_only", at(1, 31, 21, 0))},
+		{"orders switched off, settled after the planned time", with(func(f *billing.Facts) { f.PlannedAt = moment(at(2, 1, 5, 0)) }),
+			at(2, 1, 9, 0), paused("trial_ended", "trial_ended", "read_only", at(2, 1, 9, 0))},
+		{"a late settle of the planned time", with(func(f *billing.Facts) { f.PlannedAt = &end }),
+			end.Add(time.Hour), paused("trial_ended", "trial_ended", "read_only", end)},
 
 		// A date recorded in each state opens the restaurant again.
 		{"paid during the trial", paid, at(1, 15, 9, 0), full("active", at(3, 9, 0, 0))},

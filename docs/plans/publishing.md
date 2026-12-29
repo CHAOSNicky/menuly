@@ -270,7 +270,7 @@ Rules: content that already equals the version's gets no new row. A diet or alle
 **Produces:**
 ```go
 package billing
-type Facts struct { FirstPublishedAt, TrialEndsAt time.Time; PaidUntil *time.Time; TakesOrders bool; PausedAt, MenulyPausedAt, ChurnedAt *time.Time }
+type Facts struct { FirstPublishedAt, TrialEndsAt time.Time; PaidUntil *time.Time; TakesOrders bool; PausedAt, MenulyPausedAt, PlannedAt, ChurnedAt *time.Time }
 type Standing struct { Status, Access, AccessReason, State string; PausesAt, PausedAt, AccessEndsAt *time.Time }
 func Work(f Facts, now time.Time) Standing                                    // the rule, no database
 func Settle(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) (before, after Standing, err error)

@@ -136,10 +136,20 @@ func TestSubscriptionRouteRoles(t *testing.T) {
 		"churn":     {http.MethodPost, "/churn", map[string]any{"reason": "Closed for good"}},
 	}
 	for name, c := range changes {
-		for who, user := range map[string]uuid.UUID{"support": e.support, "photographer": e.photograph} {
-			got := e.send(e.login(user), c.method, adm(restA, c.path), c.body)
-			if got.status != http.StatusForbidden && got.status != http.StatusNotFound {
-				t.Errorf("%s by %s: %d %q", name, who, got.status, got.code())
+		// Support sees every restaurant and may not change; a Photographer has no
+		// access to it.
+		for _, who := range []struct {
+			name   string
+			user   uuid.UUID
+			status int
+			code   string
+		}{
+			{"support", e.support, http.StatusForbidden, "forbidden_capability"},
+			{"photographer", e.photograph, http.StatusNotFound, "not_found"},
+		} {
+			got := e.send(e.login(who.user), c.method, adm(restA, c.path), c.body)
+			if got.status != who.status || got.code() != who.code {
+				t.Errorf("%s by %s: %d %q, want %d %q", name, who.name, got.status, got.code(), who.status, who.code)
 			}
 		}
 		// A restaurant's own session is not one of the admin dashboard.

@@ -50,6 +50,7 @@ type Facts struct {
 	PaidUntil                     *time.Time
 	TakesOrders                   bool
 	PausedAt, MenulyPausedAt      *time.Time // PausedAt: when the automatic pause took effect
+	PlannedAt                     *time.Time // the time of the pause as last stored
 	ChurnedAt                     *time.Time
 }
 
@@ -71,8 +72,13 @@ func Work(f Facts, now time.Time) Standing {
 	s := Standing{Status: statusActive, Access: accessFull, State: state, PausesAt: &pauses}
 	// A pause that took effect stays, whatever orders are switched to later.
 	if taken := f.PausedAt; !ends.After(now) && (taken != nil || !pauses.After(now)) {
-		if taken != nil {
+		switch {
+		case taken != nil:
 			pauses = *taken
+		case f.ChurnedAt == nil && f.PlannedAt != nil && f.PlannedAt.After(pauses):
+			// Orders were switched off after the pause was planned for a later
+			// 05:00: the menu was live until now.
+			pauses = now
 		}
 		closes := pauses.Add(recoveryDays * 24 * time.Hour)
 		s.Status, s.Access, s.AccessReason = statusPaused, accessReadOnly, reasonTrialEnded
@@ -89,6 +95,13 @@ func Work(f Facts, now time.Time) Standing {
 	}
 	if f.ChurnedAt != nil {
 		s.Status, s.Access, s.AccessReason = statusChurned, accessNone, reasonChurned
+		// No pause begins or ends at a restaurant that left: one taken before
+		// is kept, and its end is told when the restaurant comes back.
+		s.PausedAt, s.AccessEndsAt = f.PausedAt, nil
+		if f.PausedAt != nil {
+			closes := f.PausedAt.Add(recoveryDays * 24 * time.Hour)
+			s.PausesAt, s.AccessEndsAt = f.PausedAt, &closes
+		}
 	}
 	return s
 }

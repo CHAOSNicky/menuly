@@ -303,7 +303,7 @@ export interface paths {
         /**
          * Pause a menu
          * @description Diners see the paused page and cannot order by phone; the restaurant keeps its dashboard (D-198). The reason is
-         *     internal. 409 `not_published`; 409 `already_paused`. Needs `menu.pause`.
+         *     internal. 409 `not_published`; 409 `already_paused`; 409 `already_churned`. Needs `menu.pause`.
          */
         post: operations["postAdminMenuPause"];
         delete?: never;
@@ -327,7 +327,7 @@ export interface paths {
         /**
          * End Menuly's pause
          * @description Ends Menuly's own pause only: after the trial or subscription ended the menu stays paused. 409 `not_published`;
-         *     409 `not_paused`. Needs `menu.reactivate`.
+         *     409 `not_paused`; 409 `already_churned`. Needs `menu.reactivate`.
          */
         post: operations["postAdminMenuResume"];
         delete?: never;

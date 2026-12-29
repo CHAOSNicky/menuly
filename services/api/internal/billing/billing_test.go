@@ -341,3 +341,85 @@ func TestSessionsEndWithAccess(t *testing.T) {
 		})
 	}
 }
+
+// The trial ends while the restaurant has left: the menu was never paused for
+// it, so a later payment resumes nothing.
+func TestChurnThenTrialEndThenPayment(t *testing.T) {
+	e := newEnv(t)
+	e.publish(restA)
+	e.churn(restA)
+	e.clock = trialEnd.Add(time.Hour)
+	e.tick(restA)
+	e.wantStanding(restA, "churned none churned trial_ended")
+	if got := e.text(`SELECT paused_at::text FROM subscriptions WHERE restaurant_id = $1`, restA); got != "" {
+		t.Errorf("paused at %s while churned", got)
+	}
+	e.pay(restA, "2026-05-31")
+	e.wantStanding(restA, "active full - active")
+	e.wantEvents(restA, "menu.paused")
+	e.wantEvents(restA, "menu.resumed")
+	e.wantEvents(restA, "restaurant.reactivated", `{}`)
+}
+
+// A pause taken before the restaurant left is kept, also when a test
+// restaurant's trial is moved meanwhile, and its end is told.
+func TestTrialPauseThenChurnThenPayment(t *testing.T) {
+	e := newEnv(t)
+	e.publish(restA)
+	e.clock = trialEnd
+	e.tick(restA)
+	e.churn(restA)
+	admin := e.login(e.admin)
+	e.expect(admin, http.MethodPut, adm(restA, "/subscription/trial-end"),
+		map[string]any{"ends_at": "2026-02-05T00:00:00Z"}, http.StatusNoContent, "")
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE restaurant_id = $1 AND paused_at = $2`, restA, trialEnd); n != 1 {
+		t.Error("the pause taken before leaving was not kept")
+	}
+	e.clock = at(2, 6, 9, 0)
+	e.pay(restA, "2026-05-31")
+	e.wantStanding(restA, "active full - active")
+	e.wantEvents(restA, "menu.paused", `{"by": "trial"}`)
+	e.wantEvents(restA, "menu.resumed", `{"by": "trial"}`)
+}
+
+func TestPauseAndResumeOfAChurnedRestaurant(t *testing.T) {
+	e := newEnv(t)
+	e.publish(restA)
+	e.publish(restB)
+	e.pause(restB)
+	for _, rid := range []uuid.UUID{restA, restB} {
+		e.churn(rid)
+		admin := e.login(e.admin)
+		e.expect(admin, http.MethodPost, adm(rid, "/menu-pause"), map[string]any{"reason": "Again"},
+			http.StatusConflict, "already_churned")
+		e.expect(admin, http.MethodPost, adm(rid, "/menu-resume"), nil, http.StatusConflict, "already_churned")
+	}
+	e.wantEvents(restA, "menu.paused")
+	e.wantEvents(restB, "menu.resumed")
+}
+
+// Orders switched off after the trial's end, before the pause at 05:00: the
+// menu was live until then, so the pause and the 30 days count from the settle
+// that finds it due.
+func TestOrdersSwitchedOffDoesNotBackdateThePause(t *testing.T) {
+	e := newEnv(t)
+	e.publish(restA)
+	e.floor(restA)
+	e.clock = trialEnd.Add(5 * time.Minute)
+	e.tick(restA)
+	e.wantStanding(restA, "active full - trial_ended")
+
+	e.exec(`UPDATE ordering_settings SET ordering_on = false WHERE restaurant_id = $1`, restA)
+	e.clock = at(1, 31, 21, 0)
+	owner := e.login(e.owner)
+	// Not settled yet: the menu is still live, so no dashboard closes.
+	e.wantSubscription(owner, app(restA, "/subscription"), map[string]any{"access_ends_on": nil})
+	e.tick(restA)
+	e.wantStanding(restA, "paused read_only trial_ended trial_ended")
+	if n := e.count(`SELECT count(*) FROM subscriptions WHERE restaurant_id = $1 AND paused_at = $2 AND access_ends_at = $3`,
+		restA, at(1, 31, 21, 0), at(1, 31, 21, 0).Add(30*24*time.Hour)); n != 1 {
+		t.Error("the pause was backdated")
+	}
+	e.wantSubscription(owner, app(restA, "/subscription"),
+		map[string]any{"pauses_on": "2026-01-31", "access_ends_on": "2026-03-02"})
+}

@@ -63,7 +63,12 @@ func current(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) (subs
 		return &d
 	}
 	out := subscriptionJSON{State: s.State, TrialEndsOn: on(&r.facts.TrialEndsAt), PausesOn: on(s.PausesAt),
-		AccessEndsOn: on(s.AccessEndsAt), PausedByMenuly: r.facts.MenulyPausedAt != nil}
+		PausedByMenuly: r.facts.MenulyPausedAt != nil}
+	// The dashboard has an end only once the pause took effect: before that the
+	// menu is live.
+	if r.facts.PausedAt != nil {
+		out.AccessEndsOn = on(s.AccessEndsAt)
+	}
 	if p := r.facts.PaidUntil; p != nil {
 		d := p.Format(time.DateOnly) // a date, not a time
 		out.PaidUntil = &d
