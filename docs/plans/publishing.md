@@ -8,7 +8,7 @@
 
 ## Now
 
-- **Phase:** Plan: written, waits for the founder's approval.
+- **Phase:** Plan: written and reviewed against the documents and the code; waits for the founder's approval.
 - **Next action:** after the approval, Build, Task 1.
 - **Checks:** not run (no code yet).
 
@@ -31,8 +31,8 @@
 
 1. **Two people save different dishes at the same moment:** both changes are live, in two versions, without an error. Test: Task 1 `TestTwoSavesAtOnce`.
 2. **The menu goes back to a version whose dish was deleted, whose category was renamed and whose photo was replaced:** all three return, and today's price, sold-out mark and hidden dish stay. Test: Task 6 `TestRestoreKeepsToday`.
-3. **A picture cannot be copied while a Save goes live:** the old menu stays, the team sees that the change is not live, and the retry finishes it. Test: Task 2 `TestFailedRenderKeepsTheLiveMenu`.
-4. **Menuly pauses the menu, then the trial ends, then Menuly resumes:** the menu stays paused for the trial, and the Owner is not told that it is back. Test: Task 7 `TestResumeDoesNotOutliveTheTrial`.
+3. **A picture cannot be copied while a Save goes live:** the old menu stays, the team sees that the change is not live, and the retry finishes it. Tests: Task 2 `TestFailedRenderKeepsTheLiveMenu`, Task 4 `TestBehindAfterAFailedRender`.
+4. **Menuly pauses the menu, then the trial ends, then Menuly resumes:** the menu stays paused for the trial, and the Owner is not told that it is back. Tests: Task 7 `TestResumeDoesNotOutliveTheTrial`, Task 8 `TestResumeNotice`.
 5. **The worker was down on the reminder's day:** a reminder that is late is sent once with the true date; one that a later one replaces is skipped. Test: Task 8 `TestLateReminders`.
 
 ---
@@ -70,24 +70,26 @@
 11. **A picture leaves the public server** a day after no live menu uses it. Going back copies it again.
 12. **An Owner is emailed, not the Managers,** about the trial and the pause. The dashboard's start page shows the same dates to the Owner and Managers.
 
+13. **Kept in other places than doc 03 draws them:** the time of the first publication stands on `public_menus`, and "paused" is read from the restaurant's status instead of from a paused copy of the menu, so a pause works at once, even while the worker is down.
+
 ### Data
 
 **Migration 00059** (`publications`):
 
 - `publications (restaurant_id, version_no int, kind, actor_user_id, change_request_id NULL, restored_from int NULL, branding_revision_id NULL, changes jsonb, created_at)`, key `(restaurant_id, version_no)`; `kind IN ('first','save','restore')`. `changes` counts and names dish and category IDs added, changed and removed, and says whether branding or translations changed. No text of the menu in it.
-- `publication_items (restaurant_id, item_id, from_version, to_version NULL, revision_id, photo_version_id NULL, category_id, sort_order)`, `publication_categories (restaurant_id, category_id, from_version, to_version NULL, name_en, sort_order)`, `publication_translations (restaurant_id, translation_id, locale, subject_type, subject_key, from_version, to_version NULL)`. `to_version` is the first version without the row. Tenant foreign keys to the rows they name; a partial unique index for the open row (`to_version IS NULL`) of each subject.
-- `public_snapshots (id, restaurant_id, version_no, trigger, schema_version, document jsonb, sha256, created_at)`; `trigger IN ('publish','change','restore','scheduled')`.
-- `public_menus (restaurant_id PRIMARY KEY, snapshot_id, version_no, first_published_at, checked_at, failed_at NULL, failed_code NULL)`.
+- `publication_items (restaurant_id, item_id, from_version, to_version NULL, revision_id, photo_version_id NULL, category_id, sort_order)`, `publication_categories (restaurant_id, category_id, from_version, to_version NULL, name_en, sort_order)`, `publication_translations (restaurant_id, translation_id, locale, subject_type, subject_key, from_version, to_version NULL)`. `to_version` is the first version without the row. Tenant foreign keys to the rows they name, except `publication_items.category_id`: its check would lock a category that another Save holds while that Save waits for the publish lock. Categories are never deleted, and `menu_items` already checks the ID; a partial unique index for the open row (`to_version IS NULL`) of each subject.
+- `public_snapshots (id, restaurant_id, version_no, trigger, source_event_id NULL, schema_version, document jsonb, sha256, created_at)`; `trigger IN ('publish','change','restore','scheduled')`.
+- `public_menus (restaurant_id PRIMARY KEY, snapshot_id NULL, version_no NULL, first_published_at NULL, checked_at NULL, failed_at NULL, failed_code NULL)`.
 - `media_renditions.published_name text UNIQUE NULL`, `published_at timestamptz NULL`, `unused_since timestamptz NULL`.
 - `team_changes.kind` also allows `restored`.
-- Row-level security as in 00058. `app_tenant`: `SELECT, INSERT` on the publication tables, `UPDATE (to_version)`; `SELECT` on `public_menus`. `app_platform`: `SELECT` on what the renderer reads, `ALL` on `public_menus` and `public_snapshots`, `UPDATE` of the three rendition columns. `app_public`: `SELECT (restaurant_id, snapshot_id)` on `public_menus` and `SELECT (id, restaurant_id, sha256, document)` on `public_snapshots`, whose policy shows only the row its restaurant points to. `app_diner`: nothing.
+- Row-level security as in 00058. `app_tenant`: `SELECT, INSERT` on the publication tables, `UPDATE (to_version)`; `SELECT` on `public_menus`. `app_platform`: `SELECT` on what the renderer reads (`photo_versions` and `branding_revisions` included, which it cannot read today), `ALL` on `public_menus` and `public_snapshots`, `UPDATE` of the three rendition columns. `app_public`: `SELECT (restaurant_id, snapshot_id)` on `public_menus` and `SELECT (id, restaurant_id, sha256, document)` on `public_snapshots`, whose policy shows only the row its restaurant points to. `app_diner`: nothing.
 
 **Migration 00060** (`subscriptions`):
 
 - `restaurants.menuly_paused_at timestamptz NULL`.
 - `subscriptions (restaurant_id PRIMARY KEY, state, trial_starts_at, trial_ends_at, paid_until date NULL, pauses_at NULL, paused_at NULL, access_ends_at NULL, updated_at)`; `state IN ('trialing','trial_ended','active','grace','lapsed')`. Rows for restaurants already live start from `first_published_at`.
 - `owner_notices (id, restaurant_id, kind, due_on date, event_on date, created_at, emailed_at NULL, skipped_at NULL)`, unique `(restaurant_id, kind, event_on)`. Phone login adds its WhatsApp column.
-- `app_tenant`: `SELECT` on `subscriptions`; the API's team actions write through the scope of the restaurant. `app_public`, `app_diner`: nothing.
+- **Who may write.** `app_tenant` still cannot update a restaurant's `status` or `dashboard_access` (`TestTenantCannotUpdateStatus` stays as it is), nor `subscriptions`: it has `SELECT` there, and `SELECT, INSERT` on `owner_notices`. The team's actions go through one function, `set_restaurant_standing(…)`, `SECURITY DEFINER` with a fixed `search_path` as in 00008. It writes `restaurants` (status, access and its reason, `menuly_paused_at`, churn columns) and `subscriptions`, only for `app_current_restaurant()`, and only when the transaction's user is an active Platform Owner or Menuly Admin; otherwise it raises. The worker writes the same columns as `app_platform`. `app_public`, `app_diner`: nothing.
 
 ### Two facts, one rule
 
@@ -108,7 +110,7 @@ Restaurant, below `/api/restaurants/{rid}`:
 
 | Method and path | Capability |
 | --- | --- |
-| `GET /publications/current` → `state` (`not_published`, `going_live`, `live`, `paused`), `published_at`, `behind` (a change is not live yet), `approval_waiting`, `left_out[]` (`item_id`, `name`) | `dashboard.view` |
+| `GET /publications/current` → `state` (`not_published`, `going_live`, `live`, `paused`), `published_at`, `behind` (a change is not live yet), `approval_waiting`, `left_out[]` (`item_id`, `name`), `left_out_photos`, `left_out_branding` | `dashboard.view` |
 | `GET /publications/preview` → the menu Publish would show, with `menu_sha256` | `content.approve` |
 | `POST /publications` (`menu_sha256`) → 202; 409 `already_published`, `approval_waiting`, `content_changed`; 422 `menu_empty` | `content.approve` |
 | `GET /subscription` → `state`, `trial_ends_on`, `paid_until`, `pauses_on`, `access_ends_on`, `paused_by_menuly` | `billing.status.view` |
@@ -123,13 +125,13 @@ Team, below `/api/admin/restaurants/{rid}`:
 | `GET /subscription` | `billing.records.view` |
 | `PUT /subscription` (`paid_until`, `from`: the date shown) → 204; 409 `version_conflict`; 422 `date_too_early` (before today or before the trial's last day), `date_too_late` (over 400 days ahead) | `billing.records.manage` |
 | `PUT /subscription/trial-end` (`ends_at`) → 204; 403 `test_restaurant_only` | `billing.records.manage` |
-| `POST /churn` (`reason`) → 204; 409 `already_churned` | `billing.records.manage` |
+| `POST /churn` (`reason`) → 204; 409 `already_churned`. This and the two routes above: 409 `not_published` without a live menu | `billing.records.manage` |
 
 Diners, on the restaurant's own host: `GET /api/public/menus/{slug}` → 200 `{"state":"live", …}` or `{"state":"paused","name":{…}}`, `Cache-Control: public, max-age=30` and an `ETag`; 304; 404 `not_found` for any other slug, another restaurant's slug on this host, and a restaurant without a live menu.
 
 ### Events (doc 09)
 
-`publication.activated` (`version_no`, `kind`, `restored_from`, `change_request_id`, counts), `public_snapshot.rendered` (`version_no`, `trigger`, `bytes`), `public_snapshot.skipped_no_change`, `publication.failed` (`version_no`, `reason_code`), `media.renditions_released` and `media.renditions_removed` (`count`), `item.restored`, `category.restored`, `menu.paused` and `menu.resumed` (`by`: `menuly`, `trial`, `subscription`), `trial.started`, `trial.end_moved` (test only), `trial.expired`, `trial.reminder_sent`, `trial.recovery_period_ended`, `subscription.recorded` (`paid_until`), `subscription.grace_started`, `subscription.grace_ended`, `restaurant.churned`, `restaurant.reactivated`. The internal reason of a pause or churn is in the audit payload, never in a log line.
+`publication.activated` (`version_no`, `kind`, `published_by`, `restored_from`, `change_request_id`, `items_in_baseline`, `diff_counts`), `public_snapshot.rendered` (`version_no`, `trigger`, `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms`, `source_event_id`: the change that caused it, whose audit row names the person, PB-8), `public_snapshot.skipped_no_change` (`snapshot_sha256`, `source_event_id`), `publication.failed` (`version_no`, `stage`, `error_code`, `attempt`), `publication.preview_generated` (`diff_counts`, for a first publication or an earlier version), `offer.window_changed` (`item_id`, `change`), `media.renditions_released` and `media.renditions_removed` (`count`), `item.restored`, `category.restored`, `menu.paused` and `menu.resumed` (`by`: `menuly`, `trial`, `subscription`), `trial.started`, `trial.end_moved` (test only), `trial.expired`, `trial.reminder_sent`, `trial.recovery_period_ended`, `subscription.recorded` (`paid_until`), `subscription.grace_started`, `subscription.grace_ended`, `restaurant.churned`, `restaurant.reactivated`. The internal reason of a pause or churn is in the audit payload, never in a log line. Doc 09 §4.7 changes with the code: one `version_no` replaces `publication_id` and `snapshot_no`, one source event replaces the list, and the approval age goes, because a Save approves and publishes at once.
 
 ### Screens
 
@@ -178,7 +180,7 @@ Not on the menu yet: 2 dishes             6  today 13:02  Asha   photo changed  
 **Produces:**
 ```go
 package livemenu
-type Change struct { Kind string; Actor teamchange.Actor; Request *uuid.UUID; RestoredFrom int32 } // Kind: "first","save","restore"
+type Change struct { Kind string; Actor teamchange.Actor; Request *uuid.UUID; RestoredFrom int32; EventID uuid.UUID } // Kind: "first","save","restore","fast"
 type Hook interface { Changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c Change, now time.Time) error }
 
 package publishing
@@ -188,9 +190,9 @@ func Sync(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livemenu.Change, now 
 func Drift(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]string, error) // subjects where approved and live differ; for tests
 ```
 
-`Sync` takes the publish lock, compares the approved state (dishes not archived with `approved_revision_id`, `approved_photo_version_id`, category and order; categories not archived; `approved_branding_revision_id`; `translation.Publishable`) with the open rows, closes and inserts what differs, and writes one `publications` row only when something differs. `Changed` does nothing at a restaurant without a version unless `Kind` is `first`; otherwise it runs `Sync` and queues a render job, also when no version was needed (a price).
+`Sync` takes the publish lock, compares the approved state (dishes not archived with `approved_revision_id`, `approved_photo_version_id`, category and order; categories not archived; `approved_branding_revision_id`; `translation.Publishable`) with the open rows, closes and inserts what differs, and writes one `publications` row only when something differs. `Changed` does nothing at a restaurant without a version unless `Kind` is `first`. `fast` (price, sold out, hidden, tax, address) only queues a render and never runs `Sync`, so it can never publish content (D-63). The others run `Sync` and queue a render. `Drift` leaves out the names of price labels: a label that comes back shows English until the next Save. A gap left by an older release that was switched back to (D-75) closes with the next Save.
 
-- [ ] Failing tests: `TestFirstVersionHoldsApprovedOnly` (a draft and an archived dish have no row); `TestSaveWritesOnlyWhatChanged` (300 dishes, one new revision: exactly one row closed, one inserted, `changes.items_changed` holds the one ID); `TestPriceWritesNoVersion`; `TestTwoSavesAtOnce` (two transactions, two dishes: versions 2 and 3, `Drift` empty); `TestVersionReadsAsItWas` (rows of version 1 after three changes equal the first ones); `TestChangedBeforeFirstPublicationDoesNothing`; isolation and grants of each role; `TestTenantCannotRewriteAVersion` (only `to_version` once, from NULL).
+- [ ] Failing tests: `TestFirstVersionHoldsApprovedOnly` (a draft and an archived dish have no row); `TestSaveWritesOnlyWhatChanged` (300 dishes, one new revision: exactly one row closed, one inserted, `changes.items_changed` holds the one ID); `TestPriceWritesNoVersion`; `TestPricePublishesNoContent` (an approved revision that is not in the live version, then a Staff price: the text of the dish stays, PB-9); `TestTwoSavesAtOnce` (two transactions, two dishes: versions 2 and 3, `Drift` empty; the same for a dish Save beside a new dish in its category, and beside a rename of that category); `TestVersionReadsAsItWas` (rows of version 1 after three changes equal the first ones); `TestChangedBeforeFirstPublicationDoesNothing`; isolation and grants of each role; `TestTenantCannotRewriteAVersion` (only `to_version` once, from NULL).
 - [ ] Migration, `make migrate`, `make rlscheck`, `sqlc`, code; the tests pass. Commit, push.
 
 ### Task 2: From a version to the public answer
@@ -206,42 +208,45 @@ package publishing
 func ReadVersion(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (content.MenuForApproval, error) // that version, today's prices, marks, tax and languages
 func Build(p content.Preview, pictures map[uuid.UUID]Picture) (Document, error)                                  // the allow-list, then the schema
 type Picture struct { Name string; Widths []int; Width, Height int } // files {Name}-{width}.webp and .jpg under /media/
-type RenderArgs struct { RestaurantID uuid.UUID `json:"restaurant_id"`; Trigger string `json:"trigger"` } // kind publishing.render
+type RenderArgs struct { RestaurantID uuid.UUID `json:"restaurant_id"`; Trigger string `json:"trigger"`; EventID uuid.UUID `json:"event_id"` } // kind publishing.render
 ```
 
-The job, in order: copy the missing pictures (S3 first, then the disk through a temporary file and a rename, mode 0644); take a render lock of its own for the restaurant; read the newest version once and build from that number; when the hash equals the live one, only set `checked_at`; otherwise store the snapshot, point `public_menus` at it and clear `failed_*`. The first snapshot also sets `first_published_at` and the status `active`. `Name` is the first 32 hex characters of SHA-256 over the asset's ID and the file's bytes, so it can neither be guessed nor link two restaurants. After the last of 6 attempts: `failed_at`, `failed_code` and `publication.failed`.
+The job, in order: read the newest version and copy its missing pictures (S3 first, then the disk through a temporary file and a rename, mode 0644); take a render lock of its own for the restaurant; read the newest version again and start over if it moved; build from that number with the prices and marks of now; when the hash equals the live one, only set `checked_at`; otherwise store the snapshot and point `public_menus` at it. Both clear `failed_*` and set `checked_at` to the `now` the answer was built with. The first snapshot also sets `first_published_at` and the status `active`. `Name` is the first 32 hex characters of SHA-256 over the asset's ID and the file's bytes, so it can neither be guessed nor link two restaurants. Each failed attempt records `publication.failed`; the last of 6 also sets `failed_at` and `failed_code`, if need be in a row without a snapshot. `publishing.due` (Task 5) then tries again every 15 minutes.
 
-- [ ] Failing tests: `TestDocumentHoldsOnlyAllowedFields` (golden file; an extra field fails the schema); `TestUnconfirmedDietIsNotProvided`; `TestHiddenAndDraftNeverAppear` (with a waiting revision and photo, after a price change: PB-9); `TestRenderHoldsOnlyItsRestaurant` (two restaurants, worker pool); `TestSameContentKeepsTheSnapshot`; `TestFailedRenderKeepsTheLiveMenu` (storage error, then a schema error: the pointer stays, then a retry succeeds); `TestLateChangeIsNotLost` (a change commits while a render runs); `TestFirstRenderStartsOnce` (`first_published_at` never changes again); `TestPicturesAreCopiedBeforeTheyShow`; `TestDocumentSize` (300 dishes with 4 languages at most 120 KB gzip, 150 at most 60 KB: QR-4).
+- [ ] Failing tests: `TestDocumentHoldsOnlyAllowedFields` (golden file; an extra field fails the schema); `TestUnconfirmedDietIsNotProvided`; `TestHiddenAndDraftNeverAppear` (with a waiting revision and photo, after a price change); `TestRenderHoldsOnlyItsRestaurant` (two restaurants, worker pool); `TestSameContentKeepsTheSnapshot`; `TestFailedRenderKeepsTheLiveMenu` (storage error, then a schema error: the pointer stays, then a retry succeeds); `TestLateChangeIsNotLost` (a change commits while a render runs); `TestFirstRenderStartsOnce` (`first_published_at` never changes again); `TestPicturesAreCopiedBeforeTheyShow` (also when a new photo commits between the copy and the lock); `TestDocumentSize` (300 dishes with 4 languages at most 120 KB gzip, 150 at most 60 KB: QR-4).
 - [ ] Code; the preview tests of Branding still pass unchanged. Commit, push.
 
 ### Task 3: The public menu opens in a browser
 
-**Model:** Sonnet 5.6, `medium`. **Files:** `internal/publicmenu`, `httpserver/server.go`, `cmd/menuly` (pool `app_public`), `openapi.yaml`, `packages/menu-render/src/fromDocument.ts`, `apps/public-menu/src`, `dev/Caddyfile`, `dev/trial/Caddyfile` (`/media/*` from `MENULY_MEDIA_DIR`, immutable, `nosniff`).
+**Model:** Sonnet 5.6, `medium`. **Files:** `internal/publicmenu`, `authz/{routes.go,diner.go}`, `httpserver/server.go`, `cmd/menuly` (pool `app_public`), `openapi.yaml`, `packages/menu-render/src/fromDocument.ts`, `apps/public-menu/src`, `dev/Caddyfile`, `dev/trial/Caddyfile` (`/media/*` from `MENULY_MEDIA_DIR`, immutable, `nosniff`).
 
-**Consumes:** `Document`, `Picture`, `authz.DinerConfig` (host to slug). **Produces:** `fromDocument(doc: PublicMenu, locale: string): MenuView`; the page `/`.
+**Consumes:** `Document`, `Picture`. **Produces:** the access rule `authz.PublicMenu` for the table of restaurant hosts, beside `Diner`: only `GET`, host slug equal to the path's slug, the `app_public` pool only, no restaurant filter and no `no-store`; the handler decides by status. The `Diner` rule stays as it is (test restaurants that are open); `fromDocument(doc: PublicMenu, locale: string): MenuView`; the page `/`.
 
-- [ ] Failing Go tests: `TestPublicMenuOfItsOwnHostOnly` (another slug, a retired slug, no live menu: the same 404); `TestPublicMenuETag` (304, and a new tag after a price); `TestPausedAnswerHasNoMenu`; `TestPublicPoolCannotReadAnythingElse` (an older snapshot, revisions, `publications`: refused).
-- [ ] Failing page tests: draws a live menu; paused; not found; a failed read offers "Try again"; the first language of the phone that the menu has, else English; pictures use WebP with JPEG as fallback, and only the first ones load at once.
+- [ ] Failing Go tests: `TestPublicMenuOfARealRestaurant` (not of the kind test: 200, while its ordering routes stay 404); `TestPublicMenuOfItsOwnHostOnly` (another slug, a retired slug, no live menu: the same 404); `TestPublicMenuETag` (304, and a new tag after a price); `TestPausedAnswerHasNoMenu`; `TestPublicPoolCannotReadAnythingElse` (an older snapshot, revisions, `publications`: refused).
+- [ ] Failing page tests: draws a live menu; paused; not found; a failed read offers "Try again"; in English until the language picker comes; pictures use WebP with JPEG as fallback, and only the first ones load at once.
 - [ ] Texts: "This menu is not available right now." / "Please ask the staff for the menu."; "There is no menu at this address."; "The menu did not load." / "Try again". `noindex` on all three. Commit, push.
 
 ### Task 4: The first publication
 
 **Model:** Sonnet 5.6, `high`. **Files:** `publishing/{first.go,handlers.go}`, `content/{onboarding.go,onboarding_handlers.go}`, `teamchange/gate.go` (comment only: the rule stays `onboarding_approved_at`, which both ways to publish set), doc 04 §5, doc 03 §7.
 
-**Consumes:** `Sync`, `content.EndOnboarding` (new, from `ApproveOnboarding`), `content.MenuHash`. **Produces:** the restaurant's three `/publications` routes; `publishing.First(ctx, tx, rid, actor, menuSHA256, now) error`; `publishing.CurrentOf(ctx, tx, rid) (Current, error)`.
+**Consumes:** `Sync`, `content.EndOnboarding` (new, from `ApproveOnboarding`), `content.MenuHash`. **Produces:** `content.ApprovedMenu(ctx, tx, rid) (MenuForApproval, error)`, approved content only, used by the preview, its hash and `First`; the parameter `live livemenu.Hook` of `content.ApproveOnboarding`, which calls it with `Kind: "first"` (`content` cannot import `publishing`), and its wiring in `httpserver/server.go`; the restaurant's three `/publications` routes; `publishing.First(ctx, tx, rid, actor, menuSHA256, now) error`; `publishing.CurrentOf(ctx, tx, rid) (Current, error)`.
 
 - [ ] Failing tests: `TestApprovalPublishes` (approve: version 1, one render job, onboarding ended); `TestPublishOwnMenu` (Owner and Manager; Staff 403); `TestPublishRefusals` (each code of the route table); `TestPublishLeavesDraftsOut` (listed in `left_out`, not in the version); `TestApprovedEarlierCanPublish` (`onboarding_approved_at` set, no version); `TestPublishTwiceAtOnce` (one version, one 409); `TestTeamCannotPublish`; `TestGateAfterPublish` (the team needs a request from the first publication on).
+When an Owner or Manager publishes their own menu, photos and branding of the team that still wait are set aside, as an approval does, because nobody could approve them afterwards. The page says so before the button. Text drafts stay drafts.
+
+- [ ] More failing tests: `TestPreviewIsWhatGoesLive` (with a draft, a waiting photo and waiting branding: the preview equals the first public answer); `TestBehindAfterAFailedRender` (`behind` is true, `going_live` before the first menu).
 - [ ] Remove the job kind `notify.review_email`, which only ends jobs of an old release. Commit, push.
 
 ### Task 5: Every change goes live
 
 **Model:** Sonnet 5.6, `high`. **Files:** the writers below, `publishing/due_job.go`, `httpserver/server.go`, `catalog/fastupdate.go`, `menu-editor` (`QuickScreen.tsx`, `ItemForm.tsx`), docs 04 §5, 09.
 
-**Consumes:** `livemenu.Hook`. Each service gets a `Live livemenu.Hook` field that must not be nil: `catalog.Service.change` (every dish, category, price, mark, tax and diet write), `content` (review decisions), `translation` (handlers, `Confirm`, approvals), `branding.Service.Save`, `photos.Service`, `menuimport` apply, `tenancy` (languages and address).
+**Consumes:** `livemenu.Hook`. Each remaining service gets a `Live livemenu.Hook` field that must not be nil: `catalog.Service.change` (every dish, category, price, mark, tax and diet write), `content` (review decisions), `translation` (handlers, `Confirm`, approvals), `branding.Service.Save`, `photos.Service`, `menuimport` apply, `tenancy` (languages and address).
 
-`publishing.due`, every minute, queues a render for each live menu with an offer that starts or ends between `checked_at` and now, or with a word of Menuly's lists approved since `checked_at`. Daily at 03:45: it removes published pictures that no live menu has used for 24 hours, and snapshots over 90 days old that are neither live nor the last of their version.
+`publishing.due`, every minute, queues a render for each live menu with an offer that starts or ends between `checked_at` and now, or with a word of Menuly's lists approved since `checked_at`; and every 15 minutes for each restaurant whose last render failed or whose newest version is not live after 10 minutes. Daily at 03:45: it removes published pictures that no live menu has used for 24 hours, and snapshots over 90 days old that are neither live nor the last of their version.
 
-- [ ] Failing tests: `TestEveryWriterPublishes` (a table with one case per restaurant and team route that changes the menu: afterwards `Drift` is empty and one render job waits; the test walks the route table and fails on an unsafe menu route without a case); `TestRefusedChangeQueuesNothing`; `TestHideByTheTeamNeedsNoRequest`; `TestOfferStartsAndEnds`; `TestApprovedWordReachesLiveMenus`; `TestPriceAtOrBelowOffer` (saved; `offers_off` holds the dish; the public answer has no offer; it returns when the price rises); `TestUnusedPictureLeavesAfterADay`, `TestPictureOfAnotherMenuStays`; `TestOldSnapshotsGo`.
+- [ ] Failing tests: `TestEveryWriterPublishes` (a table with one case per restaurant and team route that changes the menu: afterwards `Drift` is empty and one render job waits; the test walks the route table and fails on an unsafe menu route without a case); `TestRefusedChangeQueuesNothing`; `TestHideByTheTeamNeedsNoRequest`; `TestOfferStartsAndEnds`; `TestApprovedWordReachesLiveMenus`; `TestFailedMenuIsTriedAgain` (first publication and later change); `TestPriceAtOrBelowOffer` (saved; `offers_off` holds the dish; the public answer has no offer; it returns when the price rises); `TestUnusedPictureLeavesAfterADay`, `TestPictureOfAnotherMenuStays`; `TestOldSnapshotsGo`.
 - [ ] The `in_published_baseline` of the price and mark events tells the truth.
 - [ ] Texts: after a Save on a live menu "Saved. Diners see it within a minute."; "The offer on {dish} is hidden: it is not below the new price." Commit, push.
 
@@ -253,9 +258,9 @@ The job, in order: copy the missing pictures (S3 first, then the disk through a 
 
 One transaction, on the recorded request, in this order: lock the restaurant, the open requests, the menu, its categories and dishes; archive the dishes that are live now and not in the version, then the categories that are not in it and hold no dish any more (as `ArchiveItem` does, open requests included); bring back archived categories and dishes of the version; store what differs as a new approved revision, photo version and branding version, approved on the request; set names, categories and order; restore the translations; `Changed` with `Kind: "restore"`; tell the Owner (`restored`).
 
-Rules: content that already equals the version's gets no new row. A diet or allergen confirmation is copied with its person and time, because the restaurant confirmed exactly these details (D-117). For each language on the menu: the version's translation, else the newest one ever approved for exactly this English, else English. A dish that was never live, and an open draft, stay as they are.
+Rules: content that already equals the version's gets no new row. A diet or allergen confirmation is copied with its person and time, because the restaurant confirmed exactly these details (D-117). For each language on the menu: the version's translation, else the newest one ever approved for exactly this English, else English. A dish that was never live stays as it is, and so do the open drafts of dishes that do not change. A dish whose content changes may hold one open draft at most, and offers and pairs can be written on a draft only: so its open draft and requests are set aside first, then the new version is created as a draft, filled and approved.
 
-- [ ] Failing tests: `TestRestoreKeepsToday` (a dish added since is gone, a deleted one is back, a renamed category and a replaced photo are back; price, sold-out mark, hidden dish, tax and languages are today's); `TestRestoreAndReturn` (from 5 to 2, then to 5: the content of 5 again, versions 6 and 7); `TestRestoreNeedsARequest`; `TestRestoreRefusals`; `TestRestoreRollsBackWhole` (an error at the last step changes nothing); `TestRestoreKeepsConfirmations`; `TestRestoreChoosesTranslations`; `TestRestoreRacesASave` (one of them gets 409 or waits, `Drift` empty); the restaurant's own dashboard cannot reach the routes. Commit, push.
+- [ ] Failing tests: `TestRestoreKeepsToday` (a dish added since is gone, a deleted one is back, a renamed category and a replaced photo are back; price, sold-out mark, hidden dish, tax and languages are today's); `TestRestoreAndReturn` (from 5 to 2, then to 5: the content of 5 again, versions 6 and 7); `TestRestoreNeedsARequest`; `TestRestoreRefusals`; `TestRestoreRollsBackWhole` (an error at the last step changes nothing); `TestRestoreKeepsConfirmations`; `TestRestoreOverAnOpenDraft` (on a dish that changes, with offers and pairs, and on one that does not); `TestRestoreChoosesTranslations`; `TestRestoreRacesASave` (one of them gets 409 or waits, `Drift` empty); the restaurant's own dashboard cannot reach the routes. Commit, push.
 
 ### Task 7: Pausing, and what a paused restaurant may do
 
@@ -276,7 +281,7 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 
 `WhileReadOnly` is set on exactly: confirm, serve and undo, cancel a dish, kitchen mark and seen, close a table, answer a waiter call. When access becomes none, the sessions of members who belong to no other open restaurant end; the login already shows the notice.
 
-- [ ] Failing tests: `TestWork` (a table: trial day 29, 30 and 60; 05:00 with and without orders, also when the trial ends at 04:59 and 05:00; paid; extra day 7 and 8; paused by Menuly before and after the trial's end; churned; a payment recorded in each state); `TestResumeDoesNotOutliveTheTrial`; `TestPauseByMenulyKeepsTheDashboardOpen` (menu edit and an order by hand work; a guest's phone is refused; the public answer is `paused` at once); `TestReadOnlyRoutes` (the exact list; everything else that writes gives 403 `restaurant_read_only`); `TestPaidUntilReopens` (from read-only, from closed, from churned); `TestTrialEndOnlyForTest`; `TestSessionsEndWithAccess` (a member of a second restaurant stays signed in); roles of each route. Commit, push.
+- [ ] Failing tests: `TestWork` (a table: trial day 29, 30 and 60; 05:00 with and without orders, also when the trial ends at 04:59 and 05:00; paid; extra day 7 and 8; paused by Menuly before and after the trial's end; churned; a payment recorded in each state); `TestResumeDoesNotOutliveTheTrial`; `TestPauseByMenulyKeepsTheDashboardOpen` (menu edit and an order by hand work; a guest's phone is refused; the public answer is `paused` at once); `TestReadOnlyRoutes` (the exact list; everything else that writes gives 403 `restaurant_read_only`); `TestPaidUntilReopens` (from read-only, from closed, from churned); `TestTrialEndOnlyForTest`; `TestStandingFunctionRefuses` (an Owner's transaction, another restaurant, a disabled team member); `TestNeverPublished` (pause, date, trial end and churn give 409 `not_published`); `TestSessionsEndWithAccess` (a member of a second restaurant stays signed in); roles of each route. Commit, push.
 
 ### Task 8: The trial runs by itself, and the Owner is told
 
@@ -295,7 +300,7 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 | `menuly_paused` | Menuly has paused your menu | Diners see that the menu is not available. You can still correct your menu and take orders by hand. Menuly switches it on again. |
 | `menuly_resumed` | Your menu is online again | Diners can open it now. |
 
-- [ ] Failing tests: `TestReminderDays` (each kind on its day, from 10:00, once); `TestLateReminders` (a worker silent from day 7 to day 2: one reminder, with the true date); `TestPaymentStopsReminders`; `TestPauseAtFive`; `TestTickTwiceIsQuiet` (also two workers at once); `TestNoticeWithoutAnOwner`; `TestFailedEmailIsRetried`; each kind in four languages with its date, no unfilled placeholder. Commit, push.
+- [ ] Failing tests: `TestReminderDays` (each kind on its day, from 10:00, once); `TestLateReminders` (a worker silent from day 7 to day 2: one reminder, with the true date); `TestPaymentStopsReminders`; `TestPauseAtFive`; `TestTickTwiceIsQuiet` (also two workers at once); `TestNoticeWithoutAnOwner`; `TestResumeNotice` (a resume writes `menuly_resumed`, one after the trial's end does not); `TestFailedEmailIsRetried`; each kind in four languages with its date, no unfilled placeholder. Commit, push.
 
 ### Task 9: Screens
 
@@ -303,7 +308,7 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 
 **Consumes:** the routes above, `PreviewFrame`, `useChangeRequest`.
 
-- [ ] Failing tests: Publish shows the menu before the button is active, lists what is left out, sends the hash it showed and says so when the menu changed meanwhile; "going live" turns into the link without a reload, and into "It is taking longer than usual. Menuly has been told." after 2 minutes; the start page shows each state and date (Staff see no trial date); the versions list says who, when and what, shows a preview and asks once more before going back, with the request recorded; pause asks for a reason; the paid-until date is confirmed in words; the trial-end field shows only on a test restaurant; every form keeps its input after an error; read-only restaurants show no active Save on the menu, quick, approval, translation, photo and branding screens (left by Login and roles, and Approvals).
+- [ ] Failing tests: Publish shows the menu before the button is active, lists what is left out, sends the hash it showed and says so when the menu changed meanwhile; "going live" turns into the link without a reload, and into "It is taking longer than usual. Your menu is saved, and we keep trying." after 2 minutes; the start page shows each state and date (Staff see no trial date); the versions list says who, when and what, shows a preview and asks once more before going back, with the request recorded; pause asks for a reason; the paid-until date is confirmed in words; the trial-end field shows only on a test restaurant; every form keeps its input after an error; read-only restaurants show no active Save on the menu, quick, approval, translation, photo and branding screens (left by Login and roles, and Approvals).
 - [ ] Texts: "Publish"; "Diners see your menu as soon as you publish it."; "Your menu is live."; "Your menu is going live. This takes a few seconds."; "Menuly has paused your menu. You can still change it."; "Your trial ends on {date}."; "Your menu is paused, and nothing can be changed. Tell Menuly to switch it on again."; "Go back to this version?" / "The menu and the dashboard go back to {date}. Today's prices, sold-out marks and hidden dishes stay."
 - [ ] Axe at 360 px and desktop for each new screen. Commit, push.
 
