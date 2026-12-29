@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@menuly/auth-ui";
@@ -66,7 +66,7 @@ export function MenuState({
   return (
     <>
       {seesBilling ? (
-        <WithSubscription rid={rid}>
+        <WithSubscription rid={rid} state={current?.state}>
           {(subscription) => (
             <>
               <StateLine
@@ -95,15 +95,24 @@ export function MenuState({
 
 function WithSubscription({
   rid,
+  state,
   children,
 }: {
   rid: string;
+  // Where the menu stands: going live starts the trial, so the dates are read again.
+  state: Standing["state"] | undefined;
   children: (subscription: Subscription | null) => ReactNode;
 }) {
   const t = useT();
   const { client } = useAuth();
   const read = useCallback(() => publishingApi(client, rid).subscription(), [client, rid]);
-  const { value, retry } = useRead(read);
+  const { value, reload, retry } = useRead(read);
+  const before = useRef(state);
+  useEffect(() => {
+    const was = before.current;
+    before.current = state;
+    if (was !== undefined && was !== "live" && state === "live") reload();
+  }, [state, reload]);
   if (value.status === "loading") return <p role="status">{t("common.loading")}</p>;
   if (value.status === "error") {
     return (
@@ -188,18 +197,21 @@ function StateLine({
 function Dates({ subscription }: { subscription: Subscription }) {
   const t = useT();
   const { locale } = useLocale();
-  const { state, trial_ends_on, paid_until, pauses_on, access_ends_on } = subscription;
+  const { state, trial_ends_on, paid_until, pauses_on, access_ends_on, paused_by_menuly } =
+    subscription;
   const day = (value: string) => ({ date: formatDay(value, locale) });
   const lines: string[] = [];
   // Once the restaurant's dashboard has a last day, the pause has happened.
+  // While Menuly has paused it, the menu cannot pause again: that day ends the changes.
   const next = access_ends_on
     ? t("publishing.trial.access_ends", day(access_ends_on))
     : pauses_on
-      ? t("publishing.trial.pauses", day(pauses_on))
+      ? t(paused_by_menuly ? "publishing.trial.locks" : "publishing.trial.pauses", day(pauses_on))
       : null;
   if (state === "trialing" && trial_ends_on) {
     lines.push(t("publishing.trial.ends", day(trial_ends_on)));
-    if (next && pauses_on !== trial_ends_on) lines.push(next);
+    // The trial's last day already says when the menu pauses.
+    if (next && (paused_by_menuly || pauses_on !== trial_ends_on)) lines.push(next);
   } else if (state === "trial_ended" && trial_ends_on) {
     lines.push(t("publishing.trial.ended", day(trial_ends_on)));
     if (next) lines.push(next);

@@ -54,7 +54,8 @@ export const subscription = (over: object = {}) => ({
   },
 });
 
-export type Routes = Record<string, Reply | ((s: { body: unknown }) => Reply)>;
+// A promise is a request that waits for its answer.
+export type Routes = Record<string, Reply | ((s: { body: unknown }) => Reply | Promise<Reply>)>;
 
 export function mount(
   ui: ReactNode,

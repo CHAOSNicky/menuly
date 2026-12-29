@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { palette } from "./colours";
 import "./parts/parts.css";
 import type { MenuProps } from "./types";
@@ -8,6 +8,12 @@ const DESIGNS = {
   ember: lazy(() => import("./ember/Ember")),
   blossom: lazy(() => import("./blossom/Blossom")),
 };
+
+// Inside the design's boundary, so it runs only once the design is on the screen.
+function Drawn({ onDrawn }: { onDrawn: () => void }) {
+  useEffect(() => onDrawn(), [onDrawn]);
+  return null;
+}
 
 export function Menu(props: MenuProps) {
   const { view, locale } = props;
@@ -21,6 +27,7 @@ export function Menu(props: MenuProps) {
     >
       <Suspense fallback={props.loading ?? null}>
         <Design {...props} />
+        {props.onDrawn ? <Drawn onDrawn={props.onDrawn} /> : null}
       </Suspense>
     </div>
   );

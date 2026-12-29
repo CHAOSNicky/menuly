@@ -1,6 +1,7 @@
 import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
+import { ReadOnlyContext } from "@menuly/dashboard-shell";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { membership, sessionOf } from "@menuly/dashboard-shell/testing";
@@ -77,7 +78,7 @@ function session(api: "restaurant" | "admin"): Reply {
 
 function show(
   routes: Routes = {},
-  props: { api?: "restaurant" | "admin"; branding?: object } = {},
+  props: { api?: "restaurant" | "admin"; branding?: object; readOnly?: boolean } = {},
 ) {
   const api = props.api ?? "restaurant";
   const prefix = api === "admin" ? adminBase : base;
@@ -89,7 +90,9 @@ function show(
   });
   renderAt(
     <AuthGate app={api} client={client}>
-      <BrandingScreen rid={rid} api={api} />
+      <ReadOnlyContext.Provider value={props.readOnly ?? false}>
+        <BrandingScreen rid={rid} api={api} />
+      </ReadOnlyContext.Provider>
     </AuthGate>,
     "/",
   );
@@ -105,6 +108,12 @@ const puts = (seen: { method: string }[]) => seen.filter((s) => s.method === "PU
 const put = `PUT ${base}/branding`;
 
 describe("BrandingScreen", () => {
+  it("a read-only restaurant cannot save its branding", async () => {
+    show({}, { readOnly: true });
+    const save = await screen.findByRole("button", { name: en["branding.save"] });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("shows what is saved, with one Save button", async () => {
     show();
     expect(await nameField()).toHaveProperty("value", "E2E Cafe");

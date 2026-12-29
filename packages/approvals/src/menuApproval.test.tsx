@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
+import { ReadOnlyContext } from "@menuly/dashboard-shell";
 import { MenuApproval } from "./MenuApproval";
 import { base, rid, session } from "./reviewFixtures";
 
@@ -146,6 +147,7 @@ const CAPS = [
 function mount(
   routes: Record<string, Reply | ((s: { body: unknown }) => Reply)>,
   caps: string[] = CAPS,
+  readOnly = false,
 ) {
   const { client, seen } = scripted({
     "GET /api/auth/session": session("restaurant", "en", caps),
@@ -154,7 +156,9 @@ function mount(
   });
   renderAt(
     <AuthGate app="restaurant" client={client}>
-      <MenuApproval rid={rid} itemPath={(i) => `/menu/items/${i}`} />
+      <ReadOnlyContext.Provider value={readOnly}>
+        <MenuApproval rid={rid} itemPath={(i) => `/menu/items/${i}`} />
+      </ReadOnlyContext.Provider>
     </AuthGate>,
     "/",
   );
@@ -197,6 +201,15 @@ describe("approving the whole menu", () => {
       await screen.findAllByRole("checkbox", { name: /These details are right/ }),
     ).toHaveLength(2);
     expect(screen.getAllByText("Diet and allergen details")).toHaveLength(2);
+  });
+
+  it("a read-only restaurant gets no tick, comment, correction or button", async () => {
+    mount({ [CURRENT]: withBranding() }, CAPS, true);
+    expect(await screen.findByRole("heading", { name: "Masala Dosa" })).toBeDefined();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.queryByRole("link", { name: /Correct/ })).toBeNull();
+    expect(screen.queryByText(/stay unconfirmed|Approve covers/)).toBeNull();
   });
 
   it("Approve says how many details stay unconfirmed and lets the person go on", async () => {

@@ -4,6 +4,7 @@ import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { outcome } from "./membersApi";
+import { useReadOnly } from "./readOnly";
 
 type Switch = components["schemas"]["RoleSwitch"];
 type Load = { status: "loading" } | { status: "error" } | { status: "ready"; switches: Switch[] };
@@ -13,6 +14,7 @@ type Load = { status: "loading" } | { status: "error" } | { status: "ready"; swi
 export function RoleSwitches({ api, rid }: { api: "restaurant" | "admin"; rid: string }) {
   const t = useT();
   const { client } = useAuth();
+  const readOnly = useReadOnly();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [tick, setTick] = useState(0);
   const [problem, setProblem] = useState<MessageKey | null>(null);
@@ -118,7 +120,7 @@ export function RoleSwitches({ api, rid }: { api: "restaurant" | "admin"; rid: s
                 type="checkbox"
                 role="switch"
                 checked={s.is_on}
-                disabled={busy !== null}
+                disabled={busy !== null || readOnly}
                 onChange={() => void change(s)}
               />
               {t(`role_switches.${s.key}` as MessageKey)}

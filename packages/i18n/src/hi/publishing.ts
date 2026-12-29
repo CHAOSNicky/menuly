@@ -25,7 +25,8 @@ export const publishing = {
   "publishing.trial.ends": "आपका ट्रायल {date} को खत्म होगा।",
   "publishing.trial.ended": "आपका ट्रायल {date} को खत्म हुआ।",
   "publishing.trial.pauses": "आपका मेनू {date} को रुक जाएगा।",
-  "publishing.trial.access_ends": "{date} से आप साइन इन नहीं कर पाएँगे।",
+  "publishing.trial.locks": "{date} से कुछ भी बदला नहीं जा सकेगा। आगे जारी रखने के लिए Menuly को बताएँ।",
+  "publishing.trial.access_ends": "{date} से आप इस रेस्तराँ में साइन इन नहीं कर पाएँगे।",
   "publishing.trial.paid": "आपकी सदस्यता का भुगतान {date} तक हुआ है।",
   "publishing.trial.ran_out": "आपकी सदस्यता खत्म हो गई है।",
   "publishing.trial.load_failed": "आपका ट्रायल या सदस्यता लोड नहीं हो सकी।",
@@ -64,7 +65,8 @@ export const publishing = {
   "publishing.versions.error.already_current": "मेनू पहले से इसी संस्करण जैसा है।",
   "publishing.versions.error.in_open_review": "इस बीच रेस्तराँ की मंज़ूरी का अनुरोध भेजा गया है।",
   "publishing.versions.error.no_answer":
-    "अभी जवाब नहीं आया। मेनू लौटा या नहीं, यह देखने के लिए सूची फिर लोड करें।",
+    "अभी कोई जवाब नहीं आया, इसलिए हो सकता है कि मेनू लौटा हो या न लौटा हो। कौन-सा संस्करण लाइव है, यह देखने के लिए सूची फिर से लोड करें।",
+  "publishing.versions.reload": "सूची फिर से लोड करें",
   "publishing.standing.pause_title": "मेनू रोकें",
   "publishing.standing.paused_by_menuly": "Menuly ने यह मेनू रोक रखा है।",
   "publishing.standing.reason": "कारण (सिर्फ़ Menuly को दिखता है)",
@@ -100,7 +102,7 @@ export const publishing = {
   "publishing.standing.churn_hint":
     "डैशबोर्ड बंद हो जाता है और मेनू सार्वजनिक पते से हट जाता है। डेटा सुरक्षित रहता है।",
   "publishing.standing.churn": "छोड़ना दर्ज करें",
-  "publishing.standing.confirm_churn": "क्या दर्ज करें कि इस रेस्तराँ ने Menuly छोड़ दिया?",
+  "publishing.standing.confirm_churn": "क्या दर्ज करें कि {name} ने Menuly छोड़ दिया?",
   "publishing.standing.churned":
     "इस रेस्तराँ ने Menuly छोड़ दिया है। भुगतान की तारीख़ दर्ज करने से यह फिर खुल जाता है।",
   "publishing.standing.error.version_conflict":

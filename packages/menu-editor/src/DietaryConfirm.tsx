@@ -197,23 +197,27 @@ export function DietaryConfirm({ api, rid }: { api: MenuApiKind; rid: string }) 
           <li key={w.revision_id} className="review-list-item">
             <h2>{w.name}</h2>
             <p>{detailsOf(w, t)}</p>
-            <label className="menu-choice">
-              <input
-                type="checkbox"
-                checked={selected[w.revision_id] ?? false}
-                onChange={(e) => setSelected((s) => ({ ...s, [w.revision_id]: e.target.checked }))}
-              />
-              {t("dietary.select", { name: w.name })}
-            </label>
             {readOnly ? null : (
-              <button
-                type="button"
-                className="auth-link-button"
-                disabled={busy}
-                onClick={() => void confirm([w])}
-              >
-                {t("dietary.confirm_one", { name: w.name })}
-              </button>
+              <>
+                <label className="menu-choice">
+                  <input
+                    type="checkbox"
+                    checked={selected[w.revision_id] ?? false}
+                    onChange={(e) =>
+                      setSelected((s) => ({ ...s, [w.revision_id]: e.target.checked }))
+                    }
+                  />
+                  {t("dietary.select", { name: w.name })}
+                </label>
+                <button
+                  type="button"
+                  className="auth-link-button"
+                  disabled={busy}
+                  onClick={() => void confirm([w])}
+                >
+                  {t("dietary.confirm_one", { name: w.name })}
+                </button>
+              </>
             )}
           </li>
         ))}

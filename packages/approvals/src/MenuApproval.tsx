@@ -253,7 +253,7 @@ function Menu({
   }
 
   const comment = (target: string | null, name: string, photo = false) =>
-    target === null ? null : (
+    target === null || readOnly ? null : (
       <CommentBox
         name={name}
         photo={photo}
@@ -278,7 +278,7 @@ function Menu({
 
   return (
     <>
-      <p>{t("menu_approval.intro")}</p>
+      {readOnly ? null : <p>{t("menu_approval.intro")}</p>}
       <p>
         {t(`notices.value.${approval.tax_display}`)}
         {". "}
@@ -306,9 +306,10 @@ function Menu({
                 dishName={(id) => dishNames.get(id)}
                 dish={dish}
                 itemPath={itemPath}
+                readOnly={readOnly}
                 ticked={ticked[dish.revision.revision_id] ?? false}
                 onTick={
-                  mayConfirm
+                  mayConfirm && !readOnly
                     ? (on) => setTicked((x) => ({ ...x, [dish.revision.revision_id]: on }))
                     : undefined
                 }
@@ -344,7 +345,9 @@ function Menu({
           {t(problem)}
         </p>
       ) : null}
-      {unconfirmed > 0 ? <p>{t("menu_approval.unconfirmed", { n: String(unconfirmed) })}</p> : null}
+      {unconfirmed > 0 && !readOnly ? (
+        <p>{t("menu_approval.unconfirmed", { n: String(unconfirmed) })}</p>
+      ) : null}
       {tickAsked ? (
         <div className="approval-photo-tick">
           <label className="menu-choice">
@@ -399,6 +402,7 @@ function Hidden() {
 function DishRow({
   dish,
   itemPath,
+  readOnly,
   ticked,
   onTick,
   comment,
@@ -409,6 +413,7 @@ function DishRow({
   dish: Dish;
   dishName: (id: string) => string | undefined;
   itemPath: (iid: string) => string;
+  readOnly: boolean;
   ticked: boolean;
   onTick: ((on: boolean) => void) | undefined;
   comment: ReactNode;
@@ -488,7 +493,7 @@ function DishRow({
         </fieldset>
       )}
       {comment}
-      <Link to={itemPath(dish.id)}>{t("menu_approval.correct", { name })}</Link>
+      {readOnly ? null : <Link to={itemPath(dish.id)}>{t("menu_approval.correct", { name })}</Link>}
     </li>
   );
 }

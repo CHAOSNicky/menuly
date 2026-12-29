@@ -79,7 +79,10 @@ function Unpublished({
   const preview = useRead(read);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  // The hash of the menu that is on the screen; only that one can be published.
+  const [drawn, setDrawn] = useState<string | null>(null);
   const { value } = preview;
+  const hash = value.status === "ready" ? value.data.menu_sha256 : null;
 
   async function publish(hash: string) {
     setBusy(true);
@@ -92,7 +95,9 @@ function Unpublished({
       }
       if (result.code === "content_changed") {
         setProblem("menu_approval.changed");
-        preview.reload();
+        // The old menu goes at once; a read that fails leaves none to show.
+        setDrawn(null);
+        preview.retry();
         onStale();
       } else if (result.code === "menu_empty") setProblem("publishing.publish.empty");
       else if (result.code === "approval_waiting" || result.code === "already_published") onStale();
@@ -111,7 +116,12 @@ function Unpublished({
         <LoadFailed message="menu.load_failed" onRetry={preview.retry} />
       ) : null}
       {value.status === "ready" ? (
-        <ShownMenu menu={value.data.menu} base={brandingBase("restaurant", rid)} />
+        <ShownMenu
+          key={value.data.menu_sha256}
+          menu={value.data.menu}
+          base={brandingBase("restaurant", rid)}
+          onDrawn={() => setDrawn(value.data.menu_sha256)}
+        />
       ) : null}
       {standing.left_out.length > 0 ? (
         <section aria-labelledby="left-out">
@@ -129,7 +139,7 @@ function Unpublished({
         <p>{t("publishing.publish.photos_aside", { n: String(standing.left_out_photos) })}</p>
       ) : null}
       {standing.left_out_branding ? <p>{t("publishing.publish.branding_aside")}</p> : null}
-      {problem ? (
+      {problem && !(problem === "menu_approval.changed" && value.status !== "ready") ? (
         <p role="alert" className="auth-error">
           {t(problem)}
         </p>
@@ -139,9 +149,9 @@ function Unpublished({
         type="button"
         className="auth-primary"
         // Only what was shown can be published.
-        disabled={busy || value.status !== "ready"}
+        disabled={busy || hash === null || drawn !== hash}
         onClick={() => {
-          if (value.status === "ready") void publish(value.data.menu_sha256);
+          if (hash !== null) void publish(hash);
         }}
       >
         {t("publishing.publish.button")}

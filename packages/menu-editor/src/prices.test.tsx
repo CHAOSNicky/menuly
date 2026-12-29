@@ -2,6 +2,7 @@ import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library
 import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
+import { en } from "@menuly/i18n/en";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import { PriceEditor } from "./PriceEditor";
 import type { PriceValue } from "./PriceEditor";
@@ -55,6 +56,17 @@ const one: PriceValue = {
 };
 
 describe("price editor", () => {
+  it("says that a saved price removed an offer", async () => {
+    editor(one, () => Promise.resolve({ ...ok, data: { offers_off: [], offers_gone: ["e1"] } }));
+    fireEvent.change(await screen.findByLabelText("Amount in rupees for price 1"), {
+      target: { value: "20" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
+    expect(
+      await screen.findByText(en["save.offer_removed"].replace("{dish}", "Filter Coffee")),
+    ).toBeDefined();
+  });
+
   it("price editor enforces 1–6 entries and labels with two or more", async () => {
     const onSave = vi.fn(() => Promise.resolve(ok));
     editor(one, onSave);

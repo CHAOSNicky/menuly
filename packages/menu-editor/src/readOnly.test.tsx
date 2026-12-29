@@ -4,6 +4,7 @@ import { AuthGate } from "@menuly/auth-ui";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import { ReadOnlyContext } from "@menuly/dashboard-shell";
 import { base, menu, OWNER_CAPS, rid, session } from "./fixtures";
+import { DietaryConfirm } from "./DietaryConfirm";
 import { MenuScreen } from "./MenuScreen";
 import { MenuSettings } from "./MenuSettings";
 import { QuickScreen } from "./QuickScreen";
@@ -39,5 +40,39 @@ describe("a read-only restaurant", () => {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.queryByRole("link", { name: /add/i })).toBeNull();
+  });
+
+  it("dietary details: shown, with nothing to tick or press", async () => {
+    const { client } = scripted({
+      "GET /api/auth/session": session(OWNER_CAPS),
+      [`GET ${base}/dietary-confirmations`]: {
+        body: {
+          waiting: [
+            {
+              item_id: "1",
+              name: "Masala Dosa",
+              revision_id: "2",
+              content_sha256: "a".repeat(64),
+              dietary_class: "veg",
+              jain_friendly: false,
+              vegan: false,
+              allergen_state: "contains",
+              allergen_codes: ["milk"],
+            },
+          ],
+        },
+      },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <ReadOnlyContext.Provider value={true}>
+          <DietaryConfirm api="restaurant" rid={rid} />
+        </ReadOnlyContext.Provider>
+      </AuthGate>,
+      "/",
+    );
+    expect(await screen.findByRole("heading", { name: "Masala Dosa" })).toBeDefined();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 });

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, Ref } from "react";
 import { useT } from "@menuly/i18n";
 
 // A reason only Menuly sees, then the change. What was typed stays after a refusal.
@@ -7,10 +7,14 @@ export function ReasonForm({
   submit,
   busy,
   onSubmit,
+  onEdit,
+  buttonRef,
 }: {
   submit: string;
   busy: boolean;
   onSubmit: (reason: string) => void;
+  onEdit?: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   const t = useT();
   const id = useId();
@@ -31,10 +35,13 @@ export function ReasonForm({
           rows={2}
           maxLength={500}
           value={reason}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) => {
+            setReason(event.target.value);
+            onEdit?.();
+          }}
         />
       </label>
-      <button type="submit" className="auth-primary" disabled={busy}>
+      <button ref={buttonRef} type="submit" className="auth-primary" disabled={busy}>
         {submit}
       </button>
     </form>

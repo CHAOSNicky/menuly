@@ -2,6 +2,7 @@ import type { UILocale } from "@menuly/i18n";
 import { AuthGate } from "@menuly/auth-ui";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
+import { ReadOnlyContext } from "@menuly/dashboard-shell";
 import { membership, sessionOf } from "@menuly/dashboard-shell/testing";
 import { ReviewScreen } from "./ReviewScreen";
 import type { ItemContent, ReviewApiKind, ReviewPriceEntry, ReviewTarget } from "./approvalsApi";
@@ -104,7 +105,7 @@ export function session(
 // team member.
 export function renderReview(
   routes: Routes,
-  props: { api?: ReviewApiKind; locale?: UILocale; caps?: string[] } = {},
+  props: { api?: ReviewApiKind; locale?: UILocale; caps?: string[]; readOnly?: boolean } = {},
 ) {
   const api = props.api ?? "restaurant";
   const locale = props.locale ?? "en";
@@ -114,7 +115,9 @@ export function renderReview(
   });
   renderAt(
     <AuthGate app={api === "admin" ? "admin" : "restaurant"} client={client}>
-      <ReviewScreen api={api} rid={rid} id={REQ} backTo="/reviews" />
+      <ReadOnlyContext.Provider value={props.readOnly ?? false}>
+        <ReviewScreen api={api} rid={rid} id={REQ} backTo="/reviews" />
+      </ReadOnlyContext.Provider>
     </AuthGate>,
     "/",
     locale,

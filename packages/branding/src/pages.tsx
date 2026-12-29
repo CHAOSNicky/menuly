@@ -16,7 +16,12 @@ const Beside = lazy(async () => ({
 const Shown = lazy(async () => ({ default: (await import("./PreviewScreen")).ShownPreview }));
 
 // A menu the API sent, as its design draws it: the one to be published, or an earlier version.
-export function ShownMenu(props: { menu: MenuPreviewBody; base: string }) {
+export function ShownMenu(props: {
+  menu: MenuPreviewBody;
+  base: string;
+  // Called once the menu's design is on the screen.
+  onDrawn?: () => void;
+}) {
   return (
     <Suspense fallback={<Loading />}>
       <Shown {...props} />

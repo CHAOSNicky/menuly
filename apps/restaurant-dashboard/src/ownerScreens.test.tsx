@@ -121,6 +121,15 @@ describe("role switches", () => {
     expect((prices as HTMLInputElement).checked).toBe(true);
   });
 
+  it("a read-only restaurant cannot change a switch", async () => {
+    mount(OWNER, path, {
+      [`GET ${R}`]: { body: { ...restaurant, dashboard_access: "read_only" } },
+    });
+    for (const s of await screen.findAllByRole("switch")) {
+      expect((s as HTMLInputElement).disabled).toBe(true);
+    }
+  });
+
   it("orders, bills and sales say they take effect later", async () => {
     mount(OWNER, path);
     expect(

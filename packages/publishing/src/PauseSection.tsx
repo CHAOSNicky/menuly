@@ -24,9 +24,10 @@ export function PauseSection({
   const { client } = useAuth();
   const { busy, problem, done, act, setProblem } = useAct(onChanged);
   const paused = subscription.paused_by_menuly;
-  // The automatic pause stays after Menuly's own is over.
-  const ended = subscription.state === "trial_ended" || subscription.state === "lapsed";
-  if (!(paused ? mayResume : mayPause)) return null;
+  // The automatic pause, once it has taken effect, stays after Menuly's own is over.
+  const ended = subscription.access_ends_on !== null;
+  // Menuly's pause is shown to everyone who may read it.
+  if (!paused && !mayPause) return null;
   return (
     <section aria-labelledby="pause-heading">
       <h2 id="pause-heading">{t("publishing.standing.pause_title")}</h2>
@@ -37,20 +38,22 @@ export function PauseSection({
       ) : paused ? (
         <>
           <p>{t("publishing.standing.paused_by_menuly")}</p>
-          <button
-            type="button"
-            className="auth-primary"
-            disabled={busy}
-            onClick={() =>
-              void act(
-                () => teamApi(client, rid).resume(),
-                "publishing.standing.resumed_done",
-                "auth.error.generic",
-              )
-            }
-          >
-            {t("publishing.standing.resume")}
-          </button>
+          {mayResume ? (
+            <button
+              type="button"
+              className="auth-primary"
+              disabled={busy}
+              onClick={() =>
+                void act(
+                  () => teamApi(client, rid).resume(),
+                  "publishing.standing.resumed_done",
+                  "auth.error.generic",
+                )
+              }
+            >
+              {t("publishing.standing.resume")}
+            </button>
+          ) : null}
         </>
       ) : (
         <ReasonForm

@@ -26,7 +26,8 @@ export const publishing = {
   "publishing.trial.ends": "உங்கள் சோதனைக் காலம் முடியும் தேதி: {date}.",
   "publishing.trial.ended": "உங்கள் சோதனைக் காலம் முடிந்த தேதி: {date}.",
   "publishing.trial.pauses": "உங்கள் மெனு நிறுத்தப்படும் தேதி: {date}.",
-  "publishing.trial.access_ends": "நீங்கள் இனி உள்நுழைய முடியாத முதல் நாள்: {date}.",
+  "publishing.trial.locks": "எதையும் மாற்ற முடியாத முதல் நாள்: {date}. தொடர Menuly-க்குத் தெரிவிக்கவும்.",
+  "publishing.trial.access_ends": "இந்த உணவகத்தில் நீங்கள் இனி உள்நுழைய முடியாத முதல் நாள்: {date}.",
   "publishing.trial.paid": "உங்கள் சந்தா செலுத்தப்பட்டுள்ள கடைசி நாள்: {date}.",
   "publishing.trial.ran_out": "உங்கள் சந்தா முடிந்துவிட்டது.",
   "publishing.trial.load_failed": "உங்கள் சோதனைக் காலம் அல்லது சந்தா விவரத்தை ஏற்ற முடியவில்லை.",
@@ -67,7 +68,8 @@ export const publishing = {
   "publishing.versions.error.in_open_review":
     "இதற்கிடையில் உணவகத்தின் ஒப்புதலுக்கான கோரிக்கை அனுப்பப்பட்டது.",
   "publishing.versions.error.no_answer":
-    "இன்னும் பதில் வரவில்லை. மெனு திரும்பியதா எனப் பார்க்கப் பட்டியலை மீண்டும் ஏற்றுங்கள்.",
+    "இன்னும் பதில் வரவில்லை, எனவே மெனு திரும்பியிருக்கலாம் அல்லது திரும்பாமல் இருக்கலாம். எந்தப் பதிப்பு நேரலையில் உள்ளது என்று பார்க்கப் பட்டியலை மீண்டும் ஏற்றவும்.",
+  "publishing.versions.reload": "பட்டியலை மீண்டும் ஏற்றவும்",
   "publishing.standing.pause_title": "மெனுவை நிறுத்து",
   "publishing.standing.paused_by_menuly": "Menuly இந்த மெனுவை நிறுத்தியுள்ளது.",
   "publishing.standing.reason": "காரணம் (Menuly-க்கு மட்டும் தெரியும்)",
@@ -104,7 +106,7 @@ export const publishing = {
   "publishing.standing.churn_hint":
     "டாஷ்போர்டு மூடப்படும், பொது முகவரியிலிருந்து மெனு நீங்கும். தரவு பாதுகாக்கப்படும்.",
   "publishing.standing.churn": "விலகியதைப் பதிவுசெய்",
-  "publishing.standing.confirm_churn": "இந்த உணவகம் Menuly-ஐ விட்டு விலகியது எனப் பதிவுசெய்யலாமா?",
+  "publishing.standing.confirm_churn": "Menuly-ஐ விட்டு விலகியது எனப் பதிவுசெய்யலாமா? உணவகம்: {name}",
   "publishing.standing.churned":
     "இந்த உணவகம் Menuly-ஐ விட்டு விலகிவிட்டது. செலுத்திய தேதியைப் பதிவுசெய்தால் மீண்டும் திறக்கும்.",
   "publishing.standing.error.version_conflict":

@@ -1,6 +1,7 @@
 import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
+import { ReadOnlyContext } from "@menuly/dashboard-shell";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { en } from "@menuly/i18n/en";
@@ -77,7 +78,12 @@ function uploads(prefix: string): Routes {
 
 function show(
   routes: Routes = {},
-  props: { caps?: string[]; api?: "restaurant" | "admin"; menuBody?: unknown } = {},
+  props: {
+    caps?: string[];
+    api?: "restaurant" | "admin";
+    menuBody?: unknown;
+    readOnly?: boolean;
+  } = {},
 ) {
   const api = props.api ?? "restaurant";
   const prefix = api === "admin" ? adminBase : base;
@@ -91,7 +97,9 @@ function show(
   renderAt(
     <AuthGate app={api === "admin" ? "admin" : "restaurant"} client={client}>
       <a href="/elsewhere">Elsewhere</a>
-      <PhotosScreen api={api} rid={rid} />
+      <ReadOnlyContext.Provider value={props.readOnly ?? false}>
+        <PhotosScreen api={api} rid={rid} />
+      </ReadOnlyContext.Provider>
     </AuthGate>,
     "/",
     "en",
@@ -119,6 +127,16 @@ const posted = (seen: { method: string; path: string; body: unknown }[], path: s
   seen.filter((r) => r.method === "POST" && r.path === path).map((r) => r.body);
 
 describe("the Photos page", () => {
+  it("a read-only restaurant gets no upload control and no refusal", async () => {
+    const seen = show({}, { readOnly: true });
+    await screen.findByRole("heading", { name: en["photo.page.title"] });
+    await waitFor(() => expect(seen.some((s) => s.path === `${base}/menu`)).toBe(true));
+    await waitFor(() => expect(screen.queryByText(en["common.loading"])).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(inputs()).toHaveLength(0);
+  });
+
   it("uploads ten files at most three at a time", async () => {
     const release: (() => void)[] = [];
     let now = 0;

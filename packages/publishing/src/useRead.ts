@@ -10,6 +10,8 @@ export function useRead<T>(read: () => Promise<Outcome<T>>) {
   const [value, setValue] = useState<Read<T>>({ status: "loading" });
   const [tick, setTick] = useState(0);
   const [done, setDone] = useState(0);
+  // Whether the latest read failed, also when an earlier answer is still shown.
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     const finish = (data: T | undefined) => {
@@ -21,6 +23,7 @@ export function useRead<T>(read: () => Promise<Outcome<T>>) {
             ? was
             : { status: "error" },
       );
+      setFailed(data === undefined);
       setDone((n) => n + 1);
     };
     read().then(
@@ -36,5 +39,5 @@ export function useRead<T>(read: () => Promise<Outcome<T>>) {
     setValue({ status: "loading" });
     setTick((n) => n + 1);
   }, []);
-  return { value, done, reload, retry };
+  return { value, done, failed, reload, retry };
 }

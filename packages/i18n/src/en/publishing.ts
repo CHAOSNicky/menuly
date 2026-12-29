@@ -24,7 +24,8 @@ export const publishing = {
   "publishing.trial.ends": "Your trial ends on {date}.",
   "publishing.trial.ended": "Your trial ended on {date}.",
   "publishing.trial.pauses": "Your menu pauses on {date}.",
-  "publishing.trial.access_ends": "From {date} you can no longer sign in.",
+  "publishing.trial.locks": "From {date} nothing can be changed any more. To go on, tell Menuly.",
+  "publishing.trial.access_ends": "From {date} you can no longer sign in to this restaurant.",
   "publishing.trial.paid": "Your subscription is paid until {date}.",
   "publishing.trial.ran_out": "Your subscription ran out.",
   "publishing.trial.load_failed": "Your trial or subscription could not be loaded.",
@@ -65,7 +66,8 @@ export const publishing = {
   "publishing.versions.error.in_open_review":
     "A request for the restaurant's approval was sent meanwhile.",
   "publishing.versions.error.no_answer":
-    "No answer yet. Reload the list to see whether the menu went back.",
+    "No answer yet, so the menu may or may not have gone back. Reload the list to see which version is live.",
+  "publishing.versions.reload": "Reload the list",
   "publishing.standing.pause_title": "Pause the menu",
   "publishing.standing.paused_by_menuly": "Menuly has paused this menu.",
   "publishing.standing.reason": "Reason (only Menuly sees it)",
@@ -101,7 +103,7 @@ export const publishing = {
   "publishing.standing.churn_hint":
     "The dashboard closes and the menu leaves the public address. The data is kept.",
   "publishing.standing.churn": "Record that it left",
-  "publishing.standing.confirm_churn": "Record that this restaurant left Menuly?",
+  "publishing.standing.confirm_churn": "Record that {name} left Menuly?",
   "publishing.standing.churned":
     "This restaurant has left Menuly. Recording a date paid until opens it again.",
   "publishing.standing.error.version_conflict":

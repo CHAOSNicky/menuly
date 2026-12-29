@@ -12,7 +12,7 @@ import "./branding.css";
 
 // The menu as a diner's phone would draw it, marked as a preview. It opens in the person's
 // language where the menu has it.
-export function PreviewFrame({ view }: { view: MenuView }) {
+export function PreviewFrame({ view, onDrawn }: { view: MenuView; onDrawn?: () => void }) {
   const t = useT();
   const { locale: mine } = useLocale();
   const [chosen, setLocale] = useState<Locale | null>(null);
@@ -44,6 +44,7 @@ export function PreviewFrame({ view }: { view: MenuView }) {
           locale={locale}
           onLocale={setLocale}
           preview
+          {...(onDrawn ? { onDrawn } : {})}
           loading={<p className="branding-wait">{t("common.loading")}</p>}
         />
       </div>
@@ -51,8 +52,16 @@ export function PreviewFrame({ view }: { view: MenuView }) {
   );
 }
 
-export function ShownPreview({ menu, base }: { menu: MenuPreview; base: string }) {
-  return <PreviewFrame view={previewView(menu, base)} />;
+export function ShownPreview({
+  menu,
+  base,
+  onDrawn,
+}: {
+  menu: MenuPreview;
+  base: string;
+  onDrawn?: () => void;
+}) {
+  return <PreviewFrame view={previewView(menu, base)} {...(onDrawn ? { onDrawn } : {})} />;
 }
 
 // The saved menu as it is read: waiting, failed with a retry, or drawn.

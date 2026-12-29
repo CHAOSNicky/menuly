@@ -370,6 +370,12 @@ describe("review screen", () => {
     expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
   });
 
+  it("a read-only restaurant reads the request and decides nothing", async () => {
+    renderReview({ [GET]: { body: request([target(1), target(2)]) } }, { readOnly: true });
+    expect((await screen.findAllByRole("heading", { level: 2 })).length).toBe(2);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
   it("shows loading, error with retry, and not found", async () => {
     let attempt = 0;
     renderReview({

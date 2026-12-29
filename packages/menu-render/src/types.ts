@@ -89,4 +89,6 @@ export interface MenuProps {
   preview?: boolean;
   // Shown until the design's code has arrived.
   loading?: ReactNode;
+  // Called once the design is drawn.
+  onDrawn?: () => void;
 }

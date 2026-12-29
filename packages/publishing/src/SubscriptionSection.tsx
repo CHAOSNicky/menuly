@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { istToIso } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { formatDay } from "./format";
+import { ConfirmPanel } from "./ConfirmPanel";
 import { teamApi } from "./publishingApi";
 import type { Subscription } from "./publishingApi";
 import { ReasonForm } from "./ReasonForm";
@@ -49,6 +50,8 @@ export function SubscriptionSection({
   const [reason, setReason] = useState("");
   const [end, setEnd] = useState("");
   const live = subscription.state !== "not_started";
+  const paidButton = useRef<HTMLButtonElement>(null);
+  const churnButton = useRef<HTMLButtonElement>(null);
 
   function askPaid(event: FormEvent) {
     event.preventDefault();
@@ -102,7 +105,7 @@ export function SubscriptionSection({
                 }}
               />
             </label>
-            <button type="submit" className="auth-primary" disabled={busy}>
+            <button ref={paidButton} type="submit" className="auth-primary" disabled={busy}>
               {t("publishing.standing.record")}
             </button>
           </form>
@@ -110,7 +113,10 @@ export function SubscriptionSection({
             <Ask
               question={t("publishing.standing.confirm_paid", { date: day(paid) })}
               busy={busy}
-              onNo={() => setAsking(null)}
+              onNo={() => {
+                setAsking(null);
+                paidButton.current?.focus();
+              }}
               onYes={() => {
                 setAsking(null);
                 void act(
@@ -143,6 +149,9 @@ export function SubscriptionSection({
               <ReasonForm
                 submit={t("publishing.standing.churn")}
                 busy={busy}
+                buttonRef={churnButton}
+                // The question was about the reason as it was.
+                onEdit={() => setAsking(null)}
                 onSubmit={(value) => {
                   if (value === "") {
                     setProblem("publishing.standing.error.reason");
@@ -155,9 +164,12 @@ export function SubscriptionSection({
               />
               {asking === "churn" ? (
                 <Ask
-                  question={`${t("publishing.standing.confirm_churn")} ${name}`}
+                  question={t("publishing.standing.confirm_churn", { name })}
                   busy={busy}
-                  onNo={() => setAsking(null)}
+                  onNo={() => {
+                    setAsking(null);
+                    churnButton.current?.focus();
+                  }}
                   onYes={() => {
                     setAsking(null);
                     void act(
@@ -189,9 +201,10 @@ function Ask({
   onNo: () => void;
 }) {
   const t = useT();
+  const id = useId();
   return (
-    <div className="publishing-confirm">
-      <p>{question}</p>
+    <ConfirmPanel labelledBy={id}>
+      <p id={id}>{question}</p>
       <div className="publishing-actions">
         <button type="button" className="auth-primary" disabled={busy} onClick={onYes}>
           {t("publishing.standing.confirm")}
@@ -200,6 +213,6 @@ function Ask({
           {t("actions.cancel")}
         </button>
       </div>
-    </div>
+    </ConfirmPanel>
   );
 }

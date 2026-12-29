@@ -7,6 +7,7 @@ import { Field, FormError, useAuth } from "@menuly/auth-ui";
 import { InviteLanguage, useInviteLanguage } from "./InviteLanguage";
 import { changeRole, inviteMember, listMembers, outcome, removeMember } from "./membersApi";
 import type { AssignableRole, Member, MemberApi, Outcome } from "./membersApi";
+import { useReadOnly } from "./readOnly";
 import { TableRegion } from "./TableRegion";
 import { TransferForm } from "./TransferForm";
 
@@ -91,6 +92,8 @@ export function MembersPanel({
 }) {
   const t = useT();
   const { client, state } = useAuth();
+  // A read-only restaurant lists its members and changes none of them.
+  const readOnly = useReadOnly();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [tick, setTick] = useState(0);
   const [problem, setProblem] = useState<MessageKey | null>(null);
@@ -227,7 +230,7 @@ export function MembersPanel({
                 <th scope="col">{t("members.col.role")}</th>
                 <th scope="col">{t("members.col.status")}</th>
                 {canCounter ? <th scope="col">{t("members.counter_access")}</th> : null}
-                <th scope="col">{t("members.col.actions")}</th>
+                {readOnly ? null : <th scope="col">{t("members.col.actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -236,8 +239,8 @@ export function MembersPanel({
                   <td>{m.full_name}</td>
                   <td>{m.email}</td>
                   <td>
-                    {m.is_owner ? (
-                      roleLabel(t, "owner")
+                    {m.is_owner || readOnly ? (
+                      roleLabel(t, m.is_owner ? "owner" : m.role)
                     ) : (
                       <RoleSelect
                         label={t("members.role.change_for", { name: m.full_name })}
@@ -265,7 +268,7 @@ export function MembersPanel({
                           type="checkbox"
                           aria-label={t("members.counter_access_for", { name: m.full_name })}
                           checked={counter.get(m.id) === true}
-                          disabled={busy}
+                          disabled={busy || readOnly}
                           onChange={(event) => {
                             const on = event.target.checked;
                             const show = (value: boolean) =>
@@ -287,40 +290,42 @@ export function MembersPanel({
                       ) : null}
                     </td>
                   ) : null}
-                  <td>
-                    {!removable(m, api) ? null : removing === m.id ? (
-                      <div className="shell-confirm">
-                        <span>{t("members.remove.confirm", { name: m.full_name })}</span>
+                  {readOnly ? null : (
+                    <td>
+                      {!removable(m, api) ? null : removing === m.id ? (
+                        <div className="shell-confirm">
+                          <span>{t("members.remove.confirm", { name: m.full_name })}</span>
+                          <button
+                            type="button"
+                            className="auth-link-button"
+                            disabled={busy}
+                            onClick={() => {
+                              setRemoving(null);
+                              void act(() => removeMember(client, api, rid, m.id), null);
+                            }}
+                          >
+                            {t("members.remove.yes")}
+                          </button>
+                          <button
+                            type="button"
+                            className="auth-link-button"
+                            onClick={() => setRemoving(null)}
+                          >
+                            {t("members.remove.cancel")}
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
                           className="auth-link-button"
                           disabled={busy}
-                          onClick={() => {
-                            setRemoving(null);
-                            void act(() => removeMember(client, api, rid, m.id), null);
-                          }}
+                          onClick={() => setRemoving(m.id)}
                         >
-                          {t("members.remove.yes")}
+                          {t("members.remove")}
                         </button>
-                        <button
-                          type="button"
-                          className="auth-link-button"
-                          onClick={() => setRemoving(null)}
-                        >
-                          {t("members.remove.cancel")}
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="auth-link-button"
-                        disabled={busy}
-                        onClick={() => setRemoving(m.id)}
-                      >
-                        {t("members.remove")}
-                      </button>
-                    )}
-                  </td>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -341,7 +346,7 @@ export function MembersPanel({
         </p>
       ) : null}
       {body}
-      {load.status === "ready" ? (
+      {load.status === "ready" && !readOnly ? (
         <InviteForm
           busy={busy}
           onInvite={(input, handled) =>

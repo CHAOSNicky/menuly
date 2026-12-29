@@ -23,7 +23,8 @@ export const publishing = {
   "publishing.trial.ends": "ನಿಮ್ಮ ಪ್ರಾಯೋಗಿಕ ಅವಧಿ ಮುಗಿಯುವ ದಿನಾಂಕ: {date}.",
   "publishing.trial.ended": "ನಿಮ್ಮ ಪ್ರಾಯೋಗಿಕ ಅವಧಿ ಮುಗಿದ ದಿನಾಂಕ: {date}.",
   "publishing.trial.pauses": "ನಿಮ್ಮ ಮೆನು ನಿಲ್ಲುವ ದಿನಾಂಕ: {date}.",
-  "publishing.trial.access_ends": "ನೀವು ಇನ್ನು ಸೈನ್ ಇನ್ ಮಾಡಲಾಗದ ಮೊದಲ ದಿನ: {date}.",
+  "publishing.trial.locks": "ಇನ್ನು ಏನನ್ನೂ ಬದಲಾಯಿಸಲು ಆಗದ ಮೊದಲ ದಿನ: {date}. ಮುಂದುವರಿಯಲು Menuly ಗೆ ತಿಳಿಸಿ.",
+  "publishing.trial.access_ends": "ಈ ರೆಸ್ಟೋರೆಂಟ್‌ಗೆ ನೀವು ಇನ್ನು ಸೈನ್ ಇನ್ ಮಾಡಲಾಗದ ಮೊದಲ ದಿನ: {date}.",
   "publishing.trial.paid": "ನಿಮ್ಮ ಚಂದಾದಾರಿಕೆಗೆ ಹಣ ಪಾವತಿಯಾಗಿರುವ ಕೊನೆಯ ದಿನ: {date}.",
   "publishing.trial.ran_out": "ನಿಮ್ಮ ಚಂದಾದಾರಿಕೆ ಮುಗಿದಿದೆ.",
   "publishing.trial.load_failed": "ನಿಮ್ಮ ಪ್ರಾಯೋಗಿಕ ಅವಧಿ ಅಥವಾ ಚಂದಾದಾರಿಕೆ ಲೋಡ್ ಆಗಲಿಲ್ಲ.",
@@ -62,7 +63,8 @@ export const publishing = {
   "publishing.versions.error.already_current": "ಮೆನು ಈಗಾಗಲೇ ಈ ಆವೃತ್ತಿಯಂತೆಯೇ ಇದೆ.",
   "publishing.versions.error.in_open_review": "ಈ ನಡುವೆ ರೆಸ್ಟೋರೆಂಟ್‌ನ ಅನುಮೋದನೆಗಾಗಿ ಕೋರಿಕೆ ಕಳುಹಿಸಲಾಗಿದೆ.",
   "publishing.versions.error.no_answer":
-    "ಇನ್ನೂ ಉತ್ತರ ಬಂದಿಲ್ಲ. ಮೆನು ಹಿಂತಿರುಗಿದೆಯೇ ಎಂದು ನೋಡಲು ಪಟ್ಟಿಯನ್ನು ಮತ್ತೆ ಲೋಡ್ ಮಾಡಿ.",
+    "ಇನ್ನೂ ಉತ್ತರ ಬಂದಿಲ್ಲ, ಆದ್ದರಿಂದ ಮೆನು ಹಿಂದಕ್ಕೆ ಹೋಗಿರಬಹುದು ಅಥವಾ ಹೋಗಿಲ್ಲದಿರಬಹುದು. ಯಾವ ಆವೃತ್ತಿ ಲೈವ್ ಇದೆ ಎಂದು ನೋಡಲು ಪಟ್ಟಿಯನ್ನು ಮತ್ತೆ ಲೋಡ್ ಮಾಡಿ.",
+  "publishing.versions.reload": "ಪಟ್ಟಿಯನ್ನು ಮತ್ತೆ ಲೋಡ್ ಮಾಡಿ",
   "publishing.standing.pause_title": "ಮೆನು ನಿಲ್ಲಿಸಿ",
   "publishing.standing.paused_by_menuly": "Menuly ಈ ಮೆನುವನ್ನು ನಿಲ್ಲಿಸಿದೆ.",
   "publishing.standing.reason": "ಕಾರಣ (Menuly ಗೆ ಮಾತ್ರ ಕಾಣುತ್ತದೆ)",
@@ -98,7 +100,7 @@ export const publishing = {
   "publishing.standing.churn_hint":
     "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ಮುಚ್ಚುತ್ತದೆ ಮತ್ತು ಮೆನು ಸಾರ್ವಜನಿಕ ವಿಳಾಸದಿಂದ ಹೋಗುತ್ತದೆ. ಮಾಹಿತಿ ಉಳಿಯುತ್ತದೆ.",
   "publishing.standing.churn": "ಬಿಟ್ಟಿದೆ ಎಂದು ದಾಖಲಿಸಿ",
-  "publishing.standing.confirm_churn": "ಈ ರೆಸ್ಟೋರೆಂಟ್ Menuly ಬಿಟ್ಟಿದೆ ಎಂದು ದಾಖಲಿಸಬೇಕೇ?",
+  "publishing.standing.confirm_churn": "Menuly ಬಿಟ್ಟಿದೆ ಎಂದು ದಾಖಲಿಸಬೇಕೇ? ರೆಸ್ಟೋರೆಂಟ್: {name}",
   "publishing.standing.churned": "ಈ ರೆಸ್ಟೋರೆಂಟ್ Menuly ಬಿಟ್ಟಿದೆ. ಪಾವತಿಯ ದಿನಾಂಕ ದಾಖಲಿಸಿದರೆ ಮತ್ತೆ ತೆರೆಯುತ್ತದೆ.",
   "publishing.standing.error.version_conflict": "ಈ ನಡುವೆ ಪಾವತಿಯ ದಿನಾಂಕ ಬದಲಾಗಿದೆ. ಇತ್ತೀಚಿನದನ್ನು ತೋರಿಸಲಾಗಿದೆ.",
   "publishing.standing.error.date_needed": "ದಿನಾಂಕ ಆಯ್ಕೆಮಾಡಿ.",
