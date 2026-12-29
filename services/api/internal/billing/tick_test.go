@@ -534,6 +534,75 @@ func TestResumeNotice(t *testing.T) {
 	})
 }
 
+// Menuly's pause says nothing while the trial's pause is on. When that one is
+// lifted and Menuly's stays, the Owner is told then, unless told already.
+func TestMenulyPauseToldWhenTheOtherEnds(t *testing.T) {
+	const paused = "Menuly has paused your menu"
+	// trialThenMenuly is a menu the trial paused and Menuly paused after it.
+	trialThenMenuly := func(t *testing.T) (*env, *mailbox) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.tickAt(at(1, 31, 13, 0))
+		e.mail(box)
+		e.pause(restA)
+		if msgs := e.mail(box); len(msgs) != 0 {
+			t.Fatalf("emails %q while the trial's pause is on", subjects(msgs))
+		}
+		return e, box
+	}
+	told := func(e *env, box *mailbox, want ...string) {
+		e.t.Helper()
+		if got := subjects(e.mail(box)); !slices.Equal(got, want) {
+			e.t.Errorf("emails %q, want %q", got, want)
+		}
+	}
+	t.Run("a payment", func(t *testing.T) {
+		e, box := trialThenMenuly(t)
+		e.pay(restA, "2026-03-31")
+		e.wantStanding(restA, "paused full - active")
+		told(e, box, paused)
+		e.wantNotices(restA, "trial_paused 01-31 sent", "menuly_paused 01-31 sent")
+		// A later payment lifts nothing and tells nothing.
+		e.pay(restA, "2026-04-30")
+		told(e, box)
+	})
+	t.Run("a moved end of a test restaurant's trial", func(t *testing.T) {
+		e, box := trialThenMenuly(t)
+		e.expect(e.login(e.platform), "PUT", adm(restA, "/subscription/trial-end"),
+			map[string]any{"ends_at": at(3, 10, 12, 0)}, 204, "")
+		told(e, box, paused)
+	})
+	t.Run("told before the trial ended", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.clock = at(1, 10, 9, 0)
+		e.pause(restA)
+		told(e, box, paused)
+		e.tickAt(at(1, 31, 13, 0))
+		told(e, box, "Your menu is paused")
+		e.pay(restA, "2026-03-31")
+		told(e, box)
+	})
+	// An earlier pause's email does not count for this one.
+	t.Run("told of an earlier pause only", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.clock = at(1, 10, 9, 0)
+		e.pause(restA)
+		e.resume(restA)
+		told(e, box, "Your menu is online again")
+		e.pause(restA)
+		told(e, box, paused)
+		e.resume(restA)
+		told(e, box, "Your menu is online again")
+		e.tickAt(at(1, 31, 13, 0))
+		told(e, box, "Your menu is paused")
+		e.pause(restA)
+		e.pay(restA, "2026-03-31")
+		told(e, box, paused)
+	})
+}
+
 // While Menuly's pause is on, the reminders of a coming end keep their days and
 // say what that end takes away: changing the menu.
 func TestRemindersWhileMenulyPaused(t *testing.T) {

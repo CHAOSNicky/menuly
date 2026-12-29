@@ -95,6 +95,23 @@ func (q *Queries) MayWriteStanding(ctx context.Context) (bool, error) {
 	return column_1, err
 }
 
+const menulyPauseUntold = `-- name: MenulyPauseUntold :one
+SELECT EXISTS (
+  SELECT 1 FROM restaurants r
+  WHERE r.id = $1 AND r.menuly_paused_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM owner_notices n
+      WHERE n.restaurant_id = r.id AND n.kind = 'menuly_paused' AND n.emailed_at >= r.menuly_paused_at)
+)
+`
+
+// Whether Menuly's pause is on and no email of it was sent since it began.
+func (q *Queries) MenulyPauseUntold(ctx context.Context, restaurantID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, menulyPauseUntold, restaurantID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const restaurantsDue = `-- name: RestaurantsDue :many
 SELECT s.restaurant_id
 FROM subscriptions s

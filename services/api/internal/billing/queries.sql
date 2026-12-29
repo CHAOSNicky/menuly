@@ -77,3 +77,12 @@ UPDATE owner_notices SET skipped_at = NULL
 WHERE restaurant_id = @restaurant_id AND kind = @kind AND event_on = @event_on
   AND skipped_at IS NOT NULL AND emailed_at IS NULL
 RETURNING id;
+
+-- name: MenulyPauseUntold :one
+-- Whether Menuly's pause is on and no email of it was sent since it began.
+SELECT EXISTS (
+  SELECT 1 FROM restaurants r
+  WHERE r.id = @restaurant_id AND r.menuly_paused_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM owner_notices n
+      WHERE n.restaurant_id = r.id AND n.kind = 'menuly_paused' AND n.emailed_at >= r.menuly_paused_at)
+);

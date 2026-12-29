@@ -142,7 +142,7 @@ func Churn(ctx context.Context, tx pgx.Tx, rid uuid.UUID, reason string, now tim
 // opens a paused or closed restaurant again. from is the date the team saw, nil
 // for none.
 func RecordPayment(ctx context.Context, tx pgx.Tx, rid uuid.UUID, paidUntil time.Time, from *time.Time, now time.Time) error {
-	_, _, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
+	before, after, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
 		seen := r.facts.PaidUntil
 		if (seen == nil) != (from == nil) || (seen != nil && !day(*seen).Equal(day(*from))) {
 			return nil, errVersion
@@ -162,14 +162,17 @@ func RecordPayment(ctx context.Context, tx pgx.Tx, rid uuid.UUID, paidUntil time
 		r.facts.PaidUntil = &paidUntil
 		return append(events, event("subscription.recorded", map[string]any{"paid_until": paidUntil.Format(time.DateOnly)})), nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return tellOfMenulysPause(ctx, tx, rid, before, after, now)
 }
 
 // MoveTrialEnd moves the end of a test restaurant's trial, so that its pause and
 // reminders can be tried in minutes. A real restaurant's trial never moves
 // (D-04).
 func MoveTrialEnd(ctx context.Context, tx pgx.Tx, rid uuid.UUID, endsAt, now time.Time) error {
-	_, _, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
+	before, after, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
 		if r.kind != kindTest {
 			return nil, errTestOnly
 		}
@@ -181,7 +184,27 @@ func MoveTrialEnd(ctx context.Context, tx pgx.Tx, rid uuid.UUID, endsAt, now tim
 		}
 		return []audit.Event{event("trial.end_moved", map[string]any{"ends_at": utc(endsAt)})}, nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return tellOfMenulysPause(ctx, tx, rid, before, after, now)
+}
+
+// tellOfMenulysPause tells the Owner of Menuly's pause when the automatic pause
+// ends and Menuly's stays: Pause told nothing while that one was on. An email of
+// it sent since this pause began counts, so it is not told twice.
+func tellOfMenulysPause(ctx context.Context, tx pgx.Tx, rid uuid.UUID, before, after Standing, now time.Time) error {
+	if before.PausedAt == nil || after.PausedAt != nil {
+		return nil
+	}
+	untold, err := store.New(tx).MenulyPauseUntold(ctx, rid)
+	if err != nil {
+		return fmt.Errorf("check what was told of Menuly's pause: %w", err)
+	}
+	if !untold {
+		return nil
+	}
+	return tell(ctx, tx, rid, noticeMenulyPaused, now)
 }
 
 func settle(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time, apply change) (before, after Standing, err error) {

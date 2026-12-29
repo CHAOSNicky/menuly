@@ -32,9 +32,9 @@ type OwnerNoticeEmailWorker struct {
 }
 
 // Work emails the restaurant's active Owner one notice, if it is still true and
-// was not sent, and no newer one says the same. The notice stays locked while the email is sent, so two runs
-// cannot both send it; a failed send leaves it for the retry. Without an active
-// Owner it stays unsent.
+// was not sent, and no newer one says the same. The notice stays locked while
+// the email is sent, so two runs cannot both send it; a failed send leaves it
+// for the retry. Without an active Owner it stays unsent.
 func (w *OwnerNoticeEmailWorker) Work(ctx context.Context, job *river.Job[billing.OwnerNoticeArgs]) error {
 	a := job.Args
 	if a.RestaurantID == uuid.Nil || a.NoticeID == uuid.Nil {

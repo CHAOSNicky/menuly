@@ -309,7 +309,7 @@ The menu, or the dashboard, ends early on the day a notice is about (00:00, 05:0
 | `grace_started` | Your subscription has ended | Menuly has paused your menu at the moment. You can change it until {last full day}. |
 | `grace_last` | From tomorrow your menu cannot be changed | Your subscription ended on {date}. To go on, tell Menuly. |
 
-In these trial reminders {date} is the day of the pause, as in the normal text, so that the last one arrives the day before. Where the trial or subscription paused the menu already, Menuly's pause tells nothing. Of several unsent notices of Menuly's pause, or of its end, only the newest is sent.
+In these trial reminders {date} is the day of the pause, as in the normal text, so that the last one arrives the day before. Where the trial or subscription paused the menu already, Menuly's pause tells nothing; if that pause is then lifted (a payment, a moved trial end) and Menuly's stays, the Owner is told then, unless an email of this pause went already. Of several unsent notices of Menuly's pause, or of its end, only the newest is sent.
 
 - [x] Failing tests: `TestReminderDays` (each kind on its day, from 10:00, once); `TestLateReminders` (a worker silent from day 7 to day 2: one reminder, with the true date); `TestPaymentStopsReminders`; `TestPauseAtFive`; `TestTickTwiceIsQuiet` (also two workers at once); `TestNoticeWithoutAnOwner`; `TestResumeNotice` (a resume writes `menuly_resumed`, one after the trial's end does not); `TestFailedEmailIsRetried`; each kind in four languages with its date, no unfilled placeholder. Commit, push.
 
