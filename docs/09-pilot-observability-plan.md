@@ -178,7 +178,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
 | `publication.preview_generated` | A | `diff_counts` (items added/removed/changed, photos, branding) | RV-8 |
-| `publication.activated` | A | `publication_id`, `version_no`, `trigger` (`full_publish`, `rollback`), `published_by`, `items_in_baseline`, `diff_counts`, `oldest_included_approval_age_s` | RV-8, PB-8 |
+| `publication.activated` | A | `version_no`, `kind` (`first`, `save`, `restore`), `published_by`, `restored_from`, `change_request_id`, `items_in_baseline`, `diff_counts` (dishes and categories added, changed and removed, photos changed, whether branding or translations changed) | RV-8, PB-8 |
 | `public_snapshot.rendered` | A | `snapshot_no`, `publication_id`, `trigger` (`full_publish`, `fast_update`, `rollback`, `pause`, `resume`, `offer_window`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (first source change → live), `source_event_ids[]` | PB-6, PB-7, PB-8, PB-9 |
 | `public_snapshot.skipped_no_change` | A | `snapshot_sha256` | noise check |
 | `publication.failed` | B + persisted | `stage` (`build`, `validate`, `copy_images`, `render`, `write`), `error_code`, `attempt` | PB-4, PB-7 |

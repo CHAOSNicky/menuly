@@ -1260,6 +1260,41 @@ var definitions = []Definition{
 		"table_id": ` + uuidSchema + `, "line_count": {"type": "integer", "minimum": 1}, "total_paise": {"type": "integer", "minimum": 1}}}`},
 	ordered("table_phone.main_changed", `{"table_id": `+uuidSchema+`}`),
 	ordered("order_line.cancelled", `{"order_id": `+uuidSchema+`, "reason_code": {"enum": ["sold_out", "ordered_by_mistake", "changed_mind", "other", "no_pin", "refused", "turned_away", "ordering_off"]}}`),
+	{
+		// doc 09 §4.7: a new version of the live menu. diff_counts counts what
+		// it changed; no text of the menu.
+		Name: "publication.activated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version_no", "kind", "published_by", "restored_from", "change_request_id", "items_in_baseline", "diff_counts"],
+  "properties": {
+    "version_no": {"type": "integer", "minimum": 1},
+    "kind": {"enum": ["first", "save", "restore"]},
+    "published_by": {"type": "string", "format": "uuid"},
+    "restored_from": {"type": ["integer", "null"], "minimum": 1},
+    "change_request_id": {"type": ["string", "null"], "format": "uuid"},
+    "items_in_baseline": {"type": "integer", "minimum": 0},
+    "diff_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items_added", "items_changed", "items_removed", "photos_changed", "categories_added",
+        "categories_changed", "categories_removed", "branding_changed", "translations_changed"],
+      "properties": {
+        "items_added": {"type": "integer", "minimum": 0},
+        "items_changed": {"type": "integer", "minimum": 0},
+        "items_removed": {"type": "integer", "minimum": 0},
+        "photos_changed": {"type": "integer", "minimum": 0},
+        "categories_added": {"type": "integer", "minimum": 0},
+        "categories_changed": {"type": "integer", "minimum": 0},
+        "categories_removed": {"type": "integer", "minimum": 0},
+        "branding_changed": {"type": "boolean"},
+        "translations_changed": {"type": "boolean"}
+      }
+    }
+  }
+}`,
+	},
 }
 
 const uuidSchema = `{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}`

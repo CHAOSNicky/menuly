@@ -8,9 +8,9 @@
 
 ## Now
 
-- **Phase:** Plan: written and reviewed against the documents and the code; waits for the founder's approval.
-- **Next action:** after the approval, Build, Task 1.
-- **Checks:** not run (no code yet).
+- **Phase:** Build (approved by the founder on 2026-12-29).
+- **Next action:** Build, Task 2 (the public answer and the render job).
+- **Checks:** Task 1: Go tests, Go lint, sqlc and row-level security checks passed locally.
 
 ## Global Constraints
 
@@ -192,8 +192,8 @@ func Drift(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]string, error) // s
 
 `Sync` takes the publish lock, compares the approved state (dishes not archived with `approved_revision_id`, `approved_photo_version_id`, category and order; categories not archived; `approved_branding_revision_id`; `translation.Publishable`) with the open rows, closes and inserts what differs, and writes one `publications` row only when something differs. `Changed` does nothing at a restaurant without a version unless `Kind` is `first`. `fast` (price, sold out, hidden, tax, address) only queues a render and never runs `Sync`, so it can never publish content (D-63). The others run `Sync` and queue a render. `Drift` leaves out the names of price labels: a label that comes back shows English until the next Save. A gap left by an older release that was switched back to (D-75) closes with the next Save.
 
-- [ ] Failing tests: `TestFirstVersionHoldsApprovedOnly` (a draft and an archived dish have no row); `TestSaveWritesOnlyWhatChanged` (300 dishes, one new revision: exactly one row closed, one inserted, `changes.items_changed` holds the one ID); `TestPriceWritesNoVersion`; `TestPricePublishesNoContent` (an approved revision that is not in the live version, then a Staff price: the text of the dish stays, PB-9); `TestTwoSavesAtOnce` (two transactions, two dishes: versions 2 and 3, `Drift` empty; the same for a dish Save beside a new dish in its category, and beside a rename of that category); `TestVersionReadsAsItWas` (rows of version 1 after three changes equal the first ones); `TestChangedBeforeFirstPublicationDoesNothing`; isolation and grants of each role; `TestTenantCannotRewriteAVersion` (only `to_version` once, from NULL).
-- [ ] Migration, `make migrate`, `make rlscheck`, `sqlc`, code; the tests pass. Commit, push.
+- [x] Failing tests: `TestFirstVersionHoldsApprovedOnly` (a draft and an archived dish have no row); `TestSaveWritesOnlyWhatChanged` (300 dishes, one new revision: exactly one row closed, one inserted, `changes.items_changed` holds the one ID); `TestPriceWritesNoVersion`; `TestPricePublishesNoContent` (an approved revision that is not in the live version, then a Staff price: the text of the dish stays, PB-9); `TestTwoSavesAtOnce` (two transactions, two dishes: versions 2 and 3, `Drift` empty; the same for a dish Save beside a new dish in its category, and beside a rename of that category); `TestVersionReadsAsItWas` (rows of version 1 after three changes equal the first ones); `TestChangedBeforeFirstPublicationDoesNothing`; isolation and grants of each role; `TestTenantCannotRewriteAVersion` (only `to_version` once, from NULL).
+- [x] Migration, `make migrate`, `make rlscheck`, `sqlc`, code; the tests pass. Commit, push.
 
 ### Task 2: From a version to the public answer
 
@@ -340,4 +340,8 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 
 ## Evidence
 
-Filled in during Build.
+**Task 1, versions of the live menu:**
+
+- The new tests failed against empty stubs, then passed. All Go packages passed with `-race` on the local stack, with `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck`. Front-end checks: not run (no front-end change).
+- With a foreign key added for the category of a dish row, a Save beside a rename and beside a new dish hung on the publish lock; without it they pass, so the key stays out.
+- `TestPhotoTablesGrants` now expects the worker to read photo versions, as the new grant says; it still refuses every write.

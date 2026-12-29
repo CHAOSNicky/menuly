@@ -181,7 +181,7 @@ DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: colum
 - **Approved revision** (doc 04 §5.1)**:** governed content that an Owner or Manager saved or approved, or that the team saved on the restaurant's request (D-116, D-143, D-144). Approval does not change the public menu, because Publishing is not built.
 - **The team's changes** pass one gate, checked in the transaction of the change: free while the restaurant is in onboarding, refused while its approval waits, and after onboarding allowed only with a recorded change request, which the Owner is told about. Hiding needs none (D-144).
 - **Published baseline** (`publications`): created by the first publication (an Owner's or Manager's Publish or onboarding approval), by a published menu upload, and by each Save on a live menu; the team's Save after onboarding needs a change request (D-116, D-143, D-144). It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
-- **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `restaurants.current_public_snapshot_id` points to the live one.
+- **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `public_menus` points to the live one.
 
 ### 7.2 Flows
 

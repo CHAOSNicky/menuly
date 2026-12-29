@@ -142,6 +142,8 @@ func TestRegisteredEvents(t *testing.T) {
 		"waiter_call.answered":        ClassAudit,
 		// Counter access (D-176)
 		"member.counter_access_changed": ClassAudit,
+		// Publishing (doc 09 §4.7)
+		"publication.activated": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

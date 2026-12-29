@@ -1,0 +1,392 @@
+// Package publishing keeps the versions of the live menu (doc 03 §7, doc 05
+// §3.8). A version is what the restaurant had approved at one moment: its
+// dishes, categories, translations and branding. A row of it holds from the
+// version that brought it to the first version without it, so a Save writes
+// only what it changed. Prices, sold-out marks and hidden dishes are not part
+// of a version (D-63).
+package publishing
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing/store"
+	"github.com/chaosnicky/menuly/services/api/internal/translation"
+)
+
+// Service takes changes of the menu into its live versions.
+type Service struct {
+	Pool  *pgxpool.Pool
+	Queue *river.Client[pgx.Tx]
+	Now   func() time.Time
+}
+
+var _ livemenu.Hook = (*Service)(nil)
+
+// Changes says what a version changed, by ID; it holds no text of the menu.
+type Changes struct {
+	ItemsAdded          []uuid.UUID `json:"items_added"`
+	ItemsChanged        []uuid.UUID `json:"items_changed"`
+	ItemsRemoved        []uuid.UUID `json:"items_removed"`
+	PhotosChanged       []uuid.UUID `json:"photos_changed"` // dishes that show another photo, or none now
+	CategoriesAdded     []uuid.UUID `json:"categories_added"`
+	CategoriesChanged   []uuid.UUID `json:"categories_changed"`
+	CategoriesRemoved   []uuid.UUID `json:"categories_removed"`
+	BrandingChanged     bool        `json:"branding_changed"`
+	TranslationsChanged bool        `json:"translations_changed"`
+}
+
+// counts is the diff_counts of an event (doc 09 §4.7).
+func (c Changes) counts() map[string]any {
+	return map[string]any{
+		"items_added": len(c.ItemsAdded), "items_changed": len(c.ItemsChanged), "items_removed": len(c.ItemsRemoved),
+		"photos_changed":   len(c.PhotosChanged),
+		"categories_added": len(c.CategoriesAdded), "categories_changed": len(c.CategoriesChanged),
+		"categories_removed": len(c.CategoriesRemoved),
+		"branding_changed":   c.BrandingChanged, "translations_changed": c.TranslationsChanged,
+	}
+}
+
+// Changed implements livemenu.Hook. A restaurant without a version has no live
+// menu, so only its first publication does anything. A fast change only asks
+// for a render, and so can never publish content (D-63).
+func (s *Service) Changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livemenu.Change, now time.Time) error {
+	trigger := "change"
+	switch c.Kind {
+	case livemenu.KindFirst:
+		trigger = "publish"
+	case livemenu.KindRestore:
+		trigger = "restore"
+	case livemenu.KindSave, livemenu.KindFast:
+	default:
+		return fmt.Errorf("publishing: unknown kind of change %q", c.Kind)
+	}
+	q := store.New(tx)
+	// The lock is taken before looking for a version, so a change beside the
+	// first publication waits for it and is not missed.
+	latest, err := lockAndLatest(ctx, q, rid)
+	if err != nil {
+		return err
+	}
+	if latest.VersionNo == 0 && c.Kind != livemenu.KindFirst {
+		return nil
+	}
+	if c.Kind != livemenu.KindFast {
+		if _, _, err := Sync(ctx, tx, rid, c, now); err != nil {
+			return err
+		}
+	}
+	if _, err := s.Queue.InsertTx(ctx, tx, RenderArgs{RestaurantID: rid, Trigger: trigger, EventID: c.EventID}, nil); err != nil {
+		return fmt.Errorf("enqueue %s: %w", RenderKind, err)
+	}
+	return nil
+}
+
+// lockAndLatest takes the publish lock of rid and loads its newest version;
+// version 0 when it has none.
+func lockAndLatest(ctx context.Context, q *store.Queries, rid uuid.UUID) (store.LatestPublicationRow, error) {
+	if err := q.PublishLock(ctx, rid); err != nil {
+		return store.LatestPublicationRow{}, fmt.Errorf("take the publish lock: %w", err)
+	}
+	latest, err := q.LatestPublication(ctx, rid)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return store.LatestPublicationRow{}, fmt.Errorf("load the newest version: %w", err)
+	}
+	return latest, nil
+}
+
+// Sync writes a version of rid's live menu when what is approved differs from
+// the newest version, and records publication.activated. It returns the
+// restaurant's newest version number and whether this call wrote it. It takes
+// the publish lock, so it belongs at the end of a transaction.
+func Sync(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livemenu.Change, now time.Time) (version int32, changed bool, err error) {
+	switch c.Kind {
+	case livemenu.KindFirst, livemenu.KindSave, livemenu.KindRestore:
+	default:
+		return 0, false, fmt.Errorf("publishing: a %q change writes no version", c.Kind)
+	}
+	q := store.New(tx)
+	latest, err := lockAndLatest(ctx, q, rid)
+	if err != nil {
+		return 0, false, err
+	}
+	d, err := compare(ctx, tx, rid, latest.BrandingRevisionID)
+	if err != nil {
+		return 0, false, err
+	}
+	if !d.differs() {
+		return latest.VersionNo, false, nil
+	}
+	version = latest.VersionNo + 1
+	changes, err := json.Marshal(d.changes)
+	if err != nil {
+		return 0, false, fmt.Errorf("encode the changes: %w", err)
+	}
+	var request uuid.NullUUID
+	if c.Request != nil {
+		request = uuid.NullUUID{UUID: *c.Request, Valid: true}
+	}
+	restored := pgtype.Int4{Int32: c.RestoredFrom, Valid: c.Kind == livemenu.KindRestore}
+	if err := q.InsertPublication(ctx, store.InsertPublicationParams{
+		RestaurantID: rid, VersionNo: version, Kind: c.Kind, ActorUserID: c.Actor.UserID, ChangeRequestID: request,
+		RestoredFrom: restored, BrandingRevisionID: d.branding, Changes: changes,
+		CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+	}); err != nil {
+		return 0, false, fmt.Errorf("write version %d: %w", version, err)
+	}
+	if err := d.write(ctx, q, rid, version); err != nil {
+		return 0, false, err
+	}
+	var restoredFrom *int32
+	if restored.Valid {
+		restoredFrom = &restored.Int32
+	}
+	if _, err := audit.Record(ctx, tx, audit.Event{Name: "publication.activated", RestaurantID: rid,
+		TargetType: "restaurant", TargetID: rid, Payload: map[string]any{
+			"version_no": version, "kind": c.Kind, "published_by": c.Actor.UserID, "restored_from": restoredFrom,
+			"change_request_id": c.Request, "items_in_baseline": d.dishes, "diff_counts": d.changes.counts(),
+		}}); err != nil {
+		return 0, false, err
+	}
+	return version, true, nil
+}
+
+// Drift lists the subjects where the approved menu and the newest version
+// differ, as "item:<id>", "category:<id>", "branding" and
+// "translation:<subject>:<key>:<locale>". It leaves out the names of price
+// labels: a label that comes back shows English until the next Save. It is for
+// tests.
+func Drift(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]string, error) {
+	latest, err := store.New(tx).LatestPublication(ctx, rid)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("load the newest version: %w", err)
+	}
+	d, err := compare(ctx, tx, rid, latest.BrandingRevisionID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, id := range slices.Concat(d.items.added, d.items.changed, d.items.removed) {
+		out = append(out, "item:"+id.String())
+	}
+	for _, id := range slices.Concat(d.categories.added, d.categories.changed, d.categories.removed) {
+		out = append(out, "category:"+id.String())
+	}
+	if d.changes.BrandingChanged {
+		out = append(out, "branding")
+	}
+	out = append(out, d.translated...)
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// difference is what separates the approved menu of a restaurant from the open
+// rows of its newest version.
+type difference struct {
+	changes      Changes
+	items        delta
+	categories   delta
+	translations delta         // by translation ID: an approved text never changes
+	translated   []string      // the subjects of translations that differ, price labels left out
+	branding     uuid.NullUUID // the approved branding
+	dishes       int           // the dishes of the approved menu
+}
+
+// delta sorts the IDs of two states: only approved, different, only live.
+type delta struct{ added, changed, removed []uuid.UUID }
+
+func (d delta) closing() []uuid.UUID { return slices.Concat(d.changed, d.removed) }
+func (d delta) opening() []uuid.UUID { return slices.Concat(d.added, d.changed) }
+func (d delta) any() bool            { return len(d.added)+len(d.changed)+len(d.removed) > 0 }
+
+func deltaOf[V comparable](approved, live map[uuid.UUID]V) delta {
+	d := delta{added: []uuid.UUID{}, changed: []uuid.UUID{}, removed: []uuid.UUID{}}
+	for id, want := range approved {
+		switch have, ok := live[id]; {
+		case !ok:
+			d.added = append(d.added, id)
+		case have != want:
+			d.changed = append(d.changed, id)
+		}
+	}
+	for id := range live {
+		if _, ok := approved[id]; !ok {
+			d.removed = append(d.removed, id)
+		}
+	}
+	for _, ids := range [][]uuid.UUID{d.added, d.changed, d.removed} {
+		slices.SortFunc(ids, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	}
+	return d
+}
+
+func (d difference) differs() bool {
+	return d.items.any() || d.categories.any() || d.translations.any() || d.changes.BrandingChanged
+}
+
+// write closes the rows that no longer hold and opens the new ones.
+func (d difference) write(ctx context.Context, q *store.Queries, rid uuid.UUID, version int32) error {
+	steps := []struct {
+		name string
+		ids  []uuid.UUID
+		run  func(ids []uuid.UUID) error
+	}{
+		{"close dishes", d.items.closing(), func(ids []uuid.UUID) error {
+			return q.CloseItems(ctx, store.CloseItemsParams{RestaurantID: rid, VersionNo: version, Ids: ids})
+		}},
+		{"close categories", d.categories.closing(), func(ids []uuid.UUID) error {
+			return q.CloseCategories(ctx, store.CloseCategoriesParams{RestaurantID: rid, VersionNo: version, Ids: ids})
+		}},
+		{"close translations", d.translations.closing(), func(ids []uuid.UUID) error {
+			return q.CloseTranslations(ctx, store.CloseTranslationsParams{RestaurantID: rid, VersionNo: version, Ids: ids})
+		}},
+		{"add dishes", d.items.opening(), func(ids []uuid.UUID) error {
+			return q.OpenItemRows(ctx, store.OpenItemRowsParams{RestaurantID: rid, VersionNo: version, Ids: ids})
+		}},
+		{"add categories", d.categories.opening(), func(ids []uuid.UUID) error {
+			return q.OpenCategoryRows(ctx, store.OpenCategoryRowsParams{RestaurantID: rid, VersionNo: version, Ids: ids})
+		}},
+		{"add translations", d.translations.opening(), func(ids []uuid.UUID) error {
+			return q.OpenTranslationRows(ctx, store.OpenTranslationRowsParams{RestaurantID: rid, VersionNo: version, Ids: ids})
+		}},
+	}
+	for _, s := range steps {
+		if len(s.ids) == 0 {
+			continue
+		}
+		if err := s.run(s.ids); err != nil {
+			return fmt.Errorf("%s of version %d: %w", s.name, version, err)
+		}
+	}
+	return nil
+}
+
+// compare reads the approved menu of rid and the open rows of its newest
+// version, whose branding is liveBranding.
+func compare(ctx context.Context, tx pgx.Tx, rid uuid.UUID, liveBranding uuid.NullUUID) (difference, error) {
+	q := store.New(tx)
+	var d difference
+	if err := d.compareItems(ctx, q, rid); err != nil {
+		return d, err
+	}
+	if err := d.compareCategories(ctx, q, rid); err != nil {
+		return d, err
+	}
+	if err := d.compareTranslations(ctx, tx, q, rid); err != nil {
+		return d, err
+	}
+	var err error
+	if d.branding, err = q.ApprovedBranding(ctx, rid); err != nil {
+		return d, fmt.Errorf("load the approved branding: %w", err)
+	}
+	d.changes.BrandingChanged = d.branding != liveBranding
+	d.changes.TranslationsChanged = d.translations.any()
+	d.changes.ItemsAdded, d.changes.ItemsChanged, d.changes.ItemsRemoved = d.items.added, d.items.changed, d.items.removed
+	d.changes.CategoriesAdded, d.changes.CategoriesChanged, d.changes.CategoriesRemoved =
+		d.categories.added, d.categories.changed, d.categories.removed
+	return d, nil
+}
+
+func (d *difference) compareItems(ctx context.Context, q *store.Queries, rid uuid.UUID) error {
+	type dish struct {
+		revision uuid.UUID
+		photo    uuid.NullUUID
+		category uuid.UUID
+		order    int32
+	}
+	approved, err := q.ApprovedItems(ctx, rid)
+	if err != nil {
+		return fmt.Errorf("load the approved dishes: %w", err)
+	}
+	open, err := q.OpenItems(ctx, rid)
+	if err != nil {
+		return fmt.Errorf("load the live dishes: %w", err)
+	}
+	want := make(map[uuid.UUID]dish, len(approved))
+	for _, i := range approved {
+		want[i.ID] = dish{i.ApprovedRevisionID.UUID, i.ApprovedPhotoVersionID, i.CategoryID, i.SortOrder}
+	}
+	have := make(map[uuid.UUID]dish, len(open))
+	for _, i := range open {
+		have[i.ItemID] = dish{i.RevisionID, i.PhotoVersionID, i.CategoryID, i.SortOrder}
+	}
+	d.dishes, d.items = len(want), deltaOf(want, have)
+	d.changes.PhotosChanged = []uuid.UUID{}
+	for _, id := range slices.Concat(d.items.added, d.items.changed, d.items.removed) {
+		if want[id].photo != have[id].photo {
+			d.changes.PhotosChanged = append(d.changes.PhotosChanged, id)
+		}
+	}
+	return nil
+}
+
+func (d *difference) compareCategories(ctx context.Context, q *store.Queries, rid uuid.UUID) error {
+	type category struct {
+		name  string
+		order int32
+	}
+	approved, err := q.ApprovedCategories(ctx, rid)
+	if err != nil {
+		return fmt.Errorf("load the categories: %w", err)
+	}
+	open, err := q.OpenCategories(ctx, rid)
+	if err != nil {
+		return fmt.Errorf("load the live categories: %w", err)
+	}
+	want := make(map[uuid.UUID]category, len(approved))
+	for _, c := range approved {
+		want[c.ID] = category{c.NameEn, c.SortOrder}
+	}
+	have := make(map[uuid.UUID]category, len(open))
+	for _, c := range open {
+		have[c.CategoryID] = category{c.NameEn, c.SortOrder}
+	}
+	d.categories = deltaOf(want, have)
+	return nil
+}
+
+func (d *difference) compareTranslations(ctx context.Context, tx pgx.Tx, q *store.Queries, rid uuid.UUID) error {
+	approved, err := translation.Publishable(ctx, tx, rid)
+	if err != nil {
+		return fmt.Errorf("load the translations to publish: %w", err)
+	}
+	open, err := q.OpenTranslations(ctx, rid)
+	if err != nil {
+		return fmt.Errorf("load the live translations: %w", err)
+	}
+	subjects := map[uuid.UUID]string{}
+	name := func(id uuid.UUID, subjectType, key, locale string) {
+		if subjectType != translation.SubjectLabel {
+			subjects[id] = "translation:" + subjectType + ":" + key + ":" + locale
+		}
+	}
+	want := make(map[uuid.UUID]struct{}, len(approved))
+	for _, t := range approved {
+		want[t.ID] = struct{}{}
+		name(t.ID, t.Subject.Type, t.Subject.ID.String(), t.Locale)
+	}
+	have := make(map[uuid.UUID]struct{}, len(open))
+	for _, t := range open {
+		have[t.TranslationID] = struct{}{}
+		name(t.TranslationID, t.SubjectType, t.SubjectKey, t.Locale)
+	}
+	d.translations = deltaOf(want, have)
+	for _, id := range slices.Concat(d.translations.added, d.translations.removed) {
+		if s, ok := subjects[id]; ok {
+			d.translated = append(d.translated, s)
+		}
+	}
+	return nil
+}

@@ -186,15 +186,18 @@ type MediaPage struct {
 }
 
 type MediaRendition struct {
-	ID           uuid.UUID
-	RestaurantID uuid.UUID
-	AssetID      uuid.UUID
-	Format       string
-	Width        int32
-	Height       int32
-	ByteSize     int64
-	StorageKey   string
-	CreatedAt    pgtype.Timestamptz
+	ID            uuid.UUID
+	RestaurantID  uuid.UUID
+	AssetID       uuid.UUID
+	Format        string
+	Width         int32
+	Height        int32
+	ByteSize      int64
+	StorageKey    string
+	CreatedAt     pgtype.Timestamptz
+	PublishedName pgtype.Text
+	PublishedAt   pgtype.Timestamptz
+	UnusedSince   pgtype.Timestamptz
 }
 
 type MemberCapability struct {
@@ -478,6 +481,70 @@ type PhotoVersion struct {
 type PlatformSetting struct {
 	ID                 bool
 	InternalAccessMode string
+}
+
+type PublicMenu struct {
+	RestaurantID     uuid.UUID
+	SnapshotID       uuid.NullUUID
+	VersionNo        pgtype.Int4
+	FirstPublishedAt pgtype.Timestamptz
+	CheckedAt        pgtype.Timestamptz
+	FailedAt         pgtype.Timestamptz
+	FailedCode       pgtype.Text
+}
+
+type PublicSnapshot struct {
+	ID            uuid.UUID
+	RestaurantID  uuid.UUID
+	VersionNo     int32
+	Trigger       string
+	SourceEventID uuid.NullUUID
+	SchemaVersion int32
+	Document      []byte
+	Sha256        []byte
+	CreatedAt     pgtype.Timestamptz
+}
+
+type Publication struct {
+	RestaurantID       uuid.UUID
+	VersionNo          int32
+	Kind               string
+	ActorUserID        uuid.UUID
+	ChangeRequestID    uuid.NullUUID
+	RestoredFrom       pgtype.Int4
+	BrandingRevisionID uuid.NullUUID
+	Changes            []byte
+	CreatedAt          pgtype.Timestamptz
+}
+
+type PublicationCategory struct {
+	RestaurantID uuid.UUID
+	CategoryID   uuid.UUID
+	FromVersion  int32
+	ToVersion    pgtype.Int4
+	NameEn       string
+	SortOrder    int32
+}
+
+type PublicationItem struct {
+	RestaurantID   uuid.UUID
+	ItemID         uuid.UUID
+	FromVersion    int32
+	ToVersion      pgtype.Int4
+	RevisionID     uuid.UUID
+	PhotoVersionID uuid.NullUUID
+	CategoryID     uuid.UUID
+	SortOrder      int32
+}
+
+type PublicationTranslation struct {
+	RestaurantID  uuid.UUID
+	TranslationID uuid.UUID
+	Locale        string
+	SubjectType   string
+	SubjectKey    string
+	FromVersion   int32
+	ToVersion     pgtype.Int4
 }
 
 type RecoveryCode struct {
