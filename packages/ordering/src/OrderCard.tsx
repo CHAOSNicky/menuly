@@ -2,20 +2,12 @@ import { formatRupees } from "@menuly/approvals";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { CancelDish } from "./CancelDish";
+import { dishName } from "./names";
 import type { LiveLine, LiveOrder, OrdersApi } from "./ordersApi";
 import { fullyReady } from "./sounds";
 import type { Act } from "./useAct";
 
 const COOKING = new Set(["being_made", "ready", "cancelled"]);
-
-// The dish's name in the screen's language, else in English, with its price's label.
-function useDishName() {
-  const { locale } = useLocale();
-  return (line: LiveLine) => {
-    const names = line.names[locale] ?? line.names["en"];
-    return names?.label ? `${names.name} (${names.label})` : (names?.name ?? "");
-  };
-}
 
 // One dish of an order. Without `api` it is only shown.
 function Dish({
@@ -33,7 +25,7 @@ function Dish({
 }) {
   const t = useT();
   const { locale } = useLocale();
-  const name = useDishName()(line);
+  const name = dishName(line.names, locale);
   const cancelled = line.state === "cancelled";
   return (
     <li className={cancelled ? "ordering-dish ordering-cancelled" : "ordering-dish"}>

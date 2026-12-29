@@ -15,4 +15,6 @@ export interface ShellRoute {
   icon?: IconName;
   capability?: string;
   scope?: "restaurant" | "internal";
+  // A page without the sidebar, so that the whole width is its own.
+  bare?: true;
 }

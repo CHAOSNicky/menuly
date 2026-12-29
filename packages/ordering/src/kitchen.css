@@ -1,0 +1,136 @@
+/* The kitchen screen: large enough to read and tap at arm's length, and still. */
+.kitchen {
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.kitchen-top,
+.kitchen-head,
+.kitchen-dish,
+.kitchen-what,
+.kitchen-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.kitchen-top h1 {
+  margin: 0;
+  margin-inline-end: auto;
+}
+
+.kitchen-top a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  min-width: 3rem;
+}
+
+.kitchen summary {
+  min-height: 3rem;
+  font-weight: 700;
+}
+
+.kitchen-cards {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 50rem) {
+  .kitchen-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kitchen-card {
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-card);
+  padding: 0.75rem 1rem;
+  background: var(--ui-surface);
+}
+
+.kitchen-head {
+  justify-content: space-between;
+}
+
+.kitchen-head h2 {
+  margin: 0;
+}
+
+.kitchen-dishes {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kitchen-dish {
+  justify-content: space-between;
+  border-top: 1px solid var(--ui-line);
+  padding: 0.5rem 0;
+}
+
+.kitchen-what {
+  flex: 1 1 12rem;
+}
+
+.kitchen-name {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.kitchen-cancelled .kitchen-name {
+  text-decoration: line-through;
+}
+
+.kitchen-pack {
+  border: 3px solid var(--ui-ink);
+  padding: 0 0.5rem;
+  font-weight: 800;
+}
+
+.kitchen-tag,
+.kitchen-request {
+  border: 1px solid var(--ui-ink);
+  border-radius: var(--ui-radius-pill);
+  padding: 0 0.5rem;
+}
+
+/* A request the diner typed: on its own line, in full. */
+.kitchen-note {
+  flex-basis: 100%;
+  font-weight: 700;
+}
+
+.kitchen button {
+  min-height: 3rem;
+  min-width: 3rem;
+  border: 2px solid var(--ui-ink);
+  border-radius: var(--ui-radius-pill);
+  padding: 0.5rem 1.25rem;
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font-size: 1.125rem;
+}
+
+.kitchen button.kitchen-main {
+  background: var(--ui-button-dark);
+  color: var(--ui-on-dark);
+  font-weight: 700;
+}
+
+.kitchen button:disabled {
+  opacity: 0.5;
+}
+
+.kitchen-banner {
+  border: 2px solid var(--ui-ink);
+  border-radius: var(--ui-radius-field);
+  padding: 0.5rem 1rem;
+  font-weight: 700;
+}

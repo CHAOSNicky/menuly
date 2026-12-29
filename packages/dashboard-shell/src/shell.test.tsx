@@ -227,6 +227,7 @@ describe("account", () => {
 
 const owner = ["members.manage", "dashboard.view"];
 const grouped: ShellRoute[] = [
+  { path: "/r/:rid/bare", element: page("bare page"), bare: true },
   { path: "/", element: page("start page") },
   { path: "/r/:rid", element: page("home page"), navKey: "shell.account.name", icon: "home" },
   {
@@ -258,6 +259,15 @@ describe("the frame", () => {
     const home = within(nav).getByRole("link", { name: en["shell.account.name"] });
     expect(home.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Menuly" })).toBeDefined();
+  });
+
+  it("a bare page has no navigation", async () => {
+    frame([membership(restA, "Cafe A", owner)], `/r/${restA}/bare`);
+    expect(await screen.findByText("bare page")).toBeDefined();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByRole("banner")).toBeNull();
+    expect(screen.getByRole("main").textContent).toContain("bare page");
+    expect(screen.getByRole("link", { name: en["shell.skip"] })).toBeDefined();
   });
 
   it("opens from the Menu button and closes on Escape, returning the focus", async () => {

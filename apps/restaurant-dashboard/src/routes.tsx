@@ -3,7 +3,7 @@ import { ApprovalRoute } from "./ApprovalRoute";
 import { BrandingRoute, PreviewRoute } from "./BrandingRoutes";
 import { DietaryRoute } from "./DietaryRoute";
 import { NoticesRoute } from "./NoticesRoute";
-import { OrdersRoute, TablesRoute, TakeOrderRoute } from "./OrdersRoute";
+import { KitchenRoute, OrdersRoute, TablesRoute, TakeOrderRoute } from "./OrdersRoute";
 import { RoleSwitchesRoute } from "./RoleSwitchesRoute";
 import { ContactsRoute } from "./ContactsRoute";
 import { LanguagesRoute } from "./LanguagesRoute";
@@ -37,6 +37,18 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <OrdersRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/kitchen",
+    navKey: "kitchen.title",
+    icon: "orders",
+    capability: "orders.handle",
+    bare: true,
+    element: (
+      <RestaurantRoute>
+        <KitchenRoute />
       </RestaurantRoute>
     ),
   },

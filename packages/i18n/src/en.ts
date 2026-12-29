@@ -38,6 +38,7 @@ import { change_request } from "./en/change_request";
 import { save } from "./en/save";
 import { menuImport } from "./en/menuImport";
 import { ordering } from "./en/ordering";
+import { kitchen } from "./en/kitchen";
 import { tables } from "./en/tables";
 import { photo } from "./en/photo";
 import { upload } from "./en/upload";
@@ -79,6 +80,7 @@ export const en = {
   ...save,
   ...menuImport,
   ...ordering,
+  ...kitchen,
   ...tables,
   ...photo,
   ...upload,

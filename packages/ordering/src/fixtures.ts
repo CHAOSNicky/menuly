@@ -70,3 +70,36 @@ export function call(over: Partial<Call> = {}): Call {
     ...over,
   };
 }
+
+type Kitchen = components["schemas"]["KitchenView"];
+type KitchenOrder = components["schemas"]["KitchenOrder"];
+type KitchenLine = components["schemas"]["KitchenLine"];
+
+export function kitchenView(over: Partial<Kitchen> = {}): Kitchen {
+  return { change_no: 1, now, locale: "en", orders: [], ...over };
+}
+
+export function dish(over: Partial<KitchenLine> = {}): KitchenLine {
+  return {
+    id: "00000000-0000-0000-0000-0000000000c1",
+    names: { en: { name: "Masala Dosa" } },
+    quantity: 1,
+    takeaway: false,
+    pack_changed: false,
+    state: "in_kitchen",
+    requests: [],
+    ...over,
+  };
+}
+
+export function ticket(over: Partial<KitchenOrder> = {}): KitchenOrder {
+  return {
+    id: "00000000-0000-0000-0000-0000000000b1",
+    closed: false,
+    source: "table",
+    table_label: "Table 4",
+    kitchen_at: "2026-01-01T10:02:00Z",
+    lines: [dish()],
+    ...over,
+  };
+}

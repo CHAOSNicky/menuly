@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
-import { LiveOrders, OrderingSettings, Tables, TakeOrder } from "@menuly/ordering";
+import { Kitchen, LiveOrders, OrderingSettings, Tables, TakeOrder } from "@menuly/ordering";
 import { useRestaurant } from "./RestaurantRoute";
 
 // The live orders page. The route needs `orders.handle` (route table).
@@ -13,6 +13,24 @@ export function OrdersRoute() {
       key={restaurant.id}
       rid={restaurant.id}
       takeOrder={<Link to={`/r/${restaurant.id}/orders/new`}>{t("ordering.take.title")}</Link>}
+    />
+  );
+}
+
+// Named in the kitchen's language, as it stands inside the kitchen screen.
+function BackToOrders({ to }: { to: string }) {
+  const t = useT();
+  return <Link to={to}>{t("kitchen.back")}</Link>;
+}
+
+// The kitchen screen. The route needs `orders.handle` and has no frame.
+export function KitchenRoute() {
+  const restaurant = useRestaurant();
+  return (
+    <Kitchen
+      key={restaurant.id}
+      rid={restaurant.id}
+      back={<BackToOrders to={`/r/${restaurant.id}/orders`} />}
     />
   );
 }

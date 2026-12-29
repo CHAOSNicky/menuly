@@ -701,3 +701,26 @@ describe("branding and menu preview", () => {
     ).toBeDefined();
   });
 });
+
+describe("kitchen screen", () => {
+  const caps = (list: string[]) =>
+    sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", list)] });
+  const restaurant = {
+    [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+  };
+
+  it("Staff find it in the navigation", async () => {
+    mount(caps([...STAFF_CAPS, "orders.handle"]), restaurant, `/r/${restA}`);
+    expect(
+      (await screen.findByRole("link", { name: en["kitchen.title"] })).getAttribute("href"),
+    ).toBe(`/r/${restA}/kitchen`);
+  });
+
+  it("without orders.handle it is absent and refused", async () => {
+    mount(caps(STAFF_CAPS), restaurant, `/r/${restA}/kitchen`);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: en["shell.forbidden.title"] }),
+    ).toBeDefined();
+    expect(screen.queryByRole("link", { name: en["kitchen.title"] })).toBeNull();
+  });
+});

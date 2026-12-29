@@ -6,7 +6,7 @@ import { OrderCard } from "./OrderCard";
 import { ordersApi } from "./ordersApi";
 import type { LiveOrder } from "./ordersApi";
 import { OpenTable } from "./Phones";
-import { createBeeper, hasNews, needsRepeat } from "./sounds";
+import { dashboardBeeper, hasNews, needsRepeat } from "./sounds";
 import type { Beeper } from "./sounds";
 import { useAct } from "./useAct";
 import { useLive } from "./useLive";
@@ -30,9 +30,6 @@ const waitsForTable = (o: LiveOrder) =>
   o.lines.every((l) => l.state === "waiting_for_table" || l.state === "cancelled");
 
 const soundRules = { hasNews, needsRepeat };
-
-// One for the whole dashboard, so that the sound stays on across its pages.
-const dashboardBeeper = createBeeper();
 
 // The restaurant's orders as they arrive: phones waiting first, then calls, orders waiting
 // for staff, orders in work, the served ones folded away, and the open tables.

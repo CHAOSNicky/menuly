@@ -90,3 +90,6 @@ export function createBeeper(): Beeper {
     },
   };
 }
+
+// One for the whole dashboard, so that the sound stays on across its pages.
+export const dashboardBeeper = createBeeper();
