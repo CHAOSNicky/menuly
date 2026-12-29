@@ -102,11 +102,18 @@ func MenuPreview(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) (
 	if err != nil {
 		return Preview{}, err
 	}
+	return PreviewOf(ctx, tx, rid, read.menu, now)
+}
+
+// PreviewOf draws m, a menu as it was read: the one being worked on, or one
+// version of the live menu. It reads the words, the name of a restaurant
+// without branding and the place.
+func PreviewOf(ctx context.Context, tx pgx.Tx, rid uuid.UUID, m MenuForApproval, now time.Time) (Preview, error) {
+	q := store.New(tx)
 	vocabulary, err := q.PreviewWords(ctx)
 	if err != nil {
 		return Preview{}, fmt.Errorf("load the words: %w", err)
 	}
-	m := read.menu
 	out := Preview{Template: branding.TemplateEmber, Effects: true, Languages: nonNil(m.Languages), TaxDisplay: m.TaxDisplay,
 		Categories: []PreviewCategory{}, Words: map[string]map[string]Words{}}
 

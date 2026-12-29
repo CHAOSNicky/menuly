@@ -21,6 +21,13 @@ SELECT id, revision_no, state, review_comment, template_key, display_name, sloga
 FROM branding_revisions
 WHERE restaurant_id = @restaurant_id AND state = 'approved';
 
+-- name: RevisionByID :one
+SELECT id, revision_no, state, review_comment, template_key, display_name, slogan_en, description_en, main_colour,
+       accent_colour, effects, logo_asset_id, cover_asset_id, coalesce(google_rating::text, '')::text AS google_rating,
+       google_reviews, content_sha256
+FROM branding_revisions
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
 -- name: ApproveWaitingRevision :execrows
 UPDATE branding_revisions
 SET state = 'approved', confirmed_by = @confirmed_by, confirmed_at = @confirmed_at, confirmed_via = 'onboarding_approval'

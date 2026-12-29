@@ -58,6 +58,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
@@ -251,6 +252,8 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	workers := river.NewWorkers()
 	jobs.Register(workers)
+	river.AddWorker(workers, &publishing.RenderWorker{Pool: pools.Platform, Storage: storage, Dir: cfg.MediaDir, Logger: logger,
+		Now: time.Now})
 	// notify needs the sender and the domain, so it is added here.
 	river.AddWorker(workers, &notify.AuthEmailWorker{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger})

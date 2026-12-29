@@ -256,6 +256,62 @@ func (q *Queries) PictureAsset(ctx context.Context, arg PictureAssetParams) (uui
 	return id, err
 }
 
+const revisionByID = `-- name: RevisionByID :one
+SELECT id, revision_no, state, review_comment, template_key, display_name, slogan_en, description_en, main_colour,
+       accent_colour, effects, logo_asset_id, cover_asset_id, coalesce(google_rating::text, '')::text AS google_rating,
+       google_reviews, content_sha256
+FROM branding_revisions
+WHERE restaurant_id = $1 AND id = $2
+`
+
+type RevisionByIDParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type RevisionByIDRow struct {
+	ID            uuid.UUID
+	RevisionNo    int32
+	State         string
+	ReviewComment pgtype.Text
+	TemplateKey   string
+	DisplayName   string
+	SloganEn      pgtype.Text
+	DescriptionEn pgtype.Text
+	MainColour    pgtype.Text
+	AccentColour  pgtype.Text
+	Effects       bool
+	LogoAssetID   uuid.NullUUID
+	CoverAssetID  uuid.NullUUID
+	GoogleRating  string
+	GoogleReviews pgtype.Int4
+	ContentSha256 []byte
+}
+
+func (q *Queries) RevisionByID(ctx context.Context, arg RevisionByIDParams) (RevisionByIDRow, error) {
+	row := q.db.QueryRow(ctx, revisionByID, arg.RestaurantID, arg.ID)
+	var i RevisionByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.RevisionNo,
+		&i.State,
+		&i.ReviewComment,
+		&i.TemplateKey,
+		&i.DisplayName,
+		&i.SloganEn,
+		&i.DescriptionEn,
+		&i.MainColour,
+		&i.AccentColour,
+		&i.Effects,
+		&i.LogoAssetID,
+		&i.CoverAssetID,
+		&i.GoogleRating,
+		&i.GoogleReviews,
+		&i.ContentSha256,
+	)
+	return i, err
+}
+
 const sendBackRevision = `-- name: SendBackRevision :one
 UPDATE branding_revisions SET state = 'changes_requested', review_comment = $1::text
 WHERE restaurant_id = $2 AND id = $3 AND state = 'waiting'

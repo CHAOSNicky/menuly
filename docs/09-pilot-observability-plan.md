@@ -179,9 +179,9 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 |---|---|---|---|
 | `publication.preview_generated` | A | `diff_counts` (items added/removed/changed, photos, branding) | RV-8 |
 | `publication.activated` | A | `version_no`, `kind` (`first`, `save`, `restore`), `published_by`, `restored_from`, `change_request_id`, `items_in_baseline`, `diff_counts` (dishes and categories added, changed and removed, photos changed, whether branding or translations changed) | RV-8, PB-8 |
-| `public_snapshot.rendered` | A | `snapshot_no`, `publication_id`, `trigger` (`full_publish`, `fast_update`, `rollback`, `pause`, `resume`, `offer_window`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (first source change → live), `source_event_ids[]` | PB-6, PB-7, PB-8, PB-9 |
-| `public_snapshot.skipped_no_change` | A | `snapshot_sha256` | noise check |
-| `publication.failed` | B + persisted | `stage` (`build`, `validate`, `copy_images`, `render`, `write`), `error_code`, `attempt` | PB-4, PB-7 |
+| `public_snapshot.rendered` | A | `version_no`, `trigger` (`publish`, `change`, `restore`, `scheduled`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (the change that asked → live; null without one), `source_event_id` (that change, whose row names the person) | PB-6, PB-7, PB-8, PB-9 |
+| `public_snapshot.skipped_no_change` | A | `snapshot_sha256`, `source_event_id` | noise check |
+| `publication.failed` | B + persisted | `version_no` (null when none was read), `stage` (`build`, `validate`, `copy_images`, `write`), `error_code`, `attempt`; the log line adds `restaurant_id` | PB-4, PB-7 |
 | `media.renditions_released` | A | `photo_version_ids[]`, `count` | PH-2 |
 | `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `paid_lapse_grace_ended`, `internal`, `other`), `paused_by` (`system` for the automatic pause) | OP-1, D-04 |
 | `trial.reminder_sent` | A (system) | `days_before_end`, `channel` (`email`) | D-04 |
@@ -191,7 +191,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 |
 | `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
 | `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
-| `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `offer_window`) | D-20 |
+| `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `scheduled`) | D-20 |
 | `publication.photo_blocked` (next phase, D-182) | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
@@ -429,7 +429,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 |---|---|---|
 | `audit_logs` (domain events) | At least 3 years | Accountability, approval evidence, product history |
 | Workflow tables, publications (content publishes) | Life of the restaurant account, then per D-31 | Product data |
-| `fast_update` and `offer_window` snapshots | 90 days except current (doc 05 §3.8) | Reproducible from their baseline and the audit log |
+| `change` and `scheduled` snapshots | 90 days except current (doc 05 §3.8) | Reproducible from their baseline and the audit log |
 | `public_traffic_daily`, ops tables | Life of the pilot + 3 years (aggregates, no personal data) | Future decisions |
 | Application, Caddy access and PostgreSQL logs (the API's authentication logs contain dashboard users' IPs; the Caddy access log holds none) | 14 days in journald + 180 days as daily S3 archives (D-95) | CERT-In directions (§9.3); minimisation |
 | CloudTrail | 1 year | Security |

@@ -475,3 +475,21 @@ func ApprovedRevisions(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.
 	}
 	return out, nil
 }
+
+// RevisionsByID returns the revisions of rid with these IDs, keyed by their ID:
+// those a version of the live menu holds.
+func RevisionsByID(ctx context.Context, tx pgx.Tx, rid uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]Approved, error) {
+	rows, err := store.New(tx).RevisionsByID(ctx, store.RevisionsByIDParams{RestaurantID: rid, Ids: ids})
+	if err != nil {
+		return nil, fmt.Errorf("list revisions: %w", err)
+	}
+	out := make(map[uuid.UUID]Approved, len(rows))
+	for _, r := range rows {
+		out[r.ID] = Approved{ID: r.ID, RevisionNo: r.RevisionNo, SHA256: toArray(r.ContentSha256),
+			Confirmation: confirmationOf(r.DietaryConfirmedBy, r.DietaryConfirmedAt, r.DietaryConfirmedVia, r.DietaryRecordedBy),
+			Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan,
+				r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts,
+				r.CookMinutes, r.SpiceLevel, r.ServesMin, r.ServesMax, r.CaloriesKcal, r.Highlight, r.PairItemIds})}
+	}
+	return out, nil
+}

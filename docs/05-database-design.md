@@ -819,7 +819,7 @@ CREATE TABLE media_renditions (                  -- small pictures of a dish pho
   byte_size     bigint NOT NULL,
   storage_key   text NOT NULL UNIQUE,            -- private
   created_at    timestamptz NOT NULL DEFAULT now(),
-  published_name text UNIQUE,                    -- the name of the public copy under media/published/
+  published_name text UNIQUE,                    -- the public copy under media/published/: {32 hex}-{width}.webp or .jpg
   published_at  timestamptz,                     -- when it was copied for the public menu
   unused_since  timestamptz,                     -- since when no live menu has used it
   -- app_tenant reads; only the worker (app_platform) writes.
@@ -1105,6 +1105,8 @@ CREATE UNIQUE INDEX one_active_qr ON qr_codes (restaurant_id) WHERE revoked_at I
 ```
 
 The six publishing tables have RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`. `app_tenant` (the API) has `SELECT` and `INSERT` on the four `publication` tables, `UPDATE (to_version)` on the three row tables and `SELECT` on `public_menus`. `app_platform` (the worker) has `SELECT` on the `publication` tables and on what a render reads, `photo_versions` and `branding_revisions` included, and `SELECT, INSERT, UPDATE, DELETE` on `public_snapshots` and `public_menus`. `app_readonly` has `SELECT`; `app_diner` nothing.
+
+The render (doc 03 §7.2) takes `pg_advisory_xact_lock` on `render:{restaurant}`, one render at a time, never the publish lock. It names the restaurant in every statement. `public_menus.version_no` is the version of the snapshot it points to: a newer version whose answer is equal to the live one moves `checked_at` only.
 
 The public read path uses its own role `app_public` **[R]** and a read-only repository. It selects only `restaurants (id, slug, status)`, `restaurant_slug_history`, `qr_codes`, `public_menus (restaurant_id, snapshot_id)` and `public_snapshots (id, restaurant_id, sha256, document)`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its restaurant's `public_menus.snapshot_id` points to it; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
 

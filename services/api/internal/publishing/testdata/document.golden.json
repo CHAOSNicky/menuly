@@ -1,0 +1,147 @@
+{
+  "state": "live",
+  "template": "blossom",
+  "main_colour": "#2f5d3a",
+  "accent_colour": "#aa3300",
+  "effects": true,
+  "logo": {
+    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "widths": [
+      96,
+      192
+    ],
+    "width": 192,
+    "height": 192
+  },
+  "cover": {
+    "name": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "widths": [
+      640,
+      1280
+    ],
+    "width": 1280,
+    "height": 720
+  },
+  "google_rating": "4.6",
+  "google_reviews": 120,
+  "name": {
+    "en": "Idli House",
+    "kn": "ಇಡ್ಲಿ ಮನೆ"
+  },
+  "slogan": {
+    "en": "Hot"
+  },
+  "description": null,
+  "languages": [
+    "en",
+    "kn"
+  ],
+  "locality": "Indiranagar",
+  "city": "Bengaluru",
+  "tax_display": "inclusive",
+  "categories": [
+    {
+      "id": "00000000-0000-7000-8000-000000000020",
+      "names": {
+        "en": "Tiffin"
+      },
+      "dishes": [
+        {
+          "id": "00000000-0000-7000-8000-000000000010",
+          "names": {
+            "en": "Masala Dosa"
+          },
+          "descriptions": {
+            "en": "Crisp"
+          },
+          "portions": {
+            "en": "1 piece"
+          },
+          "ingredients": [
+            {
+              "en": "Rice"
+            }
+          ],
+          "photo": {
+            "name": "cccccccccccccccccccccccccccccccc",
+            "widths": [
+              320,
+              640
+            ],
+            "width": 640,
+            "height": 480
+          },
+          "available": true,
+          "dietary_class": "veg",
+          "jain_friendly": true,
+          "vegan": false,
+          "allergen_state": "contains",
+          "allergen_codes": [
+            "milk"
+          ],
+          "prices": [
+            {
+              "id": "00000000-0000-7000-8000-000000000030",
+              "label": {
+                "en": "Half",
+                "kn": "ಅರ್ಧ"
+              },
+              "amount_paise": 12000,
+              "offer_paise": 9900
+            }
+          ],
+          "cook_minutes": 10,
+          "spice_level": 2,
+          "serves_min": 1,
+          "serves_max": 2,
+          "calories_kcal": 350,
+          "highlight": "bestseller",
+          "pairs_with": [
+            "00000000-0000-7000-8000-000000000011"
+          ]
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000011",
+          "names": {
+            "en": "Filter Coffee"
+          },
+          "descriptions": null,
+          "portions": null,
+          "ingredients": [],
+          "photo": null,
+          "available": false,
+          "dietary_class": null,
+          "jain_friendly": false,
+          "vegan": false,
+          "allergen_state": "not_provided",
+          "allergen_codes": [],
+          "prices": [],
+          "cook_minutes": null,
+          "spice_level": null,
+          "serves_min": null,
+          "serves_max": null,
+          "calories_kcal": null,
+          "highlight": null,
+          "pairs_with": []
+        }
+      ]
+    }
+  ],
+  "words": {
+    "dietary": {
+      "veg": {
+        "en": "Vegetarian"
+      }
+    },
+    "dietary_attribute": {
+      "jain_friendly": {
+        "en": "Jain-friendly"
+      }
+    },
+    "allergen": {
+      "milk": {
+        "en": "Milk"
+      }
+    }
+  }
+}

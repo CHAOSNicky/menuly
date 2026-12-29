@@ -143,7 +143,10 @@ func TestRegisteredEvents(t *testing.T) {
 		// Counter access (D-176)
 		"member.counter_access_changed": ClassAudit,
 		// Publishing (doc 09 §4.7)
-		"publication.activated": ClassAudit,
+		"publication.activated":             ClassAudit,
+		"publication.failed":                ClassAudit,
+		"public_snapshot.rendered":          ClassAudit,
+		"public_snapshot.skipped_no_change": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

@@ -1,0 +1,255 @@
+package publishing_test
+
+// The public answer: only the allowed fields, and small enough (QR-4).
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/binary"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
+)
+
+var update = flag.Bool("update", false, "write the golden files again")
+
+// fixedID is a readable ID for golden files.
+func fixedID(n int) uuid.UUID {
+	return uuid.MustParse(fmt.Sprintf("00000000-0000-7000-8000-%012d", n))
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// fullPreview fills every field of a preview, and the pictures it names.
+func fullPreview() (content.Preview, map[uuid.UUID]publishing.Picture) {
+	logo, cover, photo := fixedID(1), fixedID(2), fixedID(3)
+	dosa, coffee := fixedID(10), fixedID(11)
+	both := content.Words{"en": "Half", "kn": "ಅರ್ಧ"}
+	return content.Preview{
+		Template: "blossom", MainColour: "#2f5d3a", AccentColour: "#aa3300", Effects: true, Logo: &logo, Cover: &cover,
+		GoogleRating: "4.6", GoogleReviews: 120,
+		Name: content.Words{"en": "Idli House", "kn": "ಇಡ್ಲಿ ಮನೆ"}, Slogan: content.Words{"en": "Hot"}, Description: nil,
+		Languages: []string{"en", "kn"}, Locality: ptr("Indiranagar"), City: ptr("Bengaluru"), TaxDisplay: "inclusive",
+		Categories: []content.PreviewCategory{{ID: fixedID(20), Names: content.Words{"en": "Tiffin"}, Dishes: []content.PreviewDish{
+			{
+				ID: dosa, Names: content.Words{"en": "Masala Dosa"}, Descriptions: content.Words{"en": "Crisp"},
+				Portions: content.Words{"en": "1 piece"}, Ingredients: []content.Words{{"en": "Rice"}}, Photo: &photo,
+				Available: true, DietaryClass: ptr("veg"), JainFriendly: true, Vegan: false, AllergenState: "contains",
+				AllergenCodes: []string{"milk"}, CookMinutes: ptr(int16(10)), SpiceLevel: ptr(int16(2)), ServesMin: ptr(int16(1)),
+				ServesMax: ptr(int16(2)), CaloriesKcal: ptr(int32(350)), Highlight: ptr("bestseller"),
+				PairsWith: []uuid.UUID{coffee, fixedID(99)}, // the second is not on the menu
+				Prices:    []content.PreviewPrice{{ID: fixedID(30), Label: both, AmountPaise: 12000, OfferPaise: ptr(int64(9900))}},
+			},
+			{
+				ID: coffee, Names: content.Words{"en": "Filter Coffee"}, Ingredients: []content.Words{}, Available: false,
+				AllergenState: "not_provided", AllergenCodes: []string{}, Prices: []content.PreviewPrice{}, PairsWith: []uuid.UUID{},
+			},
+		}}},
+		Words: map[string]map[string]content.Words{
+			"dietary":           {"veg": {"en": "Vegetarian"}},
+			"dietary_attribute": {"jain_friendly": {"en": "Jain-friendly"}},
+			"allergen":          {"milk": {"en": "Milk"}},
+			"price_label":       {"half": both},
+		},
+	}, map[uuid.UUID]publishing.Picture{
+		logo:  {Name: strings.Repeat("a", 32), Widths: []int{96, 192}, Width: 192, Height: 192},
+		cover: {Name: strings.Repeat("b", 32), Widths: []int{640, 1280}, Width: 1280, Height: 720},
+		photo: {Name: strings.Repeat("c", 32), Widths: []int{320, 640}, Width: 640, Height: 480},
+	}
+}
+
+// TestDocumentHoldsOnlyAllowedFields: the public answer is exactly what the
+// golden file shows, and the schema refuses anything else at any depth.
+func TestDocumentHoldsOnlyAllowedFields(t *testing.T) {
+	p, pictures := fullPreview()
+	doc, err := publishing.Build(p, pictures)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	const golden = "testdata/document.golden.json"
+	if *update {
+		if err := os.WriteFile(golden, got, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("document:\n%s\nwant:\n%s", got, want)
+	}
+	if err := publishing.Validate(want); err != nil {
+		t.Errorf("the golden document fails the schema: %v", err)
+	}
+
+	// Each path is an object of the document that takes one more field.
+	paths := [][]any{{}, {"logo"}, {"name"}, {"words"}, {"words", "dietary"}, {"words", "dietary", "veg"},
+		{"categories", 0}, {"categories", 0, "names"}, {"categories", 0, "dishes", 0},
+		{"categories", 0, "dishes", 0, "photo"}, {"categories", 0, "dishes", 0, "prices", 0}}
+	for _, path := range paths {
+		var tree any
+		if err := json.Unmarshal(want, &tree); err != nil {
+			t.Fatal(err)
+		}
+		node := tree
+		for _, step := range path {
+			switch s := step.(type) {
+			case string:
+				node = node.(map[string]any)[s]
+			case int:
+				node = node.([]any)[s]
+			}
+		}
+		node.(map[string]any)["source_asset_id"] = "x"
+		changed, err := json.Marshal(tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// words.<kind> is keyed by code, so only a value that is no text fails there.
+		if err := publishing.Validate(changed); err == nil {
+			t.Errorf("a field added at %v passes the schema", path)
+		}
+	}
+}
+
+func TestBuildFailsWithoutAPicture(t *testing.T) {
+	for _, missing := range []int{1, 2, 3} {
+		p, pictures := fullPreview()
+		delete(pictures, fixedID(missing))
+		if _, err := publishing.Build(p, pictures); err == nil {
+			t.Errorf("picture %d missing and the document was built", missing)
+		}
+	}
+}
+
+func TestBuildRefusesAValueOutsideTheSchema(t *testing.T) {
+	p, pictures := fullPreview()
+	p.TaxDisplay = "bogus"
+	if _, err := publishing.Build(p, pictures); err == nil {
+		t.Error("built with an unknown tax display")
+	}
+}
+
+// menuWords are words of real menus, so that the text compresses as a menu's
+// does.
+var menuWords = map[string][]string{
+	"en": strings.Fields(`masala dosa idli vada sambar chutney paneer butter naan roti rice biryani curry crisp soft fried
+		steamed spiced served with fresh coconut onion tomato potato lentil crepe cake sweet tangy rich creamy ghee roast
+		plain special mini combo meals thali soup salad fry gravy tikka kebab chicken mutton fish egg prawn mushroom cauliflower
+		spinach peas corn cheese garlic ginger pepper chilli mint coriander cumin mustard tamarind jaggery cardamom saffron
+		almond cashew raisin yoghurt milk lassi coffee tea juice lime mango banana payasam halwa kheer ladoo jamun house style
+		village country tandoor wheat flour semolina vermicelli noodles fried pickle papad`),
+	"kn": strings.Fields(`ಮಸಾಲೆ ದೋಸೆ ಇಡ್ಲಿ ವಡೆ ಸಾಂಬಾರ್ ಚಟ್ನಿ ಪನೀರ್ ಬೆಣ್ಣೆ ನಾನ್ ರೊಟ್ಟಿ ಅನ್ನ ಬಿರಿಯಾನಿ ಸಾರು ಗರಿಗರಿ ಮೃದು ಕರಿದ ಹಬೆಯಲ್ಲಿ ಬೇಯಿಸಿದ
+		ಖಾರದ ಜೊತೆ ಬಡಿಸಲಾಗುತ್ತದೆ ತಾಜಾ ತೆಂಗಿನಕಾಯಿ ಈರುಳ್ಳಿ ಟೊಮೆಟೊ ಆಲೂಗಡ್ಡೆ ಬೇಳೆ ಸಿಹಿ ಹುಳಿ ತುಪ್ಪ ಹುರಿದ ಸಾದಾ ವಿಶೇಷ ಸಣ್ಣ ಊಟ
+		ಸೂಪ್ ಪಲ್ಯ ಕೋಳಿ ಮೀನು ಮೊಟ್ಟೆ ಅಣಬೆ ಹೂಕೋಸು ಪಾಲಕ್ ಬಟಾಣಿ ಜೋಳ ಚೀಸ್ ಬೆಳ್ಳುಳ್ಳಿ ಶುಂಠಿ ಮೆಣಸು ಪುದೀನ ಕೊತ್ತಂಬರಿ ಜೀರಿಗೆ
+		ಸಾಸಿವೆ ಹುಣಸೆ ಬೆಲ್ಲ ಏಲಕ್ಕಿ ಬಾದಾಮಿ ಗೋಡಂಬಿ ದ್ರಾಕ್ಷಿ ಮೊಸರು ಹಾಲು ಕಾಫಿ ಚಹಾ ನಿಂಬೆ ಮಾವು ಬಾಳೆ ಪಾಯಸ ಹಲ್ವಾ ಗೋಧಿ ರವೆ
+		ಶಾವಿಗೆ ಉಪ್ಪಿನಕಾಯಿ ಹಪ್ಪಳ ಮನೆ ಶೈಲಿಯ ಹಳ್ಳಿ`),
+	"hi": strings.Fields(`मसाला डोसा इडली वड़ा सांभर चटनी पनीर मक्खन नान रोटी चावल बिरयानी करी कुरकुरा नरम तला भाप में पका
+		मसालेदार के साथ परोसा जाता है ताज़ा नारियल प्याज़ टमाटर आलू दाल मीठा खट्टा घी भुना सादा खास छोटा भोजन थाली सूप सलाद
+		ग्रेवी टिक्का कबाब चिकन मटन मछली अंडा झींगा मशरूम गोभी पालक मटर मकई चीज़ लहसुन अदरक काली मिर्च पुदीना धनिया जीरा
+		सरसों इमली गुड़ इलायची केसर बादाम काजू किशमिश दही दूध लस्सी कॉफ़ी चाय नींबू आम केला खीर हलवा लड्डू गेहूं सूजी
+		सेवई अचार पापड़ घर शैली गांव तंदूरी`),
+	"ta": strings.Fields(`மசாலா தோசை இட்லி வடை சாம்பார் சட்னி பனீர் வெண்ணெய் நான் ரொட்டி சாதம் பிரியாணி குழம்பு மொறுமொறு மென்மையான பொரித்த
+		ஆவியில் வேகவைத்த காரமான உடன் பரிமாறப்படும் புதிய தேங்காய் வெங்காயம் தக்காளி உருளைக்கிழங்கு பருப்பு இனிப்பு புளிப்பு நெய்
+		வறுத்த சாதா சிறப்பு சிறிய சாப்பாடு சூப் பொரியல் கோழி மீன் முட்டை காளான் காலிஃபிளவர் கீரை பட்டாணி சோளம் சீஸ் பூண்டு இஞ்சி
+		மிளகு புதினா கொத்தமல்லி சீரகம் கடுகு புளி வெல்லம் ஏலக்காய் பாதாம் முந்திரி திராட்சை தயிர் பால் காபி தேநீர் எலுமிச்சை
+		மாம்பழம் வாழை பாயசம் அல்வா கோதுமை ரவை சேமியா ஊறுகாய் அப்பளம் வீட்டு பாணி கிராமத்து`),
+}
+
+// words makes a text of n words of the language.
+func words(r *rand.Rand, locale string, n int) string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = menuWords[locale][r.IntN(len(menuWords[locale]))]
+	}
+	return strings.Join(out, " ")
+}
+
+// bigPreview is a menu of n dishes in four languages, each with a photo, a
+// description, four ingredients and two prices.
+func bigPreview(n int) (content.Preview, map[uuid.UUID]publishing.Picture) {
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: the same test menu every run, not a secret
+	id := func() uuid.UUID {
+		var u uuid.UUID
+		binary.LittleEndian.PutUint64(u[:8], r.Uint64())
+		binary.LittleEndian.PutUint64(u[8:], r.Uint64())
+		return u
+	}
+	locales := []string{"en", "kn", "hi", "ta"}
+	text := func(n int) content.Words {
+		w := content.Words{}
+		for _, l := range locales {
+			w[l] = words(r, l, n)
+		}
+		return w
+	}
+	pictures := map[uuid.UUID]publishing.Picture{}
+	p := content.Preview{Template: "ember", Effects: true, Name: text(2), Languages: locales, TaxDisplay: "inclusive",
+		Words: map[string]map[string]content.Words{"allergen": {"milk": text(1)}, "dietary": {"veg": text(1)}}}
+	var previous uuid.UUID
+	for i := range n {
+		if i%20 == 0 {
+			p.Categories = append(p.Categories, content.PreviewCategory{ID: id(), Names: text(2)})
+		}
+		photo := id()
+		pictures[photo] = publishing.Picture{Name: strings.ReplaceAll(id().String(), "-", ""), Widths: []int{320, 640, 1280},
+			Width: 1280, Height: 960}
+		d := content.PreviewDish{ID: id(), Names: text(3), Descriptions: text(14), Portions: text(2),
+			Ingredients: []content.Words{text(1), text(1), text(1), text(1)}, Photo: &photo, Available: true,
+			DietaryClass: ptr("veg"), AllergenState: "contains", AllergenCodes: []string{"milk"}, CookMinutes: ptr(int16(15)),
+			SpiceLevel: ptr(int16(2)), PairsWith: []uuid.UUID{},
+			Prices: []content.PreviewPrice{{ID: id(), Label: content.Words{"en": "Half", "kn": "ಅರ್ಧ", "hi": "आधा", "ta": "அரை"}, AmountPaise: 9000 + int64(i)*100},
+				{ID: id(), Label: content.Words{"en": "Full", "kn": "ಪೂರ್ಣ", "hi": "पूरा", "ta": "முழு"}, AmountPaise: 16000 + int64(i)*100}},
+		}
+		if i > 0 {
+			d.PairsWith = []uuid.UUID{previous}
+		}
+		previous = d.ID
+		c := &p.Categories[len(p.Categories)-1]
+		c.Dishes = append(c.Dishes, d)
+	}
+	return p, pictures
+}
+
+// TestDocumentSize: QR-4, 300 dishes in four languages at most 120 KB gzip and
+// 150 at most 60 KB.
+func TestDocumentSize(t *testing.T) {
+	for dishes, limit := range map[int]int{150: 60 * 1024, 300: 120 * 1024} {
+		p, pictures := bigPreview(dishes)
+		doc, err := publishing.Build(p, pictures)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var packed bytes.Buffer
+		z := gzip.NewWriter(&packed)
+		if _, err := z.Write(raw); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%d dishes: %d bytes, %d gzip", dishes, len(raw), packed.Len())
+		if packed.Len() > limit {
+			t.Errorf("%d dishes are %d bytes gzip, want at most %d", dishes, packed.Len(), limit)
+		}
+	}
+}

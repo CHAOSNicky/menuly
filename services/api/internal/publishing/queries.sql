@@ -71,3 +71,109 @@ INSERT INTO publication_translations (restaurant_id, translation_id, locale, sub
 SELECT t.restaurant_id, t.id, t.locale, t.subject_type, t.subject_key, @version_no::int
 FROM translations t
 WHERE t.restaurant_id = @restaurant_id AND t.id = ANY(@ids::uuid[]);
+
+-- The reads of one version of the live menu. A row holds in version n when
+-- from_version <= n and to_version is NULL or above n. Prices, marks, tax and
+-- languages are today's.
+
+-- name: VersionRestaurant :one
+SELECT tax_display, unavailable_default, enabled_locales FROM restaurants WHERE id = @restaurant_id;
+
+-- name: VersionBranding :one
+SELECT branding_revision_id FROM publications WHERE restaurant_id = @restaurant_id AND version_no = @version_no;
+
+-- name: VersionCategories :many
+SELECT p.category_id, p.name_en, c.visibility
+FROM publication_categories p
+JOIN menu_categories c ON c.restaurant_id = p.restaurant_id AND c.id = p.category_id
+WHERE p.restaurant_id = @restaurant_id AND p.from_version <= @version_no::int
+  AND (p.to_version IS NULL OR p.to_version > @version_no::int)
+ORDER BY p.sort_order, p.category_id;
+
+-- name: VersionDishes :many
+SELECT p.item_id, p.category_id, p.revision_id, p.photo_version_id, i.price_mode, i.availability, i.unavailable_display,
+       i.visibility
+FROM publication_items p
+JOIN menu_items i ON i.restaurant_id = p.restaurant_id AND i.id = p.item_id
+WHERE p.restaurant_id = @restaurant_id AND p.from_version <= @version_no::int
+  AND (p.to_version IS NULL OR p.to_version > @version_no::int)
+ORDER BY p.sort_order, p.item_id;
+
+-- name: VersionPrices :many
+SELECT id, item_id, label_code, label_custom, amount_paise
+FROM menu_item_price_entries
+WHERE restaurant_id = @restaurant_id AND item_id = ANY(@item_ids::uuid[])
+ORDER BY item_id, sort_order, id;
+
+-- name: VersionTranslations :many
+SELECT translation_id FROM publication_translations
+WHERE restaurant_id = @restaurant_id AND from_version <= @version_no::int
+  AND (to_version IS NULL OR to_version > @version_no::int);
+
+-- name: VersionPhotos :many
+-- The file each photo of the version is made of.
+SELECT v.id AS photo_version_id, coalesce(v.edited_asset_id, v.source_asset_id)::uuid AS asset_id
+FROM publication_items p
+JOIN photo_versions v ON v.restaurant_id = p.restaurant_id AND v.id = p.photo_version_id
+WHERE p.restaurant_id = @restaurant_id AND p.from_version <= @version_no::int
+  AND (p.to_version IS NULL OR p.to_version > @version_no::int);
+
+-- name: Renditions :many
+SELECT id, asset_id, format, width, height, byte_size, storage_key, published_name
+FROM media_renditions
+WHERE restaurant_id = @restaurant_id AND asset_id = ANY(@asset_ids::uuid[])
+ORDER BY asset_id, width, format;
+
+-- The writes of the renderer. It alone writes the public documents, the pointer
+-- and the public copies of pictures.
+
+-- name: RenderLock :exec
+-- One render of a restaurant at a time. It is not the publish lock: no Save
+-- waits for a render.
+SELECT pg_advisory_xact_lock(hashtextextended('render:' || (@restaurant_id::uuid)::text, 0));
+
+-- name: MarkPublished :exec
+UPDATE media_renditions SET published_name = @published_name::text, published_at = @now::timestamptz, unused_since = NULL
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: MarkUsed :exec
+UPDATE media_renditions SET unused_since = NULL
+WHERE restaurant_id = @restaurant_id AND asset_id = ANY(@asset_ids::uuid[]) AND unused_since IS NOT NULL;
+
+-- name: LiveSnapshot :one
+SELECT s.sha256 FROM public_menus m
+JOIN public_snapshots s ON s.restaurant_id = m.restaurant_id AND s.id = m.snapshot_id
+WHERE m.restaurant_id = @restaurant_id;
+
+-- name: InsertSnapshot :exec
+INSERT INTO public_snapshots (id, restaurant_id, version_no, trigger, source_event_id, schema_version, document, sha256, created_at)
+VALUES (@id, @restaurant_id, @version_no, @trigger, @source_event_id, @schema_version, @document, @sha256, @created_at);
+
+-- name: PointPublicMenu :exec
+INSERT INTO public_menus (restaurant_id, snapshot_id, version_no, checked_at)
+VALUES (@restaurant_id, @snapshot_id, @version_no::int, @checked_at::timestamptz)
+ON CONFLICT (restaurant_id) DO UPDATE SET snapshot_id = EXCLUDED.snapshot_id, version_no = EXCLUDED.version_no,
+  checked_at = EXCLUDED.checked_at, failed_at = NULL, failed_code = NULL;
+
+-- name: MarkChecked :exec
+UPDATE public_menus SET checked_at = @checked_at::timestamptz, failed_at = NULL, failed_code = NULL
+WHERE restaurant_id = @restaurant_id;
+
+-- name: MarkFailed :exec
+INSERT INTO public_menus (restaurant_id, failed_at, failed_code)
+VALUES (@restaurant_id, @failed_at::timestamptz, @failed_code::text)
+ON CONFLICT (restaurant_id) DO UPDATE SET failed_at = EXCLUDED.failed_at, failed_code = EXCLUDED.failed_code;
+
+-- name: SetFirstPublished :execrows
+UPDATE public_menus SET first_published_at = @now::timestamptz
+WHERE restaurant_id = @restaurant_id AND first_published_at IS NULL;
+
+-- name: ActivateRestaurant :exec
+-- Only out of onboarding: a render never switches a paused or closed restaurant
+-- back on.
+UPDATE restaurants SET status = 'active', updated_at = @now::timestamptz
+WHERE id = @restaurant_id AND status = 'onboarding';
+
+-- name: ChangeTime :one
+-- When the change that asked for a render was recorded.
+SELECT occurred_at FROM audit_logs WHERE restaurant_id = @restaurant_id::uuid AND event_id = @event_id;

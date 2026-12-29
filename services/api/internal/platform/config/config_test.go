@@ -66,6 +66,30 @@ func TestDomainRequiredInProduction(t *testing.T) {
 	}
 }
 
+// The worker writes public pictures into the folder Caddy serves; outside
+// production it is one that git ignores.
+func TestMediaDir(t *testing.T) {
+	production := map[string]string{"MENULY_ENV": EnvProduction, "MENULY_DOMAIN": "menuly.co.in"}
+	set := map[string]string{"MENULY_MEDIA_DIR": "/srv/pictures"}
+	for name, c := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"local":      {nil, ".local/media"},
+		"test":       {map[string]string{"MENULY_ENV": EnvTest}, ".local/media"},
+		"production": {production, "/var/lib/menuly/media"},
+		"set":        {set, "/srv/pictures"},
+	} {
+		cfg, err := fromLookup(lookupFrom(c.env))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.MediaDir != c.want {
+			t.Errorf("%s: MediaDir %q, want %q", name, cfg.MediaDir, c.want)
+		}
+	}
+}
+
 func mustParse(t *testing.T, raw string) *url.URL {
 	t.Helper()
 	u, err := url.Parse(raw)

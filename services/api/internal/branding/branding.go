@@ -131,6 +131,16 @@ func Approved(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*Revision, error) 
 	return revisionOf(store.ShownRevisionRow(row)), nil
 }
 
+// ByID returns the version id of rid's branding, whatever its state: the one a
+// version of the live menu holds.
+func ByID(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID) (*Revision, error) {
+	row, err := store.New(tx).RevisionByID(ctx, store.RevisionByIDParams{RestaurantID: rid, ID: id})
+	if err != nil {
+		return nil, fmt.Errorf("read the branding version: %w", err)
+	}
+	return revisionOf(store.ShownRevisionRow(row)), nil
+}
+
 func revisionOf(row store.ShownRevisionRow) *Revision {
 	r := &Revision{ID: row.ID, No: row.RevisionNo, State: row.State, SHA256: [32]byte(row.ContentSha256), Content: Content{
 		DisplayName: row.DisplayName, Slogan: row.SloganEn.String, Description: row.DescriptionEn.String,

@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 2 (the public answer and the render job).
-- **Checks:** Task 1: Go tests, Go lint, sqlc and row-level security checks passed locally.
+- **Next action:** Build, Task 3 (the public menu opens in a browser).
+- **Checks:** Tasks 1 and 2: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1.
 
 ## Global Constraints
 
@@ -213,8 +213,8 @@ type RenderArgs struct { RestaurantID uuid.UUID `json:"restaurant_id"`; Trigger 
 
 The job, in order: read the newest version and copy its missing pictures (S3 first, then the disk through a temporary file and a rename, mode 0644); take a render lock of its own for the restaurant; read the newest version again and start over if it moved; build from that number with the prices and marks of now; when the hash equals the live one, only set `checked_at`; otherwise store the snapshot and point `public_menus` at it. Both clear `failed_*` and set `checked_at` to the `now` the answer was built with. The first snapshot also sets `first_published_at` and the status `active`. `Name` is the first 32 hex characters of SHA-256 over the asset's ID and the file's bytes, so it can neither be guessed nor link two restaurants. Each failed attempt records `publication.failed`; the last of 6 also sets `failed_at` and `failed_code`, if need be in a row without a snapshot. `publishing.due` (Task 5) then tries again every 15 minutes.
 
-- [ ] Failing tests: `TestDocumentHoldsOnlyAllowedFields` (golden file; an extra field fails the schema); `TestUnconfirmedDietIsNotProvided`; `TestHiddenAndDraftNeverAppear` (with a waiting revision and photo, after a price change); `TestRenderHoldsOnlyItsRestaurant` (two restaurants, worker pool); `TestSameContentKeepsTheSnapshot`; `TestFailedRenderKeepsTheLiveMenu` (storage error, then a schema error: the pointer stays, then a retry succeeds); `TestLateChangeIsNotLost` (a change commits while a render runs); `TestFirstRenderStartsOnce` (`first_published_at` never changes again); `TestPicturesAreCopiedBeforeTheyShow` (also when a new photo commits between the copy and the lock); `TestDocumentSize` (300 dishes with 4 languages at most 120 KB gzip, 150 at most 60 KB: QR-4).
-- [ ] Code; the preview tests of Branding still pass unchanged. Commit, push.
+- [x] Failing tests: `TestDocumentHoldsOnlyAllowedFields` (golden file; an extra field fails the schema); `TestUnconfirmedDietIsNotProvided`; `TestHiddenAndDraftNeverAppear` (with a waiting revision and photo, after a price change); `TestRenderHoldsOnlyItsRestaurant` (two restaurants, worker pool); `TestSameContentKeepsTheSnapshot`; `TestFailedRenderKeepsTheLiveMenu` (storage error, then a schema error: the pointer stays, then a retry succeeds); `TestLateChangeIsNotLost` (a change commits while a render runs); `TestFirstRenderStartsOnce` (`first_published_at` never changes again); `TestPicturesAreCopiedBeforeTheyShow` (also when a new photo commits between the copy and the lock); `TestDocumentSize` (300 dishes with 4 languages at most 120 KB gzip, 150 at most 60 KB: QR-4).
+- [x] Code; the preview tests of Branding still pass unchanged. Commit, push.
 
 ### Task 3: The public menu opens in a browser
 
@@ -346,3 +346,9 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - With a foreign key added for the category of a dish row, a Save beside a rename and beside a new dish hung on the publish lock; without it they pass, so the key stays out.
 - `TestPhotoTablesGrants` now expects the worker to read photo versions, as the new grant says; it still refuses every write.
 - After review: a Save beside a reworded price label that came back hung on the translation's foreign key, so that key is gone; the publishing, migration, lint, sqlc and row-level security checks passed again.
+
+**Task 2, from a version to the public answer:**
+
+- The new tests failed against empty stubs, then passed with a real bucket, none skipped. All Go packages passed with `make go-lint` and `make sqlc-check`. Front-end checks and `make rlscheck`: not run (no front-end change, no migration change).
+- Size of the public answer, gzip, with four languages, a photo and two prices on every dish and descriptions of 14 words: 59 KB for 150 dishes (limit 60) and 116 KB for 300 (limit 120). The room is small: clearly longer descriptions in all four languages would pass the limit.
+- `publishing.due` and the release of unused pictures are not built yet: a render that fails six times waits for the next change.

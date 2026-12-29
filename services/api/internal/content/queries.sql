@@ -88,6 +88,23 @@ FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL;
 
+-- name: RevisionsByID :many
+-- The revisions of the restaurant with these IDs, whatever their state: the
+-- ones a version of the live menu holds.
+SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
+       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
+       r.content_sha256,
+       ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
+       ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.cook_minutes, r.spice_level, r.serves_min, r.serves_max, r.calories_kcal, r.highlight,
+       ARRAY(SELECT p.item_id FROM menu_item_revision_pairs p
+             WHERE p.restaurant_id = r.restaurant_id AND p.revision_id = r.id ORDER BY p.position)::uuid[] AS pair_item_ids,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
+FROM menu_item_revisions r
+WHERE r.restaurant_id = @restaurant_id AND r.id = ANY (@ids::uuid[]);
+
 -- name: DeleteRevisionOffers :exec
 -- A draft save replaces the revision's offers: app_tenant has no UPDATE on them.
 DELETE FROM menu_item_revision_offers WHERE restaurant_id = @restaurant_id AND revision_id = @revision_id;

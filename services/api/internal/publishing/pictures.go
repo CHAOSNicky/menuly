@@ -1,0 +1,244 @@
+package publishing
+
+// The public copies of pictures (doc 03 §8): the small pictures of the photos,
+// logo and cover a version holds, under media/published/ in the bucket and in
+// the folder of the disk that Caddy serves at /media/. A file is named by what
+// it is, so it never changes, and no name can be guessed or says which
+// restaurants share a picture. A copy is made before anything points to it, so
+// these writes come before the transaction commits (doc 13 §4): making them
+// twice gives the same files.
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/chaosnicky/menuly/services/api/internal/branding"
+	"github.com/chaosnicky/menuly/services/api/internal/media"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing/store"
+)
+
+// publishedPrefix is the bucket's folder of public pictures; the disk copy of
+// the instance is restored from it (menuly-restore).
+const publishedPrefix = "media/published/"
+
+var errNoStorage = errors.New("no object storage is configured")
+
+// pictureAssets maps each picture of the version, by the ID the menu names it
+// with (a photo version, or the asset of a logo or cover), to its asset.
+func pictureAssets(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32) (map[uuid.UUID]uuid.UUID, error) {
+	q := store.New(tx)
+	photos, err := q.VersionPhotos(ctx, store.VersionPhotosParams{RestaurantID: rid, VersionNo: version})
+	if err != nil {
+		return nil, fmt.Errorf("load the photos of version %d: %w", version, err)
+	}
+	out := map[uuid.UUID]uuid.UUID{}
+	for _, p := range photos {
+		out[p.PhotoVersionID] = p.AssetID
+	}
+	id, err := q.VersionBranding(ctx, store.VersionBrandingParams{RestaurantID: rid, VersionNo: version})
+	if err != nil || !id.Valid {
+		return out, err
+	}
+	b, err := branding.ByID(ctx, tx, rid, id.UUID)
+	if err != nil {
+		return nil, err
+	}
+	for _, asset := range []*uuid.UUID{b.Logo, b.Cover} {
+		if asset != nil {
+			out[*asset] = *asset
+		}
+	}
+	return out, nil
+}
+
+// renditionsOf are the small pictures of the assets, by asset, narrowest first.
+func renditionsOf(ctx context.Context, tx pgx.Tx, rid uuid.UUID, assets map[uuid.UUID]uuid.UUID) (
+	map[uuid.UUID][]store.RenditionsRow, error,
+) {
+	rows, err := store.New(tx).Renditions(ctx, store.RenditionsParams{RestaurantID: rid,
+		AssetIds: slices.Collect(maps.Values(assets))})
+	if err != nil {
+		return nil, fmt.Errorf("load the small pictures: %w", err)
+	}
+	out := map[uuid.UUID][]store.RenditionsRow{}
+	for _, r := range rows {
+		out[r.AssetID] = append(out[r.AssetID], r)
+	}
+	return out, nil
+}
+
+// copyPictures makes the public copies of the version's pictures that are not
+// there yet, one asset at a time, so that a retry goes on where it failed.
+func (w *RenderWorker) copyPictures(ctx context.Context, rid uuid.UUID, version int32) error {
+	var renditions map[uuid.UUID][]store.RenditionsRow
+	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		assets, err := pictureAssets(ctx, tx, rid, version)
+		if err != nil {
+			return err
+		}
+		renditions, err = renditionsOf(ctx, tx, rid, assets)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for asset, files := range renditions {
+		if w.copied(files) {
+			continue
+		}
+		if err := w.copyAsset(ctx, rid, asset, files); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copied says whether every file has a public copy that the disk still holds; a
+// disk that was built again may not.
+func (w *RenderWorker) copied(files []store.RenditionsRow) bool {
+	for _, f := range files {
+		if !f.PublishedName.Valid {
+			return false
+		}
+		info, err := os.Stat(filepath.Join(w.Dir, filepath.Base(f.PublishedName.String)))
+		if err != nil || info.Size() != f.ByteSize {
+			return false
+		}
+	}
+	return true
+}
+
+// copyAsset writes the small pictures of one asset to the bucket, then to the
+// disk, and records their public names.
+func (w *RenderWorker) copyAsset(ctx context.Context, rid, asset uuid.UUID, files []store.RenditionsRow) error {
+	if w.Storage == nil {
+		return errNoStorage
+	}
+	data := make([][]byte, len(files))
+	hash := sha256.New()
+	hash.Write(asset[:])
+	for i, f := range files {
+		b, err := readObject(ctx, w.Storage, f.StorageKey)
+		if err != nil {
+			return err
+		}
+		data[i] = b
+		hash.Write(b)
+	}
+	name := hex.EncodeToString(hash.Sum(nil))[:32]
+	names := make([]string, len(files))
+	for i, f := range files {
+		extension := f.Format
+		if f.Format == "jpeg" {
+			extension = "jpg"
+		}
+		names[i] = fmt.Sprintf("%s-%d.%s", name, f.Width, extension)
+		if err := w.Storage.Put(ctx, publishedPrefix+names[i], "image/"+f.Format, bytes.NewReader(data[i])); err != nil {
+			return fmt.Errorf("store a public picture: %w", err)
+		}
+		if err := writeFile(w.Dir, names[i], data[i]); err != nil {
+			return fmt.Errorf("write a public picture: %w", err)
+		}
+	}
+	return db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		for i, f := range files {
+			if err := q.MarkPublished(ctx, store.MarkPublishedParams{RestaurantID: rid, ID: f.ID, PublishedName: names[i],
+				Now: pgtype.Timestamptz{Time: w.Now(), Valid: true}}); err != nil {
+				return fmt.Errorf("record a public picture: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
+func readObject(ctx context.Context, s media.Storage, key string) ([]byte, error) {
+	body, err := s.Open(ctx, key)
+	if err != nil {
+		return nil, fmt.Errorf("read a small picture: %w", err)
+	}
+	defer func() { _ = body.Close() }()
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, fmt.Errorf("read a small picture: %w", err)
+	}
+	return data, nil
+}
+
+// writeFile puts data at dir/name in one step, through a temporary file and a
+// rename, so that Caddy never serves half a picture. Caddy runs as another user
+// and only reads.
+func writeFile(dir, name string, data []byte) (err error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: Caddy, another user, serves the public pictures
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".publish-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = f.Close()
+		if err != nil {
+			_ = os.Remove(f.Name())
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	if err := f.Chmod(0o644); err != nil { //nolint:gosec // G302: public picture, read by Caddy
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, name))
+}
+
+// publicPictures names the public files of the version's pictures, by the ID
+// the menu names each with. A picture without all its files is left out, and
+// Build then refuses the menu.
+func publicPictures(assets map[uuid.UUID]uuid.UUID, renditions map[uuid.UUID][]store.RenditionsRow) map[uuid.UUID]Picture {
+	out := map[uuid.UUID]Picture{}
+	for id, asset := range assets {
+		var p Picture
+		formats := map[int]int{} // by width
+		for _, r := range renditions[asset] {
+			if !r.PublishedName.Valid {
+				formats = nil
+				break
+			}
+			name, _, _ := strings.Cut(r.PublishedName.String, "-")
+			width := int(r.Width)
+			if formats[width]++; formats[width] == 1 {
+				p.Widths = append(p.Widths, width)
+			}
+			p.Name, p.Width, p.Height = name, width, int(r.Height) // the last is the widest
+		}
+		complete := len(formats) > 0
+		for _, n := range formats {
+			complete = complete && n == 2 // WebP and JPEG (D-30)
+		}
+		if complete {
+			out[id] = p
+		}
+	}
+	return out
+}

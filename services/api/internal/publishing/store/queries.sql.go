@@ -12,6 +12,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activateRestaurant = `-- name: ActivateRestaurant :exec
+UPDATE restaurants SET status = 'active', updated_at = $1::timestamptz
+WHERE id = $2 AND status = 'onboarding'
+`
+
+type ActivateRestaurantParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+}
+
+// Only out of onboarding: a render never switches a paused or closed restaurant
+// back on.
+func (q *Queries) ActivateRestaurant(ctx context.Context, arg ActivateRestaurantParams) error {
+	_, err := q.db.Exec(ctx, activateRestaurant, arg.Now, arg.RestaurantID)
+	return err
+}
+
 const approvedBranding = `-- name: ApprovedBranding :one
 SELECT approved_branding_revision_id FROM restaurants WHERE id = $1
 `
@@ -91,6 +108,23 @@ func (q *Queries) ApprovedItems(ctx context.Context, restaurantID uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const changeTime = `-- name: ChangeTime :one
+SELECT occurred_at FROM audit_logs WHERE restaurant_id = $1::uuid AND event_id = $2
+`
+
+type ChangeTimeParams struct {
+	RestaurantID uuid.UUID
+	EventID      uuid.UUID
+}
+
+// When the change that asked for a render was recorded.
+func (q *Queries) ChangeTime(ctx context.Context, arg ChangeTimeParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, changeTime, arg.RestaurantID, arg.EventID)
+	var occurred_at pgtype.Timestamptz
+	err := row.Scan(&occurred_at)
+	return occurred_at, err
 }
 
 const closeCategories = `-- name: CloseCategories :exec
@@ -175,6 +209,38 @@ func (q *Queries) InsertPublication(ctx context.Context, arg InsertPublicationPa
 	return err
 }
 
+const insertSnapshot = `-- name: InsertSnapshot :exec
+INSERT INTO public_snapshots (id, restaurant_id, version_no, trigger, source_event_id, schema_version, document, sha256, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type InsertSnapshotParams struct {
+	ID            uuid.UUID
+	RestaurantID  uuid.UUID
+	VersionNo     int32
+	Trigger       string
+	SourceEventID uuid.NullUUID
+	SchemaVersion int32
+	Document      []byte
+	Sha256        []byte
+	CreatedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) InsertSnapshot(ctx context.Context, arg InsertSnapshotParams) error {
+	_, err := q.db.Exec(ctx, insertSnapshot,
+		arg.ID,
+		arg.RestaurantID,
+		arg.VersionNo,
+		arg.Trigger,
+		arg.SourceEventID,
+		arg.SchemaVersion,
+		arg.Document,
+		arg.Sha256,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const latestPublication = `-- name: LatestPublication :one
 SELECT version_no, branding_revision_id FROM publications
 WHERE restaurant_id = $1
@@ -192,6 +258,88 @@ func (q *Queries) LatestPublication(ctx context.Context, restaurantID uuid.UUID)
 	var i LatestPublicationRow
 	err := row.Scan(&i.VersionNo, &i.BrandingRevisionID)
 	return i, err
+}
+
+const liveSnapshot = `-- name: LiveSnapshot :one
+SELECT s.sha256 FROM public_menus m
+JOIN public_snapshots s ON s.restaurant_id = m.restaurant_id AND s.id = m.snapshot_id
+WHERE m.restaurant_id = $1
+`
+
+func (q *Queries) LiveSnapshot(ctx context.Context, restaurantID uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, liveSnapshot, restaurantID)
+	var sha256 []byte
+	err := row.Scan(&sha256)
+	return sha256, err
+}
+
+const markChecked = `-- name: MarkChecked :exec
+UPDATE public_menus SET checked_at = $1::timestamptz, failed_at = NULL, failed_code = NULL
+WHERE restaurant_id = $2
+`
+
+type MarkCheckedParams struct {
+	CheckedAt    pgtype.Timestamptz
+	RestaurantID uuid.UUID
+}
+
+func (q *Queries) MarkChecked(ctx context.Context, arg MarkCheckedParams) error {
+	_, err := q.db.Exec(ctx, markChecked, arg.CheckedAt, arg.RestaurantID)
+	return err
+}
+
+const markFailed = `-- name: MarkFailed :exec
+INSERT INTO public_menus (restaurant_id, failed_at, failed_code)
+VALUES ($1, $2::timestamptz, $3::text)
+ON CONFLICT (restaurant_id) DO UPDATE SET failed_at = EXCLUDED.failed_at, failed_code = EXCLUDED.failed_code
+`
+
+type MarkFailedParams struct {
+	RestaurantID uuid.UUID
+	FailedAt     pgtype.Timestamptz
+	FailedCode   string
+}
+
+func (q *Queries) MarkFailed(ctx context.Context, arg MarkFailedParams) error {
+	_, err := q.db.Exec(ctx, markFailed, arg.RestaurantID, arg.FailedAt, arg.FailedCode)
+	return err
+}
+
+const markPublished = `-- name: MarkPublished :exec
+UPDATE media_renditions SET published_name = $1::text, published_at = $2::timestamptz, unused_since = NULL
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type MarkPublishedParams struct {
+	PublishedName string
+	Now           pgtype.Timestamptz
+	RestaurantID  uuid.UUID
+	ID            uuid.UUID
+}
+
+func (q *Queries) MarkPublished(ctx context.Context, arg MarkPublishedParams) error {
+	_, err := q.db.Exec(ctx, markPublished,
+		arg.PublishedName,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const markUsed = `-- name: MarkUsed :exec
+UPDATE media_renditions SET unused_since = NULL
+WHERE restaurant_id = $1 AND asset_id = ANY($2::uuid[]) AND unused_since IS NOT NULL
+`
+
+type MarkUsedParams struct {
+	RestaurantID uuid.UUID
+	AssetIds     []uuid.UUID
+}
+
+func (q *Queries) MarkUsed(ctx context.Context, arg MarkUsedParams) error {
+	_, err := q.db.Exec(ctx, markUsed, arg.RestaurantID, arg.AssetIds)
+	return err
 }
 
 const openCategories = `-- name: OpenCategories :many
@@ -355,6 +503,30 @@ func (q *Queries) OpenTranslations(ctx context.Context, restaurantID uuid.UUID) 
 	return items, nil
 }
 
+const pointPublicMenu = `-- name: PointPublicMenu :exec
+INSERT INTO public_menus (restaurant_id, snapshot_id, version_no, checked_at)
+VALUES ($1, $2, $3::int, $4::timestamptz)
+ON CONFLICT (restaurant_id) DO UPDATE SET snapshot_id = EXCLUDED.snapshot_id, version_no = EXCLUDED.version_no,
+  checked_at = EXCLUDED.checked_at, failed_at = NULL, failed_code = NULL
+`
+
+type PointPublicMenuParams struct {
+	RestaurantID uuid.UUID
+	SnapshotID   uuid.NullUUID
+	VersionNo    int32
+	CheckedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) PointPublicMenu(ctx context.Context, arg PointPublicMenuParams) error {
+	_, err := q.db.Exec(ctx, pointPublicMenu,
+		arg.RestaurantID,
+		arg.SnapshotID,
+		arg.VersionNo,
+		arg.CheckedAt,
+	)
+	return err
+}
+
 const publishLock = `-- name: PublishLock :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('publish:' || ($1::uuid)::text, 0))
@@ -368,4 +540,336 @@ SELECT pg_advisory_xact_lock(hashtextextended('publish:' || ($1::uuid)::text, 0)
 func (q *Queries) PublishLock(ctx context.Context, restaurantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, publishLock, restaurantID)
 	return err
+}
+
+const renderLock = `-- name: RenderLock :exec
+
+SELECT pg_advisory_xact_lock(hashtextextended('render:' || ($1::uuid)::text, 0))
+`
+
+// The writes of the renderer. It alone writes the public documents, the pointer
+// and the public copies of pictures.
+// One render of a restaurant at a time. It is not the publish lock: no Save
+// waits for a render.
+func (q *Queries) RenderLock(ctx context.Context, restaurantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, renderLock, restaurantID)
+	return err
+}
+
+const renditions = `-- name: Renditions :many
+SELECT id, asset_id, format, width, height, byte_size, storage_key, published_name
+FROM media_renditions
+WHERE restaurant_id = $1 AND asset_id = ANY($2::uuid[])
+ORDER BY asset_id, width, format
+`
+
+type RenditionsParams struct {
+	RestaurantID uuid.UUID
+	AssetIds     []uuid.UUID
+}
+
+type RenditionsRow struct {
+	ID            uuid.UUID
+	AssetID       uuid.UUID
+	Format        string
+	Width         int32
+	Height        int32
+	ByteSize      int64
+	StorageKey    string
+	PublishedName pgtype.Text
+}
+
+func (q *Queries) Renditions(ctx context.Context, arg RenditionsParams) ([]RenditionsRow, error) {
+	rows, err := q.db.Query(ctx, renditions, arg.RestaurantID, arg.AssetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RenditionsRow
+	for rows.Next() {
+		var i RenditionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AssetID,
+			&i.Format,
+			&i.Width,
+			&i.Height,
+			&i.ByteSize,
+			&i.StorageKey,
+			&i.PublishedName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setFirstPublished = `-- name: SetFirstPublished :execrows
+UPDATE public_menus SET first_published_at = $1::timestamptz
+WHERE restaurant_id = $2 AND first_published_at IS NULL
+`
+
+type SetFirstPublishedParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+}
+
+func (q *Queries) SetFirstPublished(ctx context.Context, arg SetFirstPublishedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setFirstPublished, arg.Now, arg.RestaurantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const versionBranding = `-- name: VersionBranding :one
+SELECT branding_revision_id FROM publications WHERE restaurant_id = $1 AND version_no = $2
+`
+
+type VersionBrandingParams struct {
+	RestaurantID uuid.UUID
+	VersionNo    int32
+}
+
+func (q *Queries) VersionBranding(ctx context.Context, arg VersionBrandingParams) (uuid.NullUUID, error) {
+	row := q.db.QueryRow(ctx, versionBranding, arg.RestaurantID, arg.VersionNo)
+	var branding_revision_id uuid.NullUUID
+	err := row.Scan(&branding_revision_id)
+	return branding_revision_id, err
+}
+
+const versionCategories = `-- name: VersionCategories :many
+SELECT p.category_id, p.name_en, c.visibility
+FROM publication_categories p
+JOIN menu_categories c ON c.restaurant_id = p.restaurant_id AND c.id = p.category_id
+WHERE p.restaurant_id = $1 AND p.from_version <= $2::int
+  AND (p.to_version IS NULL OR p.to_version > $2::int)
+ORDER BY p.sort_order, p.category_id
+`
+
+type VersionCategoriesParams struct {
+	RestaurantID uuid.UUID
+	VersionNo    int32
+}
+
+type VersionCategoriesRow struct {
+	CategoryID uuid.UUID
+	NameEn     string
+	Visibility string
+}
+
+func (q *Queries) VersionCategories(ctx context.Context, arg VersionCategoriesParams) ([]VersionCategoriesRow, error) {
+	rows, err := q.db.Query(ctx, versionCategories, arg.RestaurantID, arg.VersionNo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionCategoriesRow
+	for rows.Next() {
+		var i VersionCategoriesRow
+		if err := rows.Scan(&i.CategoryID, &i.NameEn, &i.Visibility); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionDishes = `-- name: VersionDishes :many
+SELECT p.item_id, p.category_id, p.revision_id, p.photo_version_id, i.price_mode, i.availability, i.unavailable_display,
+       i.visibility
+FROM publication_items p
+JOIN menu_items i ON i.restaurant_id = p.restaurant_id AND i.id = p.item_id
+WHERE p.restaurant_id = $1 AND p.from_version <= $2::int
+  AND (p.to_version IS NULL OR p.to_version > $2::int)
+ORDER BY p.sort_order, p.item_id
+`
+
+type VersionDishesParams struct {
+	RestaurantID uuid.UUID
+	VersionNo    int32
+}
+
+type VersionDishesRow struct {
+	ItemID             uuid.UUID
+	CategoryID         uuid.UUID
+	RevisionID         uuid.UUID
+	PhotoVersionID     uuid.NullUUID
+	PriceMode          string
+	Availability       string
+	UnavailableDisplay pgtype.Text
+	Visibility         string
+}
+
+func (q *Queries) VersionDishes(ctx context.Context, arg VersionDishesParams) ([]VersionDishesRow, error) {
+	rows, err := q.db.Query(ctx, versionDishes, arg.RestaurantID, arg.VersionNo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionDishesRow
+	for rows.Next() {
+		var i VersionDishesRow
+		if err := rows.Scan(
+			&i.ItemID,
+			&i.CategoryID,
+			&i.RevisionID,
+			&i.PhotoVersionID,
+			&i.PriceMode,
+			&i.Availability,
+			&i.UnavailableDisplay,
+			&i.Visibility,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionPhotos = `-- name: VersionPhotos :many
+SELECT v.id AS photo_version_id, coalesce(v.edited_asset_id, v.source_asset_id)::uuid AS asset_id
+FROM publication_items p
+JOIN photo_versions v ON v.restaurant_id = p.restaurant_id AND v.id = p.photo_version_id
+WHERE p.restaurant_id = $1 AND p.from_version <= $2::int
+  AND (p.to_version IS NULL OR p.to_version > $2::int)
+`
+
+type VersionPhotosParams struct {
+	RestaurantID uuid.UUID
+	VersionNo    int32
+}
+
+type VersionPhotosRow struct {
+	PhotoVersionID uuid.UUID
+	AssetID        uuid.UUID
+}
+
+// The file each photo of the version is made of.
+func (q *Queries) VersionPhotos(ctx context.Context, arg VersionPhotosParams) ([]VersionPhotosRow, error) {
+	rows, err := q.db.Query(ctx, versionPhotos, arg.RestaurantID, arg.VersionNo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionPhotosRow
+	for rows.Next() {
+		var i VersionPhotosRow
+		if err := rows.Scan(&i.PhotoVersionID, &i.AssetID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionPrices = `-- name: VersionPrices :many
+SELECT id, item_id, label_code, label_custom, amount_paise
+FROM menu_item_price_entries
+WHERE restaurant_id = $1 AND item_id = ANY($2::uuid[])
+ORDER BY item_id, sort_order, id
+`
+
+type VersionPricesParams struct {
+	RestaurantID uuid.UUID
+	ItemIds      []uuid.UUID
+}
+
+type VersionPricesRow struct {
+	ID          uuid.UUID
+	ItemID      uuid.UUID
+	LabelCode   pgtype.Text
+	LabelCustom pgtype.Text
+	AmountPaise int64
+}
+
+func (q *Queries) VersionPrices(ctx context.Context, arg VersionPricesParams) ([]VersionPricesRow, error) {
+	rows, err := q.db.Query(ctx, versionPrices, arg.RestaurantID, arg.ItemIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionPricesRow
+	for rows.Next() {
+		var i VersionPricesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.LabelCode,
+			&i.LabelCustom,
+			&i.AmountPaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionRestaurant = `-- name: VersionRestaurant :one
+
+SELECT tax_display, unavailable_default, enabled_locales FROM restaurants WHERE id = $1
+`
+
+type VersionRestaurantRow struct {
+	TaxDisplay         string
+	UnavailableDefault string
+	EnabledLocales     []string
+}
+
+// The reads of one version of the live menu. A row holds in version n when
+// from_version <= n and to_version is NULL or above n. Prices, marks, tax and
+// languages are today's.
+func (q *Queries) VersionRestaurant(ctx context.Context, restaurantID uuid.UUID) (VersionRestaurantRow, error) {
+	row := q.db.QueryRow(ctx, versionRestaurant, restaurantID)
+	var i VersionRestaurantRow
+	err := row.Scan(&i.TaxDisplay, &i.UnavailableDefault, &i.EnabledLocales)
+	return i, err
+}
+
+const versionTranslations = `-- name: VersionTranslations :many
+SELECT translation_id FROM publication_translations
+WHERE restaurant_id = $1 AND from_version <= $2::int
+  AND (to_version IS NULL OR to_version > $2::int)
+`
+
+type VersionTranslationsParams struct {
+	RestaurantID uuid.UUID
+	VersionNo    int32
+}
+
+func (q *Queries) VersionTranslations(ctx context.Context, arg VersionTranslationsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, versionTranslations, arg.RestaurantID, arg.VersionNo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var translation_id uuid.UUID
+		if err := rows.Scan(&translation_id); err != nil {
+			return nil, err
+		}
+		items = append(items, translation_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

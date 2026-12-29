@@ -44,11 +44,29 @@ func Publishable(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Published, er
 		if !ok || !bytes.Equal(source[:], r.SourceSha256) || !slices.Contains(enabled, r.Locale) {
 			continue
 		}
-		out = append(out, Published{ID: r.ID, Locale: r.Locale,
-			Subject: Subject{Type: r.SubjectType, ID: subjectID(r), Label: r.LabelText.String},
-			Text:    itemText(r.Name.String, r.Description, r.Ingredients, r.Portion)})
+		out = append(out, published(r))
 	}
 	return out, nil
+}
+
+// ByID returns the translations of rid with these IDs, whatever their state:
+// those a version of the live menu holds. An approved text never changes.
+func ByID(ctx context.Context, tx pgx.Tx, rid uuid.UUID, list []uuid.UUID) ([]Published, error) {
+	rows, err := store.New(tx).TranslationRows(ctx, store.TranslationRowsParams{RestaurantID: rid, Ids: list})
+	if err != nil {
+		return nil, fmt.Errorf("load the translations: %w", err)
+	}
+	out := make([]Published, len(rows))
+	for i, r := range rows {
+		out[i] = published(r)
+	}
+	return out, nil
+}
+
+func published(r store.Translation) Published {
+	return Published{ID: r.ID, Locale: r.Locale,
+		Subject: Subject{Type: r.SubjectType, ID: subjectID(r), Label: r.LabelText.String},
+		Text:    itemText(r.Name.String, r.Description, r.Ingredients, r.Portion)}
 }
 
 // subjectID is the item or category of a row, the restaurant for its own row,

@@ -1295,6 +1295,57 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.7: the worker made a new public menu. lag_ms counts from the
+		// change that asked, source_event_id, whose row names the person (PB-8).
+		Name: "public_snapshot.rendered", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version_no", "trigger", "snapshot_sha256", "snapshot_bytes", "public_item_count", "build_ms", "lag_ms",
+    "source_event_id"],
+  "properties": {
+    "version_no": {"type": "integer", "minimum": 1},
+    "trigger": {"enum": ["publish", "change", "restore", "scheduled"]},
+    "snapshot_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "snapshot_bytes": {"type": "integer", "minimum": 1},
+    "public_item_count": {"type": "integer", "minimum": 0},
+    "build_ms": {"type": "integer", "minimum": 0},
+    "lag_ms": {"type": ["integer", "null"], "minimum": 0},
+    "source_event_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: the public menu would be the same as the live one.
+		Name: "public_snapshot.skipped_no_change", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["snapshot_sha256", "source_event_id"],
+  "properties": {
+    "snapshot_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "source_event_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: one attempt at a public menu failed; the live one stays.
+		// Also logged, with restaurant_id, for the menu-consistency alert.
+		Name: "publication.failed", Class: ClassAudit, AlsoLogged: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["stage", "error_code", "attempt"],
+  "properties": {
+    "version_no": {"type": ["integer", "null"], "minimum": 1},
+    "stage": {"enum": ["copy_images", "build", "validate", "write"]},
+    "error_code": {"type": "string", "maxLength": 100},
+    "attempt": {"type": "integer", "minimum": 1},
+    "restaurant_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
 }
 
 const uuidSchema = `{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}`
