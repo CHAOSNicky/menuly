@@ -155,3 +155,29 @@ func TestRulesAreKeyedByMethodAndPattern(t *testing.T) {
 		t.Errorf("Access String = %q", s)
 	}
 }
+
+// The rule of a public menu takes a GET with {slug} in the pattern, on the
+// table of restaurant hosts only.
+func TestPublicMenuRuleRefusals(t *testing.T) {
+	rule := authz.Rule{Access: authz.PublicMenu, Reason: "a test"}
+	for _, c := range []struct {
+		name, method, pattern string
+		routes                *authz.Routes
+		rule                  authz.Rule
+	}{
+		{"an unsafe method", http.MethodPost, "/api/public/menus/{slug}", authz.NewDinerRoutes(authz.DinerConfig{}), rule},
+		{"no slug in the pattern", http.MethodGet, "/api/public/menus", authz.NewDinerRoutes(authz.DinerConfig{}), rule},
+		{"no reason", http.MethodGet, "/api/public/menus/{slug}", authz.NewDinerRoutes(authz.DinerConfig{}),
+			authz.Rule{Access: authz.PublicMenu}},
+		{"another table", http.MethodGet, "/api/public/menus/{slug}", authz.NewRoutes(nil), rule},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("declared")
+				}
+			}()
+			c.routes.Handle(c.method, c.pattern, c.rule, ok200)
+		})
+	}
+}

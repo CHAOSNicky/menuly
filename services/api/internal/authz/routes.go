@@ -47,11 +47,18 @@ const (
 	// Diner is a guest at a table: no sign-in, the restaurant comes from the
 	// Host header. It needs a Reason and a table of NewDinerRoutes.
 	Diner
+	// PublicMenu is anyone reading the public menu of the restaurant host: no
+	// sign-in, only GET, and the {slug} of the path must be the host's. The
+	// handler reads through app_public only and decides by the restaurant's
+	// status, so nothing filters the restaurant here. It needs a Reason and a
+	// table of NewDinerRoutes.
+	PublicMenu
 )
 
 var accessNames = map[Access]string{
 	Public: "Public", PreMFA: "PreMFA", Session: "Session", Restaurant: "Restaurant",
 	Internal: "Internal", InternalRestaurant: "InternalRestaurant", Loopback: "Loopback", HostCheck: "HostCheck", Diner: "Diner",
+	PublicMenu: "PublicMenu",
 }
 
 func (a Access) String() string {
@@ -113,7 +120,7 @@ func (rs *Routes) WithDomain(domain string) *Routes {
 // InternalRestaurant need a known capability of their scope and nothing else
 // takes one; a route on a restaurant has {rid} in its pattern.
 func (rs *Routes) Handle(method, pattern string, rule Rule, h http.Handler) {
-	if err := rs.check(rule, pattern); err != nil {
+	if err := rs.check(method, rule, pattern); err != nil {
 		panic(fmt.Sprintf("authz: %s %s: %v", method, pattern, err))
 	}
 	key := method + " " + pattern
@@ -124,14 +131,17 @@ func (rs *Routes) Handle(method, pattern string, rule Rule, h http.Handler) {
 	rs.entries = append(rs.entries, entry{method: method, pattern: pattern, h: &declared{rule: rule, h: rs.wrap(rule, h)}})
 }
 
-func (rs *Routes) check(rule Rule, pattern string) error {
+func (rs *Routes) check(method string, rule Rule, pattern string) error {
 	var scope string
 	var app identity.App
-	if (rule.Access == Diner) != (rs.diner != nil) {
+	if (rule.Access == Diner || rule.Access == PublicMenu) != (rs.diner != nil) {
 		return fmt.Errorf("a %v rule does not belong to this table", rule.Access)
 	}
 	switch rule.Access {
-	case Public, PreMFA, Session, Loopback, HostCheck, Diner:
+	case Public, PreMFA, Session, Loopback, HostCheck, Diner, PublicMenu:
+		if rule.Access == PublicMenu && (method != http.MethodGet || !strings.Contains(pattern, "{slug}")) {
+			return fmt.Errorf("a %v rule is for a GET with {slug} in the pattern", rule.Access)
+		}
 		if rule.Reason == "" {
 			return fmt.Errorf("a %v rule needs a reason", rule.Access)
 		}
@@ -145,7 +155,7 @@ func (rs *Routes) check(rule Rule, pattern string) error {
 	default:
 		return fmt.Errorf("unknown access type %v", rule.Access)
 	}
-	if rs.m == nil && rule.Access != Public && rule.Access != Loopback && rule.Access != HostCheck && rule.Access != Diner {
+	if rs.m == nil && rule.Access != Public && rule.Access != Loopback && rule.Access != HostCheck && rule.Access != Diner && rule.Access != PublicMenu {
 		return fmt.Errorf("a %v rule needs a group's access middleware", rule.Access)
 	}
 	if scope == "" {

@@ -84,7 +84,9 @@ test-a.menuly.localhost:8443 {
 }
 
 # Every other restaurant host, as in production (infra/instance/Caddyfile):
-# /api/public/* reaches the API; for the pages, the API's host check says whether
+# /api/public/* reaches the API; /media/* serves the public pictures from
+# MENULY_MEDIA_DIR (default .local/media below the folder Caddy starts in; give
+# the worker the same folder); for the pages, the API's host check says whether
 # the slug is current (the public menu app is served), retired (a permanent
 # redirect to the current host, D-02) or unknown (404). The explicit sites above
 # win over this wildcard.
@@ -94,6 +96,16 @@ test-a.menuly.localhost:8443 {
 		reverse_proxy 127.0.0.1:8080 {
 			import {$MENULY_DEV_ROOT}/dev/{$MENULY_E2E_PROXY:none}*.caddy
 		}
+	}
+	# The public pictures the worker writes, as in production: a file is named by
+	# what it is, so a browser keeps it.
+	handle_path /media/* {
+		root * {$MENULY_MEDIA_DIR:.local/media}
+		header {
+			Cache-Control "public, max-age=31536000, immutable"
+			X-Content-Type-Options "nosniff"
+		}
+		file_server
 	}
 	handle {
 		forward_auth 127.0.0.1:8080 {

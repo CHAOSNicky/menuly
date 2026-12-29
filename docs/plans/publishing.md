@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 3 (the public menu opens in a browser).
-- **Checks:** Tasks 1 and 2: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1.
+- **Next action:** Build, Task 4 (the first publication).
+- **Checks:** Tasks 1 to 3: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1; `pnpm check` passed in Task 3.
 
 ## Global Constraints
 
@@ -223,9 +223,9 @@ The job, in order: read the newest version and copy its missing pictures (S3 fir
 
 **Consumes:** `Document`, `Picture`. **Produces:** the access rule `authz.PublicMenu` for the table of restaurant hosts, beside `Diner`: only `GET`, host slug equal to the path's slug, the `app_public` pool only, no restaurant filter and no `no-store`; the handler decides by status. The `Diner` rule stays as it is (test restaurants that are open); `fromDocument(doc: PublicMenu, locale: string): MenuView`; the page `/`.
 
-- [ ] Failing Go tests: `TestPublicMenuOfARealRestaurant` (not of the kind test: 200, while its ordering routes stay 404); `TestPublicMenuOfItsOwnHostOnly` (another slug, a retired slug, no live menu: the same 404); `TestPublicMenuETag` (304, and a new tag after a price); `TestPausedAnswerHasNoMenu`; `TestPublicPoolCannotReadAnythingElse` (an older snapshot, revisions, `publications`: refused).
-- [ ] Failing page tests: draws a live menu; paused; not found; a failed read offers "Try again"; in English until the language picker comes; pictures use WebP with JPEG as fallback, and only the first ones load at once.
-- [ ] Texts: "This menu is not available right now." / "Please ask the staff for the menu."; "There is no menu at this address."; "The menu did not load." / "Try again". `noindex` on all three. Commit, push.
+- [x] Failing Go tests: `TestPublicMenuOfARealRestaurant` (not of the kind test: 200, while its ordering routes stay 404); `TestPublicMenuOfItsOwnHostOnly` (another slug, a retired slug, no live menu: the same 404); `TestPublicMenuETag` (304, and a new tag after a price); `TestPausedAnswerHasNoMenu`; `TestPublicPoolCannotReadAnythingElse` (an older snapshot, revisions, `publications`: refused).
+- [x] Failing page tests: draws a live menu; paused; not found; a failed read offers "Try again"; in English until the language picker comes; pictures use WebP with JPEG as fallback, and only the first ones load at once.
+- [x] Texts: "This menu is not available right now." / "Please ask the staff for the menu."; "There is no menu at this address."; "The menu did not load." / "Try again". `noindex` on all three. Commit, push.
 
 ### Task 4: The first publication
 
@@ -353,3 +353,10 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - The new tests failed against empty stubs, then passed with a real bucket, none skipped. All Go packages passed with `make go-lint` and `make sqlc-check`. Front-end checks and `make rlscheck`: not run (no front-end change, no migration change).
 - Size of the answer a diner receives (compact JSON, gzip level 6; four languages, the seeded vocabulary, full branding, a tenth of the descriptions near the limit and the rest 14 words): at most 45,404 bytes for 150 dishes (limit 61,440) and 88,336 for 300 (limit 122,880) in any one language. The stored document with all four is 76,701 and 149,261 bytes.
 - `publishing.due` and the release of unused pictures are not built yet: a render that fails six times waits for the next change.
+
+**Task 3, the public menu in a browser:**
+
+- The Go endpoint tests and the page tests failed before the code, then passed (the grant test passed at once: the grants of migration 00059 were enough, so no migration changed). Go tests of the changed packages, `make go-lint`, `make sqlc-check` and `pnpm check` passed.
+- Opened in Chromium at 360 px and desktop behind `dev/Caddyfile` with made-up snapshots and pictures: both designs, a dish page, paused, not found and a failed read. axe found nothing and nothing scrolls sideways.
+- First-load JavaScript of the public-menu app, gzipped: 68 KB before, 82 KB with a design (limit 120 KB).
+- Not run: the Playwright journeys (no Mailpit on this machine) and the trial containers.

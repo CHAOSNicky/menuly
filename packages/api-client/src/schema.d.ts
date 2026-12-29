@@ -3841,6 +3841,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/menus/{slug}": {
+        parameters: {
+            query?: {
+                /** @description The language to read besides English. A language the menu does not show gives English only. It is the only query parameter. */
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant's current address. It must be that of the request's host. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The public menu of the restaurant host
+         * @description The live menu in English and one language, or the paused page's state and name. Another restaurant's address, an unknown one and a restaurant without a live menu are the same 404. The ETag covers the menu, the language and whether it is paused.
+         */
+        get: operations["getPublicMenu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/tables/{code}": {
         parameters: {
             query?: never;
@@ -5096,6 +5122,96 @@ export interface components {
         OrderMenuChoice: {
             code: string;
             names: components["schemas"]["Names"];
+        };
+        /** @description The files {name}-{width}.webp and .jpg under /media/, for each of widths; width and height are those of the widest. */
+        PublicPicture: {
+            name: string;
+            widths: number[];
+            width: number;
+            height: number;
+        };
+        PublicPrice: {
+            /** Format: uuid */
+            id: string;
+            label: string | null;
+            /** Format: int64 */
+            amount_paise: number;
+            /** Format: int64 */
+            offer_paise: number | null;
+        };
+        PublicDish: {
+            /** Format: uuid */
+            id: string;
+            names: components["schemas"]["MenuWords"];
+            descriptions: components["schemas"]["MenuWordsOrNull"];
+            portions: components["schemas"]["MenuWordsOrNull"];
+            ingredients: components["schemas"]["MenuWords"][];
+            photo: components["schemas"]["PublicPicture"] | null;
+            available: boolean;
+            /** @enum {string|null} */
+            dietary_class: "veg" | "non_veg" | "egg" | null;
+            jain_friendly: boolean;
+            vegan: boolean;
+            /** @enum {string} */
+            allergen_state: "contains" | "none_confirmed" | "not_provided";
+            allergen_codes: string[];
+            prices: components["schemas"]["PublicPrice"][];
+            cook_minutes: number | null;
+            spice_level: number | null;
+            serves_min: number | null;
+            serves_max: number | null;
+            calories_kcal: number | null;
+            /** @enum {string|null} */
+            highlight: "bestseller" | "top_pick" | null;
+            pairs_with: string[];
+        };
+        PublicCategory: {
+            /** Format: uuid */
+            id: string;
+            names: components["schemas"]["MenuWords"];
+            dishes: components["schemas"]["PublicDish"][];
+        };
+        PublicVocabulary: {
+            dietary: {
+                [key: string]: components["schemas"]["MenuWords"];
+            };
+            dietary_attribute: {
+                [key: string]: components["schemas"]["MenuWords"];
+            };
+            allergen: {
+                [key: string]: components["schemas"]["MenuWords"];
+            };
+        };
+        PublicMenu: {
+            /** @enum {string} */
+            state: "live";
+            /** @enum {string} */
+            template: "ember" | "blossom";
+            main_colour: string;
+            accent_colour: string;
+            effects: boolean;
+            logo: components["schemas"]["PublicPicture"] | null;
+            cover: components["schemas"]["PublicPicture"] | null;
+            google_rating: string;
+            google_reviews: number;
+            name: components["schemas"]["MenuWords"];
+            slogan: components["schemas"]["MenuWordsOrNull"];
+            description: components["schemas"]["MenuWordsOrNull"];
+            languages: ("en" | "kn" | "hi" | "ta")[];
+            locality: string | null;
+            city: string | null;
+            /** @enum {string} */
+            tax_display: "inclusive" | "exclusive" | "not_specified";
+            categories: components["schemas"]["PublicCategory"][];
+            price_labels: {
+                [key: string]: components["schemas"]["MenuWords"];
+            };
+            words: components["schemas"]["PublicVocabulary"];
+        };
+        PublicMenuPaused: {
+            /** @enum {string} */
+            state: "paused";
+            name: components["schemas"]["MenuWords"];
         };
         PublicTable: {
             restaurant_name: string;
@@ -13406,6 +13522,43 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    getPublicMenu: {
+        parameters: {
+            query?: {
+                /** @description The language to read besides English. A language the menu does not show gives English only. It is the only query parameter. */
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant's current address. It must be that of the request's host. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The menu, or that it is paused. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    "Cache-Control"?: "public, max-age=30";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicMenu"] | components["schemas"]["PublicMenuPaused"];
+                };
+            };
+            /** @description Unchanged since the ETag in If-None-Match. */
+            304: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getPublicTable: {

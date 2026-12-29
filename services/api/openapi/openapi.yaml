@@ -102,6 +102,8 @@ tags:
     description: "The kitchen screen: what is to make, and marking it (D-128, D-196). The kitchen's language is under tag tables."
   - name: "public-ordering"
     description: "What a guest at a table does, on the restaurant's host (test restaurants only)."
+  - name: "public-menu"
+    description: "The menu a restaurant has put live, read by anyone on the restaurant's host."
 paths:
   /health/live:
     get:
@@ -6463,6 +6465,51 @@ paths:
                   - properties:
                       code:
                         enum: ["not_staff", "version_conflict"]
+  /api/public/menus/{slug}:
+    parameters:
+      - name: "slug"
+        in: "path"
+        required: true
+        description: "The restaurant's current address. It must be that of the request's host."
+        schema:
+          type: "string"
+      - name: "locale"
+        in: "query"
+        required: false
+        description: "The language to read besides English. A language the menu does not show gives English only. It is the only query parameter."
+        schema:
+          type: "string"
+    get:
+      operationId: "getPublicMenu"
+      summary: "The public menu of the restaurant host"
+      description: "The live menu in English and one language, or the paused page's state and name. Another restaurant's address, an unknown one and a restaurant without a live menu are the same 404. The ETag covers the menu, the language and whether it is paused."
+      tags: ["public-menu"]
+      security: []
+      responses:
+        "200":
+          description: "The menu, or that it is paused."
+          headers:
+            ETag:
+              schema:
+                type: "string"
+            Cache-Control:
+              schema:
+                type: "string"
+                enum: ["public, max-age=30"]
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/PublicMenu"
+                  - $ref: "#/components/schemas/PublicMenuPaused"
+        "304":
+          description: "Unchanged since the ETag in If-None-Match."
+          headers:
+            ETag:
+              schema:
+                type: "string"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/public/tables/{code}:
     parameters:
       - name: "code"
@@ -9037,6 +9084,97 @@ components:
           type: "string"
         names:
           $ref: "#/components/schemas/Names"
+    PublicPicture:
+      type: "object"
+      additionalProperties: false
+      description: "The files {name}-{width}.webp and .jpg under /media/, for each of widths; width and height are those of the widest."
+      required: ["name", "widths", "width", "height"]
+      properties:
+        name: { type: "string" }
+        widths: { type: "array", items: { type: "integer" } }
+        width: { type: "integer" }
+        height: { type: "integer" }
+    PublicPrice:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "label", "amount_paise", "offer_paise"]
+      properties:
+        id: { type: "string", format: "uuid" }
+        label: { type: ["string", "null"] }
+        amount_paise: { type: "integer", format: "int64" }
+        offer_paise: { type: ["integer", "null"], format: "int64" }
+    PublicDish:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "descriptions", "portions", "ingredients", "photo", "available", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "prices", "cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"]
+      properties:
+        id: { type: "string", format: "uuid" }
+        names: { $ref: "#/components/schemas/MenuWords" }
+        descriptions: { $ref: "#/components/schemas/MenuWordsOrNull" }
+        portions: { $ref: "#/components/schemas/MenuWordsOrNull" }
+        ingredients: { type: "array", items: { $ref: "#/components/schemas/MenuWords" } }
+        photo: { oneOf: [{ $ref: "#/components/schemas/PublicPicture" }, { type: "null" }] }
+        available: { type: "boolean" }
+        dietary_class: { type: ["string", "null"], enum: ["veg", "non_veg", "egg", null] }
+        jain_friendly: { type: "boolean" }
+        vegan: { type: "boolean" }
+        allergen_state: { type: "string", enum: ["contains", "none_confirmed", "not_provided"] }
+        allergen_codes: { type: "array", items: { type: "string" } }
+        prices: { type: "array", items: { $ref: "#/components/schemas/PublicPrice" } }
+        cook_minutes: { type: ["integer", "null"] }
+        spice_level: { type: ["integer", "null"], minimum: 1 }
+        serves_min: { type: ["integer", "null"] }
+        serves_max: { type: ["integer", "null"] }
+        calories_kcal: { type: ["integer", "null"] }
+        highlight: { type: ["string", "null"], enum: ["bestseller", "top_pick", null] }
+        pairs_with: { type: "array", items: { type: "string", format: "uuid" } }
+    PublicCategory:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "dishes"]
+      properties:
+        id: { type: "string", format: "uuid" }
+        names: { $ref: "#/components/schemas/MenuWords" }
+        dishes: { type: "array", items: { $ref: "#/components/schemas/PublicDish" } }
+    PublicVocabulary:
+      type: "object"
+      additionalProperties: false
+      required: ["dietary", "dietary_attribute", "allergen"]
+      properties:
+        dietary: { type: "object", additionalProperties: { $ref: "#/components/schemas/MenuWords" } }
+        dietary_attribute: { type: "object", additionalProperties: { $ref: "#/components/schemas/MenuWords" } }
+        allergen: { type: "object", additionalProperties: { $ref: "#/components/schemas/MenuWords" } }
+    PublicMenu:
+      type: "object"
+      additionalProperties: false
+      required: ["state", "template", "main_colour", "accent_colour", "effects", "logo", "cover", "google_rating", "google_reviews", "name", "slogan", "description", "languages", "locality", "city", "tax_display", "categories", "price_labels", "words"]
+      properties:
+        state: { type: "string", enum: ["live"] }
+        template: { type: "string", enum: ["ember", "blossom"] }
+        main_colour: { type: "string" }
+        accent_colour: { type: "string" }
+        effects: { type: "boolean" }
+        logo: { oneOf: [{ $ref: "#/components/schemas/PublicPicture" }, { type: "null" }] }
+        cover: { oneOf: [{ $ref: "#/components/schemas/PublicPicture" }, { type: "null" }] }
+        google_rating: { type: "string" }
+        google_reviews: { type: "integer" }
+        name: { $ref: "#/components/schemas/MenuWords" }
+        slogan: { $ref: "#/components/schemas/MenuWordsOrNull" }
+        description: { $ref: "#/components/schemas/MenuWordsOrNull" }
+        languages: { type: "array", items: { type: "string", enum: ["en", "kn", "hi", "ta"] } }
+        locality: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        tax_display: { type: "string", enum: ["inclusive", "exclusive", "not_specified"] }
+        categories: { type: "array", items: { $ref: "#/components/schemas/PublicCategory" } }
+        price_labels: { type: "object", additionalProperties: { $ref: "#/components/schemas/MenuWords" } }
+        words: { $ref: "#/components/schemas/PublicVocabulary" }
+    PublicMenuPaused:
+      type: "object"
+      additionalProperties: false
+      required: ["state", "name"]
+      properties:
+        state: { type: "string", enum: ["paused"] }
+        name: { $ref: "#/components/schemas/MenuWords" }
     PublicTable:
       type: "object"
       additionalProperties: false

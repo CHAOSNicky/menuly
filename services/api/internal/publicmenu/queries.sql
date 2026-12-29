@@ -1,0 +1,8 @@
+-- name: PublicMenuOfSlug :one
+-- The restaurant whose current address is slug, with the document its public
+-- menu points to. Read as app_public, whose policy shows no other snapshot.
+SELECT r.status, s.document, s.sha256
+FROM restaurants r
+JOIN public_menus m ON m.restaurant_id = r.id
+JOIN public_snapshots s ON s.id = m.snapshot_id AND s.restaurant_id = m.restaurant_id
+WHERE r.slug = $1;

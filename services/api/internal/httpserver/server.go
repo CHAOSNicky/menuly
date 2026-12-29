@@ -32,6 +32,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/photos"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/publicmenu"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
@@ -224,6 +225,12 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	routes.Restaurant = authz.NewDinerRoutes(diners)
 	dinerRoutes(routes.Restaurant, &ordering.DinerHandlers{Service: orders.Service})
+	menus := &publicmenu.Handler{}
+	if d.Pools != nil {
+		menus.Public = d.Pools.Public
+	}
+	routes.Restaurant.Handle(http.MethodGet, "/api/public/menus/{slug}", authz.Rule{Access: authz.PublicMenu,
+		Reason: "anyone reads the public menu of the restaurant host"}, menus)
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
