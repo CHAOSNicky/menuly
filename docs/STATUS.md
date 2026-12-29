@@ -22,7 +22,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Branding and menu designs** (Session 1): the plan is approved and the build has started. Both menu designs, more dish details and Menuly's brand on the dashboards.
+**Branding and menu designs** (Session 1): the build is done; review and close is next. Both menu designs, more dish details and Menuly's brand on the dashboards.
 
 **Next:** Publishing (Session 1). Each task needs the founder's go-ahead.
 

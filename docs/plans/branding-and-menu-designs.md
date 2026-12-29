@@ -2,12 +2,16 @@
 
 ## Now
 
-- **Phase:** Review and close. The build (Tasks 1 to 10) is done.
-- **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
-- **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there.
-- **Allowed by the founder on 2026-12-29:** `impeccable.style` in the cloud environment. Review and close reads Impeccable's skills there before installing them at project scope, with telemetry off (doc 13 §6), then runs its `critique` and `audit` on the dashboards.
-- **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
-- **Next action:** Review and close, on Opus 5.6 at effort `medium`: `spec-reviewer`, `security-reviewer`, `/code-review`, fixes, `make check`, documents and `docs/STATUS.md`. The pull request's text tells Session 2 that `packages/ordering` changed its look.
+- **Done:** the build (Tasks 1 to 10), pushed. The founder's decisions are D-190 to D-195. `impeccable.style` is allowed in the cloud environment (2026-12-29).
+- **In progress:** Review and close, not started.
+- **Questions for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). Nothing waits for the answer.
+- **Traps:**
+  - The design archives and brand pictures are not in the repository (real names and photos). Ask the founder to attach them again only to compare looks.
+  - Browser journeys without Docker: PostgreSQL 16 on port 5432, the `menuly.localhost` names in `/etc/hosts`, a Mailpit built outside the repository, Chromium only. A full run takes about 10 minutes.
+  - The database tests of `make check`: PostgreSQL 17 in Docker on port 5433 and `scripts/seaweedfs.sh run`.
+  - Below 900 px a journey opens the sidebar first (`sidebar()` in `e2e/lib/ui.ts`).
+- **Review list:** `spec-reviewer` and `security-reviewer` (uploads, tenant isolation, picture links), both without a model; `/code-review`; Impeccable (read its skills, install at project scope with telemetry off, `critique` and `audit` on the dashboards, doc 13 §6); fixes; `make check`; documents and `docs/STATUS.md`. The pull request's text tells Session 2 that `packages/ordering` changed its look.
+- **Next action:** Review and close, on Opus 5.6 at effort `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -389,3 +393,13 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - The phone preview stands beside the Menu page of both dashboards and is read again after each change there.
 - The first table is chosen until another is tapped.
 - The schedule puts Paid add-ons in Session 2 after the working version and Diner ratings in Session 1: the working version moves to about 23 January and six spare days remain.
+
+### Proposed rule, for the founder to approve (doc 13 §8)
+
+- Twice a style in `menu-render` reached an element it was not written for (a design sheet without its scope; a new mark with the veg symbol's class). Proposed line in `.claude/rules/frontend.md`: "After a change in `packages/menu-render`, run `menu-designs.spec.ts`; search for a new class name before using it."
+
+### Not run
+
+- Firefox and WebKit, in any browser check.
+- The whole journey set after the last three small changes of the build (the dish switch's version, the empty-picture drawing, the wrapped dish state). `pnpm check` and the unit tests cover them.
+- A comparison of the locked pictures on CI's Chromium.
