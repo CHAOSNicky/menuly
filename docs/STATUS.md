@@ -22,7 +22,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Branding and menu designs** (Session 1): built and reviewed; the pull request opens when the founder asks. Both menu designs, more dish details and Menuly's brand on the dashboards. The pull request's text tells Session 2 that `packages/ordering` and the shared buttons, ticks and fields of `packages/dashboard-shell` changed their look. Not run: the browser checks in Firefox and WebKit, which CI runs.
+**Branding and menu designs** (Session 1): built and reviewed; its pull request is open and waits for its checks and the founder's merge. Both menu designs, more dish details and Menuly's brand on the dashboards. For Session 2: `packages/ordering` and the shared buttons, ticks and fields of `packages/dashboard-shell` changed their look. Not run: the browser checks in Firefox and WebKit, which CI runs.
 
 **Next:** Publishing (Session 1). Each task needs the founder's go-ahead.
 
