@@ -18,12 +18,11 @@ The only place that records status; every other file links here. Decisions and g
 - AI menu reader, merged on 2026-12-24 (pull request 35)
 - Four languages, merged on 2026-12-25 (pull request 41)
 - Photos, merged on 2026-12-28 (pull request 42)
+- Tables and ordering, merged on 2026-12-28 (pull request 44); closing a table is not yet tried on real phones
 
 ## Current task
 
-**Tables and ordering** (Session 2): built and reviewed; the pull request is open. It waits for the founder to check closing a table, then to merge.
-
-**Next:** Branding and menu designs (Session 1), which needs the screenshots of the first design. Each task needs the founder's go-ahead.
+**Next:** Branding and menu designs (Session 1), which needs the screenshots of the first design; Kitchen screen (Session 2). Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 

@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Review and close. The pull request is open. One check is left before the merge: closing a table (Exit check).
-- **Next action:** the founder checks closing a table, by the steps in [`dev/trial/README.md`](../../dev/trial/README.md), then merges.
-- **Founder's trial (26 December, before `main` was merged in):** on a Windows laptop with Docker Desktop and two real phones, the first order with the PIN and the second phone at the same table worked. Closing a table: not yet checked.
+- **Phase:** Finished. Merged to `main` on 2026-12-28 (pull request 44).
+- **Next action:** none needed for the next task. Closing a table can be tried on real phones at any time, by the steps in [`dev/trial/README.md`](../../dev/trial/README.md).
+- **Founder's trial (26 December, before `main` was merged in):** on a Windows laptop with Docker Desktop and two real phones, the first order with the PIN and the second phone at the same table worked. Closing a table: not tried by the founder; the automated tests close a table and check that the next guests see nothing of the last ones.
 - **Migrations:** 00043 to 00045, above `main`'s highest (00028).
-- **Checks (with `main`, Photos included, merged in):** `make check` passed; the 70 Playwright journeys passed in Chromium, desktop and 360 px; `make migrate` and `make rlscheck` passed on a fresh database. Firefox and WebKit: not run here; CI runs them on the pull request.
+- **Checks (with `main`, Photos included, merged in):** `make check` passed; the 70 Playwright journeys passed in Chromium, desktop and 360 px; `make migrate` and `make rlscheck` passed on a fresh database. CI on the pull request passed, Firefox and WebKit included.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -325,7 +325,7 @@ Where the lines start:
 - After closing, the next guests see nothing of the last ones.
 - A repeated send creates one order; another restaurant's table is 404.
 - A new delivery app is added as a row, without a schema change.
-- The founder has tried it with two phones and a laptop. Done on 26 December, closing a table still to be checked (Now).
+- The founder has tried it with two phones and a laptop. Done on 26 December; closing a table was not part of it (Now).
 
 ## Evidence
 
