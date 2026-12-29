@@ -1,4 +1,5 @@
 import { MenuApproval } from "@menuly/approvals";
+import { MenuState } from "@menuly/publishing";
 import { useT } from "@menuly/i18n";
 import { useRestaurant } from "./RestaurantRoute";
 
@@ -14,6 +15,8 @@ export function ApprovalRoute() {
         key={restaurant.id}
         rid={restaurant.id}
         itemPath={(iid) => `/r/${restaurant.id}/menu/items/${iid}`}
+        // The approval publishes the menu: it goes live within seconds (D-42).
+        published={<MenuState rid={restaurant.id} publicUrl={restaurant.public_url} />}
       />
     </>
   );

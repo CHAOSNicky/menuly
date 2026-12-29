@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
+import { ReadOnlyContext } from "@menuly/dashboard-shell";
 import { sessionOf } from "@menuly/dashboard-shell/testing";
 import { LiveOrders } from "./LiveOrders";
 import { useFeed } from "./useFeed";
@@ -365,5 +366,41 @@ describe("useFeed", () => {
     rerender();
     rerender();
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A read-only restaurant only ends what is open (D-31): the server refuses the rest.
+describe("a read-only restaurant's live orders", () => {
+  it("offers confirming and closing, and nothing new", async () => {
+    const connected = phone({ state: "connected" });
+    const { client } = scripted({
+      "GET /api/auth/session": sessionOf({ kind: "restaurant" }),
+      [LIVE]: {
+        body: view({
+          orders: [order({ lines: [line({ state: "waiting_for_staff" })] })],
+          tables: [
+            table({
+              phones: [connected, phone({ id: "other" })],
+              visit: { opened_at: "2026-01-01T10:00:00Z" },
+            } as never),
+          ],
+          calls: [call()],
+        }),
+      },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <ReadOnlyContext.Provider value={true}>
+          <LiveOrders rid={rid} pollMs={20} beeper={newBeeper()} />
+        </ReadOnlyContext.Provider>
+      </AuthGate>,
+      "/",
+    );
+    expect(await screen.findByRole("button", { name: "Confirm" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Close table" })).toBeDefined();
+    for (const name of [/remove/i, /make main/i, /clear/i, /PIN/i]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

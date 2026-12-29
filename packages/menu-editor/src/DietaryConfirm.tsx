@@ -4,7 +4,7 @@ import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { istToIso } from "@menuly/approvals";
-import { outcome } from "@menuly/dashboard-shell";
+import { outcome, useReadOnly } from "@menuly/dashboard-shell";
 import type { MenuApiKind } from "./menuApi";
 
 type Waiting = components["schemas"]["DietaryWaiting"];
@@ -20,6 +20,7 @@ const BATCH = 300;
 export function DietaryConfirm({ api, rid }: { api: MenuApiKind; rid: string }) {
   const t = useT();
   const { client } = useAuth();
+  const readOnly = useReadOnly() && api === "restaurant";
   const admin = api === "admin";
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [tick, setTick] = useState(0);
@@ -204,18 +205,20 @@ export function DietaryConfirm({ api, rid }: { api: MenuApiKind; rid: string }) 
               />
               {t("dietary.select", { name: w.name })}
             </label>
-            <button
-              type="button"
-              className="auth-link-button"
-              disabled={busy}
-              onClick={() => void confirm([w])}
-            >
-              {t("dietary.confirm_one", { name: w.name })}
-            </button>
+            {readOnly ? null : (
+              <button
+                type="button"
+                className="auth-link-button"
+                disabled={busy}
+                onClick={() => void confirm([w])}
+              >
+                {t("dietary.confirm_one", { name: w.name })}
+              </button>
+            )}
           </li>
         ))}
       </ul>
-      {load.waiting.length > 0 ? (
+      {load.waiting.length > 0 && !readOnly ? (
         <div className="menu-actions">
           <button
             type="button"

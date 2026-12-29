@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { useAuth } from "@menuly/auth-ui";
+import { useReadOnly } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import { Kitchen, LiveOrders, OrderingSettings, Tables, TakeOrder } from "@menuly/ordering";
 import { useRestaurant } from "./RestaurantRoute";
@@ -8,11 +9,16 @@ import { useRestaurant } from "./RestaurantRoute";
 export function OrdersRoute() {
   const t = useT();
   const restaurant = useRestaurant();
+  const readOnly = useReadOnly();
   return (
     <LiveOrders
       key={restaurant.id}
       rid={restaurant.id}
-      takeOrder={<Link to={`/r/${restaurant.id}/orders/new`}>{t("ordering.take.title")}</Link>}
+      takeOrder={
+        readOnly ? undefined : (
+          <Link to={`/r/${restaurant.id}/orders/new`}>{t("ordering.take.title")}</Link>
+        )
+      }
     />
   );
 }
@@ -39,6 +45,15 @@ export function KitchenRoute() {
 export function TakeOrderRoute() {
   const t = useT();
   const restaurant = useRestaurant();
+  const readOnly = useReadOnly();
+  // A new order is refused; the line at the top says what can still be done.
+  if (readOnly) {
+    return (
+      <p>
+        <Link to={`/r/${restaurant.id}/orders`}>{t("ordering.take.back")}</Link>
+      </p>
+    );
+  }
   return (
     <TakeOrder
       key={restaurant.id}
@@ -58,6 +73,7 @@ export function TablesRoute() {
   const t = useT();
   const restaurant = useRestaurant();
   const { state } = useAuth();
+  const readOnly = useReadOnly();
   const canSetCancelRule =
     state.status === "signed_in" &&
     state.session.memberships.some(
@@ -67,11 +83,12 @@ export function TablesRoute() {
   return (
     <>
       <h1>{restaurant.display_name}</h1>
-      <Tables key={`t${restaurant.id}`} rid={restaurant.id} api="restaurant" />
+      <Tables key={`t${restaurant.id}`} rid={restaurant.id} api="restaurant" locked={readOnly} />
       <OrderingSettings
         key={`s${restaurant.id}`}
         rid={restaurant.id}
         api="restaurant"
+        locked={readOnly}
         canSetCancelRule={canSetCancelRule}
         taxLink={<Link to={`/r/${restaurant.id}/menu/settings`}>{t("menu.link.settings")}</Link>}
       />

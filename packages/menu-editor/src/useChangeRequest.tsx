@@ -4,7 +4,7 @@ import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, useAuth } from "@menuly/auth-ui";
 import { formatIst, istToIso } from "@menuly/approvals";
-import { outcome } from "@menuly/dashboard-shell";
+import { outcome, useReadOnly } from "@menuly/dashboard-shell";
 import type { components } from "@menuly/api-client";
 import type { Menu, MenuApiKind } from "./menuApi";
 import { FileField, uploading } from "./FileField";
@@ -34,6 +34,7 @@ export function useChangeRequest(
   const t = useT();
   const { locale } = useLocale();
   const { client } = useAuth();
+  const readOnly = useReadOnly();
   const needed = api === "admin" && onboarding === "ended";
   const [load, setLoad] = useState<
     { status: "loading" } | { status: "error" } | { status: "ready"; current: ChangeRecord | null }
@@ -70,6 +71,8 @@ export function useChangeRequest(
     };
   }, [client, rid, needed, tick]);
 
+  // The restaurant's own screens offer no Save while it is read-only.
+  if (api === "restaurant" && readOnly) return { locked: true, requestId: null, bar: null };
   if (api === "admin" && onboarding === "waiting") {
     return {
       locked: true,

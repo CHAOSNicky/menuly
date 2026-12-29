@@ -305,6 +305,9 @@ func TestPriceAtOrBelowOffer(t *testing.T) {
 		if list, ok := got["offers_off"].([]any); !ok || !slices.Equal(list, off) {
 			t.Errorf("price %d: offers_off %v, want %v", paise, got["offers_off"], off)
 		}
+		if list, ok := got["offers_gone"].([]any); !ok || len(list) != 0 {
+			t.Errorf("price %d: offers_gone %v, want none", paise, got["offers_gone"])
+		}
 		a.render(restA)
 	}
 	price(8000, []any{idli.String()})
@@ -628,7 +631,7 @@ func TestSnapshotCleanupGoesOnAfterOneFails(t *testing.T) {
 	}
 }
 
-// An offer whose price is gone is not shown either, and the answer says so.
+// An offer whose price is gone is not shown either, and the answer says why.
 func TestPriceWithoutTheOfferEntry(t *testing.T) {
 	t.Parallel()
 	a := newAPIEnv(t)
@@ -650,8 +653,11 @@ func TestPriceWithoutTheOfferEntry(t *testing.T) {
 		version := a.count(`SELECT version FROM menu_items WHERE id = $1`, idli)
 		got := a.expect(a.owner, http.MethodPut, path+"/prices",
 			map[string]any{"price_mode": c.mode, "prices": c.prices, "version": version}, http.StatusOK, "")
-		if list, ok := got["offers_off"].([]any); !ok || !slices.Equal(list, []any{idli.String()}) {
-			t.Errorf("%s: offers_off %v", c.name, got["offers_off"])
+		if list, ok := got["offers_gone"].([]any); !ok || !slices.Equal(list, []any{idli.String()}) {
+			t.Errorf("%s: offers_gone %v", c.name, got["offers_gone"])
+		}
+		if list, ok := got["offers_off"].([]any); !ok || len(list) != 0 {
+			t.Errorf("%s: offers_off %v, want none", c.name, got["offers_off"])
 		}
 	}
 }

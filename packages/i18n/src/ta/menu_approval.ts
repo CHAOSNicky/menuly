@@ -10,13 +10,13 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.tick": "இந்த விவரங்கள் சரி: {name}",
   "menu_approval.unconfirmed":
     "உணவு வகை, ஒவ்வாமை விவரங்கள் உறுதி செய்யப்படாத உணவுகளின் எண்ணிக்கை: {n}. பின்னர் உறுதி செய்யலாம்.",
-  "menu_approval.approve": "மெனுவை ஒப்புக்கொள்",
+  "menu_approval.approve": "ஒப்புக்கொண்டு வெளியிடு",
   "menu_approval.changes": "மாற்றங்களைக் கேள்",
   "menu_approval.comment": "கருத்து: {name}",
   "menu_approval.add_comment": "கருத்தைச் சேர்: {name}",
   "menu_approval.comment_needed": "குறைந்தது ஓர் உணவு, படம் அல்லது மொழிபெயர்ப்பில் கருத்து எழுதவும்.",
   "menu_approval.correct": "நீங்களே திருத்துங்கள்: {name}",
-  "menu_approval.approved": "மெனு ஒப்புக்கொள்ளப்பட்டது. இன்னும் நேரலையில் இல்லை.",
+  "menu_approval.approved": "மெனு ஒப்புக்கொள்ளப்பட்டது.",
   "menu_approval.sent_back": "உங்கள் கருத்துகள் அனுப்பப்பட்டன. Menuly மெனுவைத் திருத்தி மீண்டும் அனுப்பும்.",
   "menu_approval.changed":
     "நீங்கள் பார்க்கும்போது மெனு மாறியது. மீண்டும் காட்டப்படுகிறது; மறுபடி சரிபார்க்கவும்.",

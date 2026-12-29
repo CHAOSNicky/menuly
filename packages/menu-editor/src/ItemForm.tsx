@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { components } from "@menuly/api-client";
+import { useReadOnly } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, useAuth } from "@menuly/auth-ui";
@@ -252,6 +253,7 @@ function ItemFormBody({
   const t = useT();
   const { client } = useAuth();
   const can = useCan(api, rid);
+  const readOnly = useReadOnly() && api === "restaurant";
   const request = useChangeRequest(api, rid, menu.onboarding);
   const calls = menuApi(client, api, rid, request.requestId);
   // The form starts from the open revision, otherwise from the approved one.
@@ -770,7 +772,7 @@ function ItemFormBody({
             />
           ) : null}
         </>
-      ) : (
+      ) : readOnly ? null : (
         <p role="alert" className="auth-error">
           {t("item.error.forbidden")}
         </p>

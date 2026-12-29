@@ -183,7 +183,7 @@ test("onboarding-approval", async ({ page }) => {
   await clearMail();
   await page.getByLabel("Amount in rupees for price 1").fill("35");
   await page.getByRole("button", { name: en["prices.save"] }).click();
-  await expect(page.getByText(en["prices.saved"])).toBeVisible();
+  await expect(page.getByText(en["save.live"])).toBeVisible();
   await expectAccessible(page);
 
   // A later photo goes on a request of its own, whose proof is a screenshot.

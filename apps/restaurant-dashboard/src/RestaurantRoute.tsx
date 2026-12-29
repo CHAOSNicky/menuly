@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Navigate, useParams } from "react-router";
 import { useT } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
+import { ReadOnlyContext } from "@menuly/dashboard-shell";
 import type { components } from "@menuly/api-client";
 
 export type Restaurant = components["schemas"]["RestaurantForMember"];
@@ -26,17 +27,33 @@ export function useRestaurant(): Restaurant {
 // membership, or no such restaurant) or a closed dashboard (403 `restaurant_access_closed`)
 // reads the session again, so the stale membership is gone, and sends the user to the start
 // page with a notice; never a blank screen or another restaurant's data (T6 review focus 5).
-export function RestaurantRoute({ children }: { children: ReactNode }) {
+// A read-only restaurant (D-31) is told so at the top, in words for the screen: `finish` on
+// the order screens, `none` where nothing is refused.
+export function RestaurantRoute({
+  children,
+  readOnlyLine = "all",
+}: {
+  children: ReactNode;
+  readOnlyLine?: "all" | "finish" | "none";
+}) {
   const { rid } = useParams();
   // Keyed by the path's restaurant, so a switch never shows the previous one's data.
   return (
-    <OpenRestaurant key={rid} rid={rid ?? ""}>
+    <OpenRestaurant key={rid} rid={rid ?? ""} readOnlyLine={readOnlyLine}>
       {children}
     </OpenRestaurant>
   );
 }
 
-function OpenRestaurant({ rid, children }: { rid: string; children: ReactNode }) {
+function OpenRestaurant({
+  rid,
+  children,
+  readOnlyLine,
+}: {
+  rid: string;
+  children: ReactNode;
+  readOnlyLine: "all" | "finish" | "none";
+}) {
   const t = useT();
   const { client, refresh } = useAuth();
   const [state, setState] = useState<State>({ status: "loading" });
@@ -89,7 +106,17 @@ function OpenRestaurant({ rid, children }: { rid: string; children: ReactNode })
       </>
     );
   }
+  const readOnly = state.restaurant.dashboard_access === "read_only";
   return (
-    <RestaurantContext.Provider value={state.restaurant}>{children}</RestaurantContext.Provider>
+    <RestaurantContext.Provider value={state.restaurant}>
+      <ReadOnlyContext.Provider value={readOnly}>
+        {readOnly && readOnlyLine !== "none" ? (
+          <p role="status" className="shell-notice">
+            {t(readOnlyLine === "finish" ? "restaurant.read_only_orders" : "restaurant.read_only")}
+          </p>
+        ) : null}
+        {children}
+      </ReadOnlyContext.Provider>
+    </RestaurantContext.Provider>
   );
 }

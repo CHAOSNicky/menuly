@@ -1,4 +1,5 @@
 import { useAuth } from "@menuly/auth-ui";
+import { useReadOnly } from "@menuly/dashboard-shell";
 import type { MenuApiKind } from "./menuApi";
 
 // What a person may do on the menu screens. Each action is held through one capability of
@@ -37,7 +38,9 @@ export function useCan(
   rid: string,
 ): (action: Action | "edit_content" | "create_item" | "photo") => boolean {
   const { state } = useAuth();
-  if (state.status !== "signed_in") return () => false;
+  const readOnly = useReadOnly();
+  // A read-only restaurant changes nothing (D-31); the team's screens are not its own.
+  if (state.status !== "signed_in" || (api === "restaurant" && readOnly)) return () => false;
   const { session } = state;
   const held = (capability: string | null | undefined): boolean =>
     capability != null &&

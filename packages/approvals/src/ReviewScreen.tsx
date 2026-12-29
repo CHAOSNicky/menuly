@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "@menuly/auth-ui";
+import { useReadOnly } from "@menuly/dashboard-shell";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { approvalsApi } from "./approvalsApi";
@@ -105,8 +106,10 @@ export function ReviewScreen({
   const translating = Boolean(request?.locale);
   const session = state.status === "signed_in" ? state.session : null;
   const member = session?.memberships.find((m) => m.restaurant_id === rid)?.capabilities ?? [];
+  const readOnly = useReadOnly();
   const deciding =
     !admin &&
+    !readOnly &&
     request?.state === "sent_to_owner" &&
     (!translating || member.includes("translation.approve"));
   useEffect(() => {

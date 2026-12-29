@@ -192,6 +192,7 @@ describe("item form", () => {
                 },
               ],
               offers_off: [],
+              offers_gone: [],
             },
           };
         },

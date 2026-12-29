@@ -2227,30 +2227,36 @@ func (q *Queries) NextRevisionNo(ctx context.Context, arg NextRevisionNoParams) 
 	return revision_no, err
 }
 
-const offerNotBelowPrice = `-- name: OfferNotBelowPrice :one
-SELECT EXISTS (
-  SELECT 1 FROM menu_items i
+const offersNotShown = `-- name: OffersNotShown :one
+SELECT coalesce(bool_or(e.id IS NOT NULL), false)::boolean AS not_below_price,
+       coalesce(bool_or(e.id IS NULL), false)::boolean AS price_gone
+  FROM menu_items i
   JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
   JOIN menu_item_revision_offers o ON o.restaurant_id = r.restaurant_id AND o.revision_id = r.id
   LEFT JOIN menu_item_price_entries e ON e.restaurant_id = i.restaurant_id AND e.item_id = i.id AND e.id = o.price_entry_id
   WHERE i.restaurant_id = $1 AND i.id = $2
     AND (e.id IS NULL OR o.offer_amount_paise >= e.amount_paise)
-    AND (r.offer_valid_to IS NULL OR r.offer_valid_to > $3::timestamptz))
+    AND (r.offer_valid_to IS NULL OR r.offer_valid_to > $3::timestamptz)
 `
 
-type OfferNotBelowPriceParams struct {
+type OffersNotShownParams struct {
 	RestaurantID uuid.UUID
 	ItemID       uuid.UUID
 	Now          pgtype.Timestamptz
 }
 
-// Whether an approved offer of the dish that has not ended is not below its
-// price entry, or that entry is gone, and so is not shown to diners.
-func (q *Queries) OfferNotBelowPrice(ctx context.Context, arg OfferNotBelowPriceParams) (bool, error) {
-	row := q.db.QueryRow(ctx, offerNotBelowPrice, arg.RestaurantID, arg.ItemID, arg.Now)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+type OffersNotShownRow struct {
+	NotBelowPrice bool
+	PriceGone     bool
+}
+
+// Which approved offers of the dish that have not ended are not shown to
+// diners: one that is not below its price entry, or one whose entry is gone.
+func (q *Queries) OffersNotShown(ctx context.Context, arg OffersNotShownParams) (OffersNotShownRow, error) {
+	row := q.db.QueryRow(ctx, offersNotShown, arg.RestaurantID, arg.ItemID, arg.Now)
+	var i OffersNotShownRow
+	err := row.Scan(&i.NotBelowPrice, &i.PriceGone)
+	return i, err
 }
 
 const onboardingRestaurant = `-- name: OnboardingRestaurant :one

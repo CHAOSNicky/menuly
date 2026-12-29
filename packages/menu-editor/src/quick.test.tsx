@@ -105,6 +105,7 @@ describe("quick screen", () => {
           price_mode: "listed",
           prices: [{ id: id(300), label_code: null, label_custom: null, amount_paise: 2000 }],
           offers_off: [],
+          offers_gone: [],
         },
       },
     });
@@ -129,6 +130,7 @@ describe("quick screen", () => {
           price_mode: "listed",
           prices: [{ id: id(300), label_code: null, label_custom: null, amount_paise: 2000 }],
           offers_off: [item.coffee],
+          offers_gone: [],
         },
       },
     });
@@ -209,6 +211,7 @@ describe("quick screen", () => {
           price_mode: "listed",
           prices: [{ id: "x", label_code: null, label_custom: null, amount_paise: 3500 }],
           offers_off: [],
+          offers_gone: [],
         },
       },
     });

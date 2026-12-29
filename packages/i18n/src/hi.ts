@@ -40,6 +40,7 @@ import { kitchen } from "./hi/kitchen";
 import { tables } from "./hi/tables";
 import { photo } from "./hi/photo";
 import { upload } from "./hi/upload";
+import { publishing } from "./hi/publishing";
 
 export const hi: Record<keyof typeof en, string> = {
   ...language,
@@ -82,4 +83,5 @@ export const hi: Record<keyof typeof en, string> = {
   ...tables,
   ...photo,
   ...upload,
+  ...publishing,
 };

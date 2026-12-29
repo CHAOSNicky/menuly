@@ -1,6 +1,7 @@
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { useT } from "@menuly/i18n";
 import type { MenuApiKind } from "@menuly/menu-editor";
+import type { MenuPreview as MenuPreviewBody } from "./previewView";
 
 // The menu designs and their fonts load only when one of these pages is opened.
 const Branding = lazy(async () => ({
@@ -11,6 +12,17 @@ const Preview = lazy(async () => ({ default: (await import("./PreviewScreen")).P
 const Beside = lazy(async () => ({
   default: (await import("./PreviewScreen")).PreviewBeside,
 }));
+
+const Shown = lazy(async () => ({ default: (await import("./PreviewScreen")).ShownPreview }));
+
+// A menu the API sent, as its design draws it: the one to be published, or an earlier version.
+export function ShownMenu(props: { menu: MenuPreviewBody; base: string }) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Shown {...props} />
+    </Suspense>
+  );
+}
 
 // Where a phone fits beside a page.
 const WIDE = "(min-width: 75rem)";

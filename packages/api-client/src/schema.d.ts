@@ -7248,12 +7248,10 @@ export interface components {
             version: number;
         };
         PriceUpdateResult: {
-            /**
-             * @description The dish, when an approved offer of it that has not ended is not below its price, or the price the offer is
-             *     on is gone (removed, or price on request): the price is saved and the offer is not shown to diners. An offer
-             *     that is not below its price shows again when the price rises. Otherwise empty.
-             */
+            /** @description The dish, when an approved offer of it that has not ended is not below its price: the price is saved and the offer is not shown to diners until the price rises. Otherwise empty. */
             offers_off: string[];
+            /** @description The dish, when the price an approved offer of it that has not ended is on is gone (removed, or price on request): the offer is not shown to diners. Otherwise empty. */
+            offers_gone: string[];
             version: number;
             /** @enum {string} */
             price_mode: "listed" | "on_request";

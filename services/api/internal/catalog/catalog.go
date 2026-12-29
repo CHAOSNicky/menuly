@@ -192,6 +192,7 @@ type MenuItem struct {
 	Approved           *content.Approved // the approved revision, nil without one or for a role that does not edit drafts
 	Photo              *content.Photo    // the photo the dish shows, nil without one or for a role that may not open it
 	OffersOff          bool              // after a price Save: an approved offer is not below its price, so it is not shown
+	OffersGone         bool              // after a price Save: the price an approved offer is on is gone, so it is not shown
 }
 
 // Menu reads the menu of restaurant rid in a fixed number of queries

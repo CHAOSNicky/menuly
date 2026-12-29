@@ -12,10 +12,12 @@ export const restaurant: Record<keyof typeof english, string> = {
   "restaurant.load_failed": "உணவகத்தை ஏற்ற முடியவில்லை.",
   "restaurant.home.address": "பொது மெனு முகவரி",
   "restaurant.home.status": "நிலை",
-  "restaurant.home.read_only":
-    "இந்த உணவகத்தின் டாஷ்போர்டு படிக்க மட்டுமே. எல்லாவற்றையும் பார்க்கலாம், மாற்ற முடியாது.",
   "restaurant.status.onboarding": "அமைக்கப்படுகிறது",
   "restaurant.status.active": "செயலில்",
   "restaurant.status.paused": "இடைநிறுத்தப்பட்டது",
   "restaurant.status.churned": "மூடப்பட்டது",
+  "restaurant.read_only":
+    "உங்கள் மெனு நிறுத்தப்பட்டுள்ளது, எதையும் மாற்ற முடியாது. மீண்டும் இயக்க Menuly-க்குத் தெரிவிக்கவும்.",
+  "restaurant.read_only_orders":
+    "உங்கள் மெனு நிறுத்தப்பட்டுள்ளது. திறந்த ஆர்டர்களை முடிக்கலாம், புதியவற்றை எடுக்க முடியாது. மீண்டும் இயக்க Menuly-க்குத் தெரிவிக்கவும்.",
 };

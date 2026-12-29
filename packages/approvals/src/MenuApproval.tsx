@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { components } from "@menuly/api-client";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { outcome, PhotoPicture } from "@menuly/dashboard-shell";
+import { outcome, PhotoPicture, useReadOnly } from "@menuly/dashboard-shell";
 import { BrandingSection } from "./BrandingSection";
 import { formatIst, formatRupees } from "./format";
 import { DETAIL_ROWS, detailValue } from "./dishDetails";
@@ -27,9 +28,12 @@ const MAX_COMMENT = 1000;
 export function MenuApproval({
   rid,
   itemPath,
+  published,
 }: {
   rid: string;
   itemPath: (iid: string) => string;
+  // Shown under the answer to an approval: where the menu stands now.
+  published?: ReactNode;
 }) {
   const t = useT();
   const { client } = useAuth();
@@ -67,9 +71,12 @@ export function MenuApproval({
 
   if (done) {
     return (
-      <p role="status" className="shell-ok">
-        {t(done)}
-      </p>
+      <>
+        <p role="status" className="shell-ok">
+          {t(done)}
+        </p>
+        {done === "menu_approval.approved" ? published : null}
+      </>
     );
   }
   return (
@@ -128,6 +135,7 @@ function Menu({
 }) {
   const t = useT();
   const { client, state } = useAuth();
+  const readOnly = useReadOnly();
   const capabilities =
     state.status === "signed_in"
       ? (state.session.memberships.find((m) => m.restaurant_id === rid)?.capabilities ?? [])
@@ -159,7 +167,7 @@ function Menu({
   // The same tick covers a logo or cover that waits in it.
   const look = approval.branding;
   const picturesWait = mayConfirmPhotos && !!look?.target_id && !!(look.logo ?? look.cover);
-  const tickAsked = photosWait || picturesWait;
+  const tickAsked = !readOnly && (photosWait || picturesWait);
   const tickLabel: MessageKey =
     photosWait && picturesWait
       ? "menu_approval.photos_and_pictures_tick"
@@ -360,14 +368,21 @@ function Menu({
           ) : null}
         </div>
       ) : null}
-      <div className="menu-actions">
-        <button type="button" className="auth-primary" disabled={busy} onClick={approve}>
-          {t("menu_approval.approve")}
-        </button>
-        <button type="button" className="auth-link-button" disabled={busy} onClick={askForChanges}>
-          {t("menu_approval.changes")}
-        </button>
-      </div>
+      {readOnly ? null : (
+        <div className="menu-actions">
+          <button type="button" className="auth-primary" disabled={busy} onClick={approve}>
+            {t("menu_approval.approve")}
+          </button>
+          <button
+            type="button"
+            className="auth-link-button"
+            disabled={busy}
+            onClick={askForChanges}
+          >
+            {t("menu_approval.changes")}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -396,9 +411,9 @@ function DishRow({
   itemPath: (iid: string) => string;
   ticked: boolean;
   onTick: ((on: boolean) => void) | undefined;
-  comment: React.ReactNode;
-  translations: React.ReactNode;
-  photo: React.ReactNode;
+  comment: ReactNode;
+  translations: ReactNode;
+  photo: ReactNode;
 }) {
   const t = useT();
   const { locale } = useLocale();

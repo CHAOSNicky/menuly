@@ -9,7 +9,7 @@
 ## Now
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 9 (both dashboards show the trial and pause, and the team acts).
+- **Next action:** Build, Task 10 (the browser journeys, then the documents and the build-phase checks).
 - **Checks:** Tasks 1 to 8: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Tasks 1, 7 and 8; `pnpm check` passed in Tasks 5 to 7; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
 
 ## Global Constraints
@@ -319,9 +319,9 @@ In these trial reminders {date} is the day of the pause, as in the normal text, 
 
 **Consumes:** the routes above, `PreviewFrame`, `useChangeRequest`.
 
-- [ ] Failing tests: Publish shows the menu before the button is active, lists what is left out, sends the hash it showed and says so when the menu changed meanwhile; "going live" turns into the link without a reload, and into "It is taking longer than usual. Your menu is saved, and we keep trying." after 2 minutes; the start page shows each state and date (Staff see no trial date); the versions list says who, when and what, shows a preview and asks once more before going back, with the request recorded; pause asks for a reason; the paid-until date is confirmed in words; the trial-end field shows only on a test restaurant; every form keeps its input after an error; read-only restaurants show no active Save on the menu, quick, approval, translation, photo and branding screens (left by Login and roles, and Approvals).
-- [ ] Texts: "Publish"; "Diners see your menu as soon as you publish it."; "Your menu is live."; "Your menu is going live. This takes a few seconds."; "Menuly has paused your menu. You can still change it."; "Your trial ends on {date}."; "Your menu is paused, and nothing can be changed. Tell Menuly to switch it on again."; "Go back to this version?" / "The menu and the dashboard go back to {date}. Today's prices, sold-out marks and hidden dishes stay."
-- [ ] Axe at 360 px and desktop for each new screen. Commit, push.
+- [x] Failing tests: Publish shows the menu before the button is active, lists what is left out, sends the hash it showed and says so when the menu changed meanwhile; "going live" turns into the link without a reload, and into "It is taking longer than usual. Your menu is saved, and we keep trying." after 2 minutes; the start page shows each state and date (Staff see no trial date); the versions list says who, when and what, shows a preview and asks once more before going back, with the request recorded; pause asks for a reason; the paid-until date is confirmed in words; the trial-end field shows only on a test restaurant; every form keeps its input after an error; read-only restaurants show no active Save on the menu, quick, approval, translation, photo and branding screens (left by Login and roles, and Approvals).
+- [x] Texts: "Publish"; "Diners see your menu as soon as you publish it."; "Your menu is live."; "Your menu is going live. This takes a few seconds."; "Menuly has paused your menu. You can still change it."; "Your trial ends on {date}."; "Your menu is paused, and nothing can be changed. Tell Menuly to switch it on again."; "Go back to this version?" / "The menu and the dashboard go back to {date}. Today's prices, sold-out marks and hidden dishes stay."
+- [x] Axe at 360 px and desktop for each new screen. Commit, push.
 
 ### Task 10: Journeys and documents
 
@@ -408,3 +408,11 @@ In these trial reminders {date} is the day of the pause, as in the normal text, 
 - Migration 00060 changed: the one-notice-per-day rule leaves out Menuly's pause and resume, which are told each time.
 - `trial.expired` and `subscription.grace_ended` are recorded when the pause takes effect, in the same change as `menu.paused`. A restaurant has at most one active Owner, so each notice is one email.
 - After review (a fix round): Menuly's pause has its own reminder texts, "until" names the last full day, only the newest notice of a pause or resume is sent, a reminder whose date moved back is written again, the later of the paid time and a moved trial end gives the cause, and the job logs each failed restaurant. The new and corrected tests failed first; billing, notify, audit, migrations and the commands pass with `-race`, with `make go-lint`, `make sqlc-check` and `make secrets-scan`.
+
+**Task 9, screens:**
+
+- The Go tests for the removed-price reason failed first, then passed with the publishing, catalog and content tests; `make go-lint`, `make sqlc-check`, `make secrets-scan` and `pnpm check` passed. The screen component tests were written after the screens; the read-only tests were seen to fail with read-only switched off.
+- Chromium: the new and changed screens were opened at 360 px, tablet and desktop in the four languages with seeded data and looked at; nothing scrolled sideways, no page error, axe clean at 360 px and desktop (one label finding, fixed). All journeys passed (110, 34 skipped by their own settings), `onboarding-approval` after its price-saved message was brought up to Task 5's. Firefox and WebKit: not run.
+- A refused empty-menu approval was tried end to end: showing a dish again lets the approval publish.
+- `offers_gone` in the price answer names a dish whose offer is on a removed price; `offers_off` now means only an offer that is not below its price.
+- Read-only restaurants: the screens offer no change except finishing open orders. The Members and Role switches screens still show their buttons; the server refuses them.

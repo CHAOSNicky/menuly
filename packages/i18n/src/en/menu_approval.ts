@@ -8,13 +8,13 @@ export const menu_approval = {
   "menu_approval.tick": "These details are right: {name}",
   "menu_approval.unconfirmed":
     "Diet and allergen details of {n} dishes stay unconfirmed. You can confirm them later.",
-  "menu_approval.approve": "Approve the menu",
+  "menu_approval.approve": "Approve and publish",
   "menu_approval.changes": "Ask for changes",
   "menu_approval.comment": "Comment on {name}",
   "menu_approval.add_comment": "Add a comment on {name}",
   "menu_approval.comment_needed": "Write a comment on at least one dish, photo or translation.",
   "menu_approval.correct": "Correct it yourself: {name}",
-  "menu_approval.approved": "The menu is approved. It is not live yet.",
+  "menu_approval.approved": "The menu is approved.",
   "menu_approval.sent_back":
     "Your comments were sent. Menuly will correct the menu and send it again.",
   "menu_approval.changed":

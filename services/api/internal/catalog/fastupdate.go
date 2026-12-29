@@ -82,7 +82,7 @@ func sameEntry(e, s PriceEntry) bool {
 // offers key on (T8); an entry without an ID is new; a stored entry the
 // request does not list is deleted. An ID that is not this item's is 422
 // `prices[i].id: entry_unknown`. A price may fall to or below an offer: it is
-// saved, the offer stops showing and OffersOff tells the person. All of it is
+// saved, the offer stops showing and OffersOff (or OffersGone) tells the person. All of it is
 // one transaction, and the deferred trigger of the entry rules is the last
 // guard. A request that changes nothing returns the item as it is: no version,
 // no event. It does not touch the item's draft.
@@ -140,7 +140,7 @@ func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor,
 		if !changed {
 			live.Kind = ""
 			out = MenuItem{ID: iid, CategoryID: cur.CategoryID, PriceMode: cur.PriceMode, Prices: before, Version: cur.Version}
-			out.OffersOff, err = content.OfferNotBelowPrice(ctx, tx, rid, iid, s.now())
+			out.OffersOff, out.OffersGone, err = content.OffersNotShown(ctx, tx, rid, iid, s.now())
 			return err
 		}
 		keep := map[uuid.UUID]bool{}
@@ -177,7 +177,7 @@ func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor,
 			return fmt.Errorf("set price mode: %w", err)
 		}
 		out = MenuItem{ID: iid, CategoryID: cur.CategoryID, PriceMode: mode, Prices: after, Version: cur.Version + 1}
-		if out.OffersOff, err = content.OfferNotBelowPrice(ctx, tx, rid, iid, s.now()); err != nil {
+		if out.OffersOff, out.OffersGone, err = content.OffersNotShown(ctx, tx, rid, iid, s.now()); err != nil {
 			return err
 		}
 		published, err := publishing.Published(ctx, tx, rid, iid)

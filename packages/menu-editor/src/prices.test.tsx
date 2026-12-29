@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-type Saved = Outcome<{ offers_off: string[] }>;
+type Saved = Outcome<{ offers_off: string[]; offers_gone: string[] }>;
 const ok: Saved = { ok: true, status: 200, code: undefined, errors: undefined, data: undefined };
 const fail = (status: number, code?: string, errors?: Record<string, string>): Saved => ({
   ok: false,

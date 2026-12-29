@@ -11,10 +11,12 @@ export const restaurant: Record<keyof typeof english, string> = {
   "restaurant.load_failed": "रेस्तराँ लोड नहीं हो सका।",
   "restaurant.home.address": "सार्वजनिक मेनू का पता",
   "restaurant.home.status": "स्थिति",
-  "restaurant.home.read_only":
-    "इस रेस्तराँ का डैशबोर्ड सिर्फ़ पढ़ने के लिए है। आप सब देख सकते हैं, पर बदल नहीं सकते।",
   "restaurant.status.onboarding": "तैयार किया जा रहा है",
   "restaurant.status.active": "चालू",
   "restaurant.status.paused": "रोका गया",
   "restaurant.status.churned": "बंद",
+  "restaurant.read_only":
+    "आपका मेनू रुका हुआ है, और कुछ भी बदला नहीं जा सकता। इसे फिर चालू करने के लिए Menuly को बताएँ।",
+  "restaurant.read_only_orders":
+    "आपका मेनू रुका हुआ है। आप खुले ऑर्डर पूरे कर सकते हैं, पर नए नहीं ले सकते। इसे फिर चालू करने के लिए Menuly को बताएँ।",
 };

@@ -48,6 +48,19 @@ const profile = {
   version: 3,
 };
 
+const standing = (over: Record<string, unknown> = {}) => ({
+  body: {
+    state: "live",
+    published_at: "2026-12-29T04:30:00Z",
+    behind: false,
+    approval_waiting: false,
+    left_out: [],
+    left_out_photos: 0,
+    left_out_branding: false,
+    ...over,
+  },
+});
+
 function mount(
   session: Reply | (() => Reply),
   extra: Record<string, Reply | (() => Reply)>,
@@ -189,10 +202,11 @@ describe("restaurant home", () => {
         [`GET /api/restaurants/${restA}`]: {
           body: restaurantBody(restA, "Cafe A", { dashboard_access: "read_only" }),
         },
+        [`GET /api/restaurants/${restA}/publications/current`]: standing({ state: "paused" }),
       },
       `/r/${restA}`,
     );
-    expect(await screen.findByText(/read-only/)).toBeDefined();
+    expect(await screen.findByText(en["restaurant.read_only"])).toBeDefined();
   });
 
   it("home shows an error with a retry when the restaurant cannot be read", async () => {
@@ -602,10 +616,14 @@ describe("review routes", () => {
     // An unscripted request would throw; the Staff home also shows no error state.
     const seen = mount(
       sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", STAFF_CAPS)] }),
-      { [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") } },
+      {
+        [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+        [`GET /api/restaurants/${restA}/publications/current`]: standing(),
+      },
       `/r/${restA}`,
     );
     await screen.findByRole("heading", { level: 1, name: "Cafe A" });
+    await screen.findByText(en["publishing.state.live"], { exact: false });
     expect(seen.some((s) => s.path.includes("review-requests"))).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("link", { name: /Reviews/ })).toBeNull();
@@ -722,5 +740,28 @@ describe("kitchen screen", () => {
       await screen.findByRole("heading", { level: 1, name: en["shell.forbidden.title"] }),
     ).toBeDefined();
     expect(screen.queryByRole("link", { name: en["kitchen.title"] })).toBeNull();
+  });
+});
+
+describe("a read-only restaurant", () => {
+  const session = sessionOf({
+    kind: "restaurant",
+    memberships: [
+      membership(restA, "Cafe A", [...OWNER_CAPS, "orders.handle", "catalog.tax_display.update"]),
+    ],
+  });
+  const readOnly = {
+    body: restaurantBody(restA, "Cafe A", { dashboard_access: "read_only" }),
+  };
+
+  it("takes no new order and says that open ones can be finished", async () => {
+    const seen = mount(
+      session,
+      { [`GET /api/restaurants/${restA}`]: readOnly },
+      `/r/${restA}/orders/new`,
+    );
+    expect(await screen.findByText(en["restaurant.read_only_orders"])).toBeDefined();
+    expect(screen.getByRole("link", { name: en["ordering.take.back"] })).toBeDefined();
+    expect(seen.some((s) => s.path.endsWith("/orders/menu"))).toBe(false);
   });
 });

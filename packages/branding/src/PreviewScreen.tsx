@@ -6,6 +6,7 @@ import type { Locale, MenuView } from "@menuly/menu-render";
 import type { MenuApiKind } from "@menuly/menu-editor";
 import { brandingApi, brandingBase } from "./brandingApi";
 import { previewView } from "./previewView";
+import type { MenuPreview } from "./previewView";
 import { useLoad } from "./useLoad";
 import "./branding.css";
 
@@ -48,6 +49,10 @@ export function PreviewFrame({ view }: { view: MenuView }) {
       </div>
     </section>
   );
+}
+
+export function ShownPreview({ menu, base }: { menu: MenuPreview; base: string }) {
+  return <PreviewFrame view={previewView(menu, base)} />;
 }
 
 // The saved menu as it is read: waiting, failed with a retry, or drawn.

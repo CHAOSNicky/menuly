@@ -203,8 +203,8 @@ describe("approving the whole menu", () => {
     const seen = mount({ [APPROVE]: { status: 204 } });
     fireEvent.click(await screen.findByRole("checkbox", { name: /right: Masala Dosa/ }));
     expect(screen.getByText(/details of 1 dishes stay unconfirmed/)).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
-    expect(await screen.findByText("The menu is approved. It is not live yet.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
+    expect(await screen.findByText("The menu is approved.")).toBeDefined();
     expect(seen.find((s) => s.method === "POST")?.body).toEqual({
       menu_sha256: "f".repeat(64),
       dietary: [{ revision_id: id(41), content_sha256: "1".repeat(64) }],
@@ -237,7 +237,7 @@ describe("approving the whole menu", () => {
       },
       [APPROVE]: problem(409, "content_changed"),
     });
-    fireEvent.click(await screen.findByRole("button", { name: "Approve the menu" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve and publish" }));
     expect(await screen.findByText(/The menu changed while you were looking/)).toBeDefined();
     await waitFor(() => expect(reads).toBe(2));
   });
@@ -262,13 +262,13 @@ describe("approving the whole menu", () => {
 
   it("says when a diner would see no dish on the menu", async () => {
     mount({ [APPROVE]: problem(409, "menu_empty") });
-    fireEvent.click(await screen.findByRole("button", { name: "Approve the menu" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve and publish" }));
     expect(await screen.findByText(/No dish would show on the menu, so it cannot/)).toBeDefined();
   });
 
   it("says when a dish has to be saved again first", async () => {
     mount({ [APPROVE]: problem(409, "draft_save_again") });
-    fireEvent.click(await screen.findByRole("button", { name: "Approve the menu" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve and publish" }));
     expect(await screen.findByText(/has to be saved again/)).toBeDefined();
   });
 
@@ -281,7 +281,7 @@ describe("approving the whole menu", () => {
   it("says when nothing is waiting", async () => {
     mount({ [CURRENT]: problem(404, "not_found") });
     expect(await screen.findByText("No menu is waiting for your approval.")).toBeDefined();
-    expect(within(document.body).queryByRole("button", { name: "Approve the menu" })).toBeNull();
+    expect(within(document.body).queryByRole("button", { name: "Approve and publish" })).toBeNull();
   });
 });
 
@@ -330,7 +330,7 @@ describe("photos in the approval of the menu", () => {
   it("Approve without the tick puts the message at the tick and sends nothing", async () => {
     const seen = mount({ [CURRENT]: withPhotos(), [APPROVE]: { status: 204 } });
     const tick = await screen.findByRole("checkbox", { name: TICK });
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
     const message = await screen.findByText("Tick this to approve the menu.");
     expect(tick.getAttribute("aria-invalid")).toBe("true");
     expect(tick.getAttribute("aria-describedby")).toBe(message.id);
@@ -339,8 +339,8 @@ describe("photos in the approval of the menu", () => {
 
     fireEvent.click(tick);
     expect(screen.queryByText("Tick this to approve the menu.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
-    expect(await screen.findByText("The menu is approved. It is not live yet.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
+    expect(await screen.findByText("The menu is approved.")).toBeDefined();
     expect(seen.find((s) => s.method === "POST")?.body).toEqual({
       menu_sha256: "f".repeat(64),
       dietary: [],
@@ -352,8 +352,8 @@ describe("photos in the approval of the menu", () => {
     const seen = mount({ [CURRENT]: withPhotos(false), [APPROVE]: { status: 204 } });
     await screen.findByRole("img", { name: "Photo of Masala Dosa" });
     expect(screen.queryByRole("checkbox", { name: TICK })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
-    expect(await screen.findByText("The menu is approved. It is not live yet.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
+    expect(await screen.findByText("The menu is approved.")).toBeDefined();
     expect(seen.find((s) => s.method === "POST")?.body).not.toHaveProperty("photos_confirmed");
   });
 
@@ -363,7 +363,7 @@ describe("photos in the approval of the menu", () => {
     ]);
     await screen.findByRole("img", { name: "Photo of Masala Dosa" });
     expect(screen.queryByRole("checkbox", { name: TICK })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "You do not have permission to change this item.",
     );
@@ -372,7 +372,7 @@ describe("photos in the approval of the menu", () => {
   it("asking for changes takes away the message at the tick", async () => {
     mount({ [CURRENT]: withPhotos() });
     const tick = await screen.findByRole("checkbox", { name: TICK });
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
     expect(await screen.findByText("Tick this to approve the menu.")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Ask for changes" }));
     expect(screen.queryByText("Tick this to approve the menu.")).toBeNull();
@@ -390,7 +390,7 @@ describe("photos in the approval of the menu", () => {
       [APPROVE]: problem(409, "content_changed"),
     });
     fireEvent.click(await screen.findByRole("checkbox", { name: TICK }));
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
     expect(await screen.findByText(/The menu changed while you were looking/)).toBeDefined();
     await waitFor(() => expect(reads).toBe(2));
     await waitFor(() =>
@@ -437,12 +437,12 @@ describe("the branding in the approval", () => {
     const tick = await screen.findByRole("checkbox", {
       name: "These pictures are ours to use. The cover shows our own food or place.",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
     expect(screen.getByText("Tick this to approve the menu.")).toBeDefined();
     expect(seen.filter((s) => s.method === "POST")).toHaveLength(0);
     fireEvent.click(tick);
-    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
-    expect(await screen.findByText("The menu is approved. It is not live yet.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Approve and publish" }));
+    expect(await screen.findByText("The menu is approved.")).toBeDefined();
     expect(seen.find((s) => s.method === "POST")?.body).toMatchObject({ photos_confirmed: true });
   });
 

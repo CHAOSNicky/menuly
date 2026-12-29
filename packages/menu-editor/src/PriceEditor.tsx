@@ -153,7 +153,7 @@ export function PriceEditor({
   onSave: (body: {
     price_mode: PriceMode;
     prices: PriceUpdateEntry[];
-  }) => Promise<Outcome<{ offers_off: string[] }>>;
+  }) => Promise<Outcome<{ offers_off: string[]; offers_gone: string[] }>>;
   onConflict?: () => void;
 }) {
   const t = useT();
@@ -161,7 +161,7 @@ export function PriceEditor({
   const [rows, setRows] = useState<PriceRow[]>(() => rowsFrom(value.prices));
   const [errors, setErrors] = useState<PriceErrors>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
-  const [saved, setSaved] = useState<{ offerHidden: boolean } | null>(null);
+  const [saved, setSaved] = useState<{ offerHidden: boolean; offerGone: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   // A new `value` (a save answered, or the row was read again) replaces what was typed, in
@@ -185,8 +185,12 @@ export function PriceEditor({
     setBusy(true);
     try {
       const result = await onSave(built.body);
-      if (result.ok) setSaved({ offerHidden: (result.data?.offers_off.length ?? 0) > 0 });
-      else if (result.status === 422 && result.errors) setErrors(pricesErrorsFrom(result.errors));
+      if (result.ok) {
+        setSaved({
+          offerHidden: (result.data?.offers_off.length ?? 0) > 0,
+          offerGone: (result.data?.offers_gone.length ?? 0) > 0,
+        });
+      } else if (result.status === 422 && result.errors) setErrors(pricesErrorsFrom(result.errors));
       else if (result.status === 409) {
         setProblem("prices.error.version_conflict");
         onConflict?.();
@@ -210,6 +214,7 @@ export function PriceEditor({
         <div role="status" className="shell-ok">
           <p>{t(savedKey(liveState, "prices.saved"))}</p>
           {saved.offerHidden ? <p>{t("save.offer_hidden", { dish })}</p> : null}
+          {saved.offerGone ? <p>{t("save.offer_removed", { dish })}</p> : null}
         </div>
       ) : null}
       <button type="button" className="auth-primary" disabled={busy} onClick={() => void submit()}>

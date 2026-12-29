@@ -767,17 +767,18 @@ UPDATE photo_versions SET state = 'changes_requested', review_comment = @comment
 WHERE restaurant_id = @restaurant_id AND id = @id AND state = 'waiting'
 RETURNING created_by;
 
--- name: OfferNotBelowPrice :one
--- Whether an approved offer of the dish that has not ended is not below its
--- price entry, or that entry is gone, and so is not shown to diners.
-SELECT EXISTS (
-  SELECT 1 FROM menu_items i
+-- name: OffersNotShown :one
+-- Which approved offers of the dish that have not ended are not shown to
+-- diners: one that is not below its price entry, or one whose entry is gone.
+SELECT coalesce(bool_or(e.id IS NOT NULL), false)::boolean AS not_below_price,
+       coalesce(bool_or(e.id IS NULL), false)::boolean AS price_gone
+  FROM menu_items i
   JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
   JOIN menu_item_revision_offers o ON o.restaurant_id = r.restaurant_id AND o.revision_id = r.id
   LEFT JOIN menu_item_price_entries e ON e.restaurant_id = i.restaurant_id AND e.item_id = i.id AND e.id = o.price_entry_id
   WHERE i.restaurant_id = @restaurant_id AND i.id = @item_id
     AND (e.id IS NULL OR o.offer_amount_paise >= e.amount_paise)
-    AND (r.offer_valid_to IS NULL OR r.offer_valid_to > @now::timestamptz));
+    AND (r.offer_valid_to IS NULL OR r.offer_valid_to > @now::timestamptz);
 
 -- Going back to an earlier version of the live menu (D-197).
 
