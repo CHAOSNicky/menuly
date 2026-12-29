@@ -8,8 +8,8 @@
 
 ## Now
 
-- **Phase:** Build finished.
-- **Next action:** Review and close.
+- **Phase:** Review finished; close waits for the pull request.
+- **Next action:** open the pull request when the founder asks, CI green, the founder's own try.
 - **Checks:** `make check`, then `make migrate` and `make rlscheck` on a freshly created database, passed. All Playwright journeys passed in Chromium at desktop and 360 px (114, 34 skipped by their own settings). Firefox and WebKit: not run.
 
 ## Global Constraints
@@ -431,3 +431,4 @@ In these trial reminders {date} is the day of the pause, as in the normal text, 
 - Worker memory, on a development machine: a first render of 300 dishes in four languages with 300 photos (1,800 files, 147 MB) added 26 to 28 MB to a fresh process without `-race` (`VmHWM` after clearing it, less `VmRSS` before) and took 9.5 s; a price change after it added at most about 4 MB. A render beside a menu page was not measured.
 - Behaviour changes each had a test that failed first. The admin screen tests of the contacts form were written after it, and seen to fail with the page as it was; the guard that every role with rollback may record diet details passed at once.
 - `make check` passed, `pnpm check` again after the last screen fix; `make migrate` and `make rlscheck` passed on a new `menuly_ci`; `make security-check` passed. All journeys passed in Chromium (114, 34 skipped). The run before had one failure, the contacts form's Save measured while it faded in; fixed. Firefox and WebKit: not run.
+- Re-review of the fixes: every finding addressed, nothing critical or important. Left as they are: a worker killed while it copies a photo leaves its unfinished files (`.publish-*`, private) in the media folder, and nothing removes them; the comment "one job at a time" in `menuly-worker.service` is out of date; a development database that ran an earlier form of migration 00059 must be created again.

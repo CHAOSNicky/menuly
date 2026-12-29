@@ -24,7 +24,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Publishing** (Session 1): built and tried in a browser; Review and close is next.
+**Publishing** (Session 1): built, tried in a browser and reviewed. Left: the pull request with CI green (Firefox and WebKit run there), and the founder's own try.
 
 **Next:** Bills and payments (Session 2); Public menu and QR (Session 1) after Publishing. Each task needs the founder's go-ahead.
 
