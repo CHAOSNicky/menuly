@@ -20,12 +20,13 @@ The only place that records status; every other file links here. Decisions and g
 - Photos, merged on 2026-12-28 (pull request 42)
 - Tables and ordering, merged on 2026-12-28 (pull request 44); closing a table is not yet tried on real phones
 - Branding and menu designs, merged (pull request 46): both menu designs, more dish details and Menuly's brand on the dashboards
+- Kitchen screen, merged on 2026-12-29 (pull request 47); not yet tried on a tablet and a phone
 
 ## Current task
 
-**Kitchen screen** (Session 2): built and reviewed; it waits for its pull request and for the founder to try it on a tablet and a phone.
+**Publishing** (Session 1): its plan is written and waits for the founder's approval.
 
-**Next:** Publishing (Session 1). Each task needs the founder's go-ahead.
+**Next:** Bills and payments (Session 2); Public menu and QR (Session 1) after Publishing. Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
@@ -72,7 +73,7 @@ A working version to try by **about 23 January 2027**. The first restaurant open
 | 2–6 Feb | 2 | **Takeaway from home** | A customer orders from the online menu for pickup, with name and phone number, and pays an advance by UPI to the restaurant. Staff check the money and accept in one step, or change the time. The dashboard lists refunds due; Counter access marks them done. The restaurant can switch it off or pause it | Ordering on the diner's phone; Kitchen printing; WhatsApp bills; the UPI button test on real phones; the CA's advice on advances | 5 | On your own phone, order from the test restaurant and send the small real advance to your UPI ID. Accept it on the dashboard, collect it and pay the rest. Then try a changed time, a cancellation with a refund, and "Payment not found" |
 | 29 Jan – 2 Feb | 1 | **Coupons and saved spend** | At a table the customer can give a WhatsApp number to earn coupons, or skip. Paid bills add up; at the target a one-time code comes on WhatsApp and is used on a later bill. The restaurant sets the rules | WhatsApp bills; Bill corrections and refunds; Ordering on the diner's phone; the legal advice and Meta's answer on offers, the approved coupon message, the CA's advice on coupons (all 24 Jan) | 5 | Set a low target, pay two bills with your own number and get the code. Use it on the next bill. Undo a payment and see the spend go back |
 | 7 Feb | 2 | **Subscription plans** | Menuly offers a QR menu plan and a plan with ordering and switches features per restaurant; a Platform Owner changes prices | Bills and payments; Ordering on the diner's phone; your plans and prices (10 Jan) | 1 | Move the test restaurant to the QR menu plan and see ordering disappear |
-| 7–9 Feb | 2 | **Phone login**, the rest | Restaurant users sign in with a code on WhatsApp; the team helps with a forgotten PIN | WhatsApp setup with Meta | 2 | Invite your own second number as Staff and sign in with the WhatsApp code |
+| 7–9 Feb | 2 | **Phone login**, the rest | Restaurant users sign in with a code on WhatsApp; the team helps with a forgotten PIN. The Owner gets the reminders about the trial and the subscription on WhatsApp too | WhatsApp setup with Meta | 2 | Invite your own second number as Staff and sign in with the WhatsApp code |
 | 3–4 Feb | 1 | **Monitoring** | The team is warned when something fails, ordering, printing and messages included | The working version | 2 | Watch a test alarm reach your phone |
 | 5–7 Feb | 1 | **WhatsApp offers** | The restaurant sends joined customers an offer, a new dish or an event. It sees how many messages are left this month. Every message has a link to stop | Coupons and saved spend; Subscription plans, with the number of offer messages of each plan; the approved offer messages (24 Jan) | 2.5 | Send an offer to your own number, press the stop link, send another one: nothing comes |
 | 9–11 Feb | 2 | Fixes from trying the tasks above | — | — | 3 | — |
@@ -143,6 +144,7 @@ A working version to try by **about 23 January 2027**. The first restaurant open
 | 24 Jan | Short legal advice on customers' numbers: whether giving the number may count as agreeing to the bill, coupons and offers together without a tick box; keeping the number and the spend for 12 months; customers under 18; the required number of takeaway from home | Coupons and saved spend, WhatsApp offers, Launch checks |
 | 24 Jan | The CA's advice on the tax on coupons, and on how to bill an advance, a kept advance and a refund of it | Coupons and saved spend; Takeaway from home |
 | 24 Jan | Meta's approval of the coupon and offer messages in four languages. Claude writes them by 10 Jan, you submit them | Coupons and saved spend, WhatsApp offers |
+| 24 Jan | Meta's approval of the reminder messages about the trial and the subscription, in four languages. Claude writes them by 10 Jan, you submit them | The WhatsApp reminders, built with the rest of Phone login |
 | 4 Feb | Native speakers for Kannada, Hindi and Tamil | Wording fixes |
 | Every day | Merge both sessions' work and read two short reports | The next day's tasks |
 
