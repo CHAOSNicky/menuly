@@ -192,21 +192,27 @@ func (w *RenderWorker) copied(files []store.RenditionsRow) bool {
 
 // copyAsset writes the small pictures of one asset to the bucket, then to the
 // disk, and records their public names, under the lock of the picture, so that
-// the cleanup does not remove what is being written.
+// the cleanup does not remove what is being written. Each file is streamed to a
+// temporary file of the disk and written to the bucket from there, so that a
+// set of files is never held in memory: a render runs beside the heavy jobs.
 func (w *RenderWorker) copyAsset(ctx context.Context, rid, asset uuid.UUID, files []store.RenditionsRow) error {
 	if w.Storage == nil {
 		return errNoStorage
 	}
-	data := make([][]byte, len(files))
+	staged := make([]string, 0, len(files))
+	defer func() {
+		for _, path := range staged {
+			_ = os.Remove(path) // gone already when it was put under its name
+		}
+	}()
 	hash := sha256.New()
 	hash.Write(asset[:])
-	for i, f := range files {
-		b, err := readObject(ctx, w.Storage, f.StorageKey)
+	for _, f := range files {
+		path, err := stage(ctx, w.Storage, f.StorageKey, w.Dir, hash)
 		if err != nil {
 			return err
 		}
-		data[i] = b
-		hash.Write(b)
+		staged = append(staged, path)
 	}
 	name := hex.EncodeToString(hash.Sum(nil))[:32]
 	names := make([]string, len(files))
@@ -223,11 +229,8 @@ func (w *RenderWorker) copyAsset(ctx context.Context, rid, asset uuid.UUID, file
 			return fmt.Errorf("take the picture's lock: %w", err)
 		}
 		for i, f := range files {
-			if err := w.Storage.Put(ctx, publishedPrefix+names[i], "image/"+f.Format, bytes.NewReader(data[i])); err != nil {
-				return fmt.Errorf("store a public picture: %w", err)
-			}
-			if err := writeFile(w.Dir, names[i], data[i]); err != nil {
-				return fmt.Errorf("write a public picture: %w", err)
+			if err := w.publish(ctx, staged[i], names[i], "image/"+f.Format); err != nil {
+				return err
 			}
 		}
 		for i, f := range files {
@@ -242,29 +245,20 @@ func (w *RenderWorker) copyAsset(ctx context.Context, rid, asset uuid.UUID, file
 	})
 }
 
-func readObject(ctx context.Context, s media.Storage, key string) ([]byte, error) {
+// stage streams the object at key into a temporary file in dir, adding its
+// bytes to sum, and returns the file's path.
+func stage(ctx context.Context, s media.Storage, key, dir string, sum io.Writer) (path string, err error) {
 	body, err := s.Open(ctx, key)
 	if err != nil {
-		return nil, fmt.Errorf("read a small picture: %w", err)
+		return "", fmt.Errorf("read a small picture: %w", err)
 	}
 	defer func() { _ = body.Close() }()
-	data, err := io.ReadAll(body)
-	if err != nil {
-		return nil, fmt.Errorf("read a small picture: %w", err)
-	}
-	return data, nil
-}
-
-// writeFile puts data at dir/name in one step, through a temporary file and a
-// rename, so that Caddy never serves half a picture. Caddy runs as another user
-// and only reads.
-func writeFile(dir, name string, data []byte) (err error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: Caddy, another user, serves the public pictures
-		return err
+		return "", fmt.Errorf("write a public picture: %w", err)
 	}
 	f, err := os.CreateTemp(dir, ".publish-*")
 	if err != nil {
-		return err
+		return "", fmt.Errorf("write a public picture: %w", err)
 	}
 	defer func() {
 		_ = f.Close()
@@ -272,19 +266,34 @@ func writeFile(dir, name string, data []byte) (err error) {
 			_ = os.Remove(f.Name())
 		}
 	}()
-	if _, err := f.Write(data); err != nil {
-		return err
-	}
-	if err := f.Chmod(0o644); err != nil { //nolint:gosec // G302: public picture, read by Caddy
-		return err
+	if _, err := io.Copy(io.MultiWriter(f, sum), body); err != nil {
+		return "", fmt.Errorf("copy a small picture: %w", err)
 	}
 	if err := f.Sync(); err != nil {
-		return err
+		return "", fmt.Errorf("write a public picture: %w", err)
 	}
-	if err := f.Close(); err != nil {
-		return err
+	return f.Name(), f.Close()
+}
+
+// publish writes the staged file to the bucket under its public name, then puts
+// it on the disk under that name in one step, so that Caddy never serves half a
+// picture. Caddy runs as another user and only reads.
+func (w *RenderWorker) publish(ctx context.Context, staged, name, contentType string) error {
+	f, err := os.Open(filepath.Clean(staged))
+	if err != nil {
+		return fmt.Errorf("read a staged picture: %w", err)
 	}
-	return os.Rename(f.Name(), filepath.Join(dir, name))
+	defer func() { _ = f.Close() }()
+	if err := w.Storage.Put(ctx, publishedPrefix+name, contentType, f); err != nil {
+		return fmt.Errorf("store a public picture: %w", err)
+	}
+	if err := f.Chmod(0o644); err != nil { //nolint:gosec // G302: public picture, read by Caddy
+		return fmt.Errorf("write a public picture: %w", err)
+	}
+	if err := os.Rename(staged, filepath.Join(w.Dir, name)); err != nil {
+		return fmt.Errorf("write a public picture: %w", err)
+	}
+	return nil
 }
 
 // publicPictures names the public files of the version's pictures, by the ID

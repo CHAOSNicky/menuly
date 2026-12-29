@@ -263,6 +263,8 @@ flowchart LR
 
 Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/debounced jobs, periodic jobs, no extra infrastructure.
 
+**Two queues, each one job at a time [R].** `publishing` holds `publishing.render` alone and `default` holds every other job, so the worker runs one heavy job at a time and beside it one render: a batch of photo checks or a slow page of a printed menu does not hold up a price or a sold-out mark (doc 08 PB-6). In `publishing`, the render of a change, a restore or a hide goes before that of a first publication or one `publishing.due` asked for.
+
 | Job | Trigger |
 |---|---|
 | `media.validate` | Upload confirmed (built): checks the file and makes its pictures: menu pages, a screenshot's picture or the small pictures of a dish photo, logo or cover (§8). One priority below the emails, so that a batch of photos does not hold back a login code. Safe to run twice; 5 minutes at most |

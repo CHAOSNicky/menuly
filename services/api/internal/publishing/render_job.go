@@ -32,6 +32,14 @@ const RenderKind = "publishing.render"
 
 const renderAttempts = 6
 
+// The priorities of the renders in their queue: a change of a live menu goes
+// before a first publication, which copies every picture, and before what
+// publishing.due asks for.
+const (
+	priorityChange = 1
+	priorityOther  = 3
+)
+
 // scheduledAttempts are those of a render that publishing.due asks for.
 const scheduledAttempts = 2
 
@@ -46,16 +54,21 @@ type RenderArgs struct {
 // Kind is the River job kind.
 func (RenderArgs) Kind() string { return RenderKind }
 
-// InsertOpts gives the job its attempts. It is not unique: a change that
+// InsertOpts puts the job in the queue of the renders, with its priority and
+// its attempts, so every path that asks for a render does. It is not unique: a change that
 // commits while a job runs gets a job of its own and is never lost. A scheduled
 // render has two: a short blip of the bucket or the database does not mark a
 // menu as failed, and publishing.due asks again, so a menu that cannot be made
 // is not tried many times at every pass.
 func (a RenderArgs) InsertOpts() river.InsertOpts {
-	if a.Trigger == "scheduled" {
-		return river.InsertOpts{MaxAttempts: scheduledAttempts}
+	opts := river.InsertOpts{Queue: jobs.QueuePublishing, Priority: priorityChange, MaxAttempts: renderAttempts}
+	switch a.Trigger {
+	case "publish":
+		opts.Priority = priorityOther
+	case "scheduled":
+		opts.Priority, opts.MaxAttempts = priorityOther, scheduledAttempts
 	}
-	return river.InsertOpts{MaxAttempts: renderAttempts}
+	return opts
 }
 
 // The triggers of public_snapshots.

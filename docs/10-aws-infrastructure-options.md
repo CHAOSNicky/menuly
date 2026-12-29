@@ -62,7 +62,7 @@ The planning rate is **₹100/USD** with **18 % GST** (D-95). Free tiers stay ou
 | Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 3); 3.6 GB per restaurant a month, 36 GB/month Expected for 10 restaurants |
 | Dashboard traffic | A few hundred API requests per restaurant per day |
 | API | Go binary; ≈ 150–250 MB resident |
-| Worker | Menu pages with Go decoders and PDFium, the small pictures of dish photos with Go decoders and libwebp translated to Go (photos up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer. Measured peak for menu pages: 813 MB of the 900 MB, with `GOMEMLIMIT=700MiB`. A batch of 60 dish photos (40 of 12, 15 of 24 and 5 of 48 megapixels, storage left out) took 2 min 41 s and at most 498 MB on one CPU of a development machine, not the server |
+| Worker | Menu pages with Go decoders and PDFium, the small pictures of dish photos with Go decoders and libwebp translated to Go (photos up to 50 MP), one heavy job at a time and beside it one render of a live menu (doc 03 §9), memory-capped by systemd; the largest consumer. Measured peak for menu pages: 813 MB of the 900 MB, with `GOMEMLIMIT=700MiB`. A first render of 300 dishes in four languages that copies 300 photos added at most 28 MB to the process, on a development machine; a render beside a menu page is not measured on the server. A batch of 60 dish photos (40 of 12, 15 of 24 and 5 of 48 megapixels, storage left out) took 2 min 41 s and at most 498 MB on one CPU of a development machine, not the server |
 | Database | < 2 GB data; `shared_buffers` 256 MB; ≤ 20 connections |
 | Storage | ~20–25 GB of photos for 10 restaurants (originals, masters, renditions) in S3; renditions (≈ 3 GB) also on the instance disk |
 
@@ -198,7 +198,7 @@ Executed during the **pre-launch rehearsal** on the production environment with 
 | Availability target QR-6 (≥ 99.5 % a month, D-65) | About 3.6 h of downtime a month is allowed; one full rebuild (up to 4 h) would miss it. The 4 h is the RTO ceiling, not the expected work: the technical steps (OpenTofu replace, first-boot installs, deploy, restore of a < 2 GB dump, photo re-sync, certificates) take roughly 30–60 min; the rest is a margin for noticing the alert (for example at night), diagnosing and deciding | **Accepted by the founder.** Reboot and automatic recovery take minutes; a miss is recorded and reviewed with the founder (doc 08) |
 | API and worker share the instance role | A compromised process could use the other's AWS permissions | The role is narrow (one bucket's prefixes, one parameter path, SES, SNS); separate Unix users and systemd sandboxing |
 | On-demand TLS | Certificate issuance depends on Let's Encrypt being reachable on first visit to a new restaurant subdomain | Caddy issues the certificate when the restaurant is created (warm-up request in the onboarding checklist) |
-| Burstable CPU | Credit exhaustion during photo batches slows everything | Worker runs one job at a time at low priority (`Nice=10`); V3 with an empty credit balance |
+| Burstable CPU | Credit exhaustion during photo batches slows everything | Worker runs one heavy job at a time, and beside it one render, at low priority (`Nice=10`); V3 with an empty credit balance |
 | 1-year Savings Plan | Paid for 12 months even if the pilot stops | Small (≈ 62 USD); bought only after V3 |
 | WAF deferred | No managed rules | In-app rate limiting; revisit after the pilot |
 

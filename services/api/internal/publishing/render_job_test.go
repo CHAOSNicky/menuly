@@ -39,7 +39,8 @@ import (
 // bucket is the test bucket, whose writes a test can fail or watch.
 type bucket struct {
 	media.Storage
-	put func(key string) error // before each write; nil: none
+	put  func(key string) error // before each write; nil: none
+	body func(r io.Reader)      // sees what each write reads from; nil: none
 }
 
 func (b *bucket) Put(ctx context.Context, key, contentType string, r io.Reader) error {
@@ -47,6 +48,9 @@ func (b *bucket) Put(ctx context.Context, key, contentType string, r io.Reader) 
 		if err := b.put(key); err != nil {
 			return err
 		}
+	}
+	if b.body != nil {
+		b.body(r)
 	}
 	return b.Storage.Put(ctx, key, contentType, r)
 }
@@ -343,6 +347,37 @@ func TestSameContentKeepsTheSnapshot(t *testing.T) {
 	if got := r.count(`SELECT count(*) FROM public_menus m WHERE m.version_no = 2 AND m.snapshot_id = $1
 		AND m.version_no = (SELECT max(version_no) FROM publications p WHERE p.restaurant_id = m.restaurant_id)`, first[0]); got != 1 {
 		t.Errorf("version %v of the live menu", r.rows(`SELECT version_no::text FROM public_menus`))
+	}
+}
+
+// A picture goes from the bucket to the public copies through files of the
+// disk, so that no set of small pictures is held in memory; a copy that fails
+// leaves none of those files behind.
+func TestPicturesAreCopiedThroughTheDisk(t *testing.T) {
+	r := newRenderEnv(t)
+	idli := r.dish(restA, r.category(restA, "Tiffin", 0), 0, "Idli")
+	r.pictured(restA, idli)
+	r.changed(restA, r.change(livemenu.KindFirst))
+	r.bucket.put = func(string) error { return errors.New("down") }
+	if err := r.run(restA, 1); err == nil {
+		t.Fatal("the render did not fail")
+	}
+	if got := r.files(); len(got) != 0 {
+		t.Errorf("left behind: %v", got)
+	}
+	r.bucket.put = nil
+	var held []string
+	r.bucket.body = func(body io.Reader) {
+		if _, ok := body.(*os.File); !ok {
+			held = append(held, fmt.Sprintf("%T", body))
+		}
+	}
+	r.render(restA)
+	if len(held) != 0 {
+		t.Errorf("written from memory: %v", held)
+	}
+	if got := r.files(); len(got) != 4 {
+		t.Errorf("public files %v, want the four of the photo", got)
 	}
 }
 

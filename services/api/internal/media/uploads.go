@@ -37,8 +37,8 @@ func (ValidateArgs) Kind() string { return ValidateKind }
 
 // InsertOpts limits the attempts. Only a failure around the file (storage,
 // database) is tried again, over about a quarter of an hour. The worker runs
-// one job at a time, so a batch of checks waits behind the emails (priority 1,
-// the default).
+// one job of this queue at a time, so a batch of checks waits behind the emails
+// (priority 1, the default).
 func (ValidateArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 6, Priority: 2}
 }
