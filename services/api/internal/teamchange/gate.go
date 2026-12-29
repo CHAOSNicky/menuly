@@ -45,6 +45,7 @@ const (
 	KindPhoto        Kind = "photo"
 	KindBranding     Kind = "branding"
 	KindRestored     Kind = "restored" // back to an earlier version of the live menu (D-197)
+	KindContacts     Kind = "contacts" // the address, phone numbers, email and maps link
 )
 
 // Actor is who makes a change of the menu.

@@ -2240,12 +2240,17 @@ paths:
     put:
       operationId: putAdminRestaurantProfile
       summary: Replace a restaurant's contact details
-      description: As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin).
+      description: |
+        As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin). A
+        diner reads and orders by these details, so after onboarding the team's save needs the restaurant's recorded
+        request (`X-Menuly-Change-Request`, D-144) and the Owner is told; during onboarding it is free, and refused
+        while the menu waits for approval.
       tags: [restaurants]
       security:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2268,7 +2273,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/VersionConflict"
+          $ref: "#/components/responses/ProfileConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/slug:
@@ -8892,6 +8897,19 @@ components:
               - properties:
                   code:
                     enum: [version_conflict]
+    ProfileConflict:
+      description: |
+        `version_conflict`: the details changed since they were read; `onboarding_approval_open`: the menu waits for the
+        restaurant's approval; `change_request_required` or `change_request_invalid`: the restaurant's recorded request is
+        missing or cannot be used.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict, onboarding_approval_open, change_request_required, change_request_invalid]
     CatalogConflict:
       description: |
         `version_conflict`: the row changed since it was read; `order_stale`:
@@ -12702,7 +12720,7 @@ components:
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo, branding, restored]
+          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo, branding, restored, contacts]
         subject_type:
           type: string
           enum: [item, category, menu, restaurant, translation]

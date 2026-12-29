@@ -756,7 +756,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
   change_request_id uuid,                        -- NULL for a change that needs none (a hide)
   event_id          uuid NOT NULL,               -- the audit event of the change
   kind              text NOT NULL CHECK (kind IN
-                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo','branding','restored')),
+                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo','branding','restored','contacts')),
   subject_type      text NOT NULL,
   subject_id        uuid NOT NULL,
   detail            jsonb NOT NULL DEFAULT '{}', -- old and new value where short: a price in paise

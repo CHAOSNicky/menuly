@@ -23,6 +23,7 @@ export const notices: Record<keyof typeof english, string> = {
   "notices.kind.photo": "ಫೋಟೋ ಬದಲಾಗಿದೆ",
   "notices.kind.branding": "ಹೆಸರು, ಲೋಗೋ, ವಿನ್ಯಾಸ ಅಥವಾ ಬಣ್ಣಗಳು ಬದಲಾಗಿವೆ",
   "notices.kind.restored": "ಹಿಂದಿನ ಆವೃತ್ತಿಗೆ ಮರಳಿಸಲಾಗಿದೆ",
+  "notices.kind.contacts": "ಸಂಪರ್ಕ ವಿವರಗಳು ಬದಲಾಗಿವೆ",
   "notices.value.available": "ಲಭ್ಯವಿದೆ",
   "notices.value.unavailable": "ಲಭ್ಯವಿಲ್ಲ",
   "notices.value.visible": "ತೋರಿಸಲಾಗಿದೆ",

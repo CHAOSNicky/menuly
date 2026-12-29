@@ -97,6 +97,8 @@ export function detailRoutes(
   return {
     [`GET /api/admin/restaurants/${RID}`]: { body: detail(over) },
     [`GET /api/admin/restaurants/${RID}/profile`]: { body: contacts },
+    // Where the onboarding stands, which the contacts form asks.
+    [`GET /api/admin/restaurants/${RID}/menu`]: { body: { onboarding: "open" } },
     [`GET /api/admin/restaurants/${RID}/members`]: { body: { members } },
     "GET /api/admin/assignees": assignees,
   };

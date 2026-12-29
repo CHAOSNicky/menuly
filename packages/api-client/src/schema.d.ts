@@ -1254,7 +1254,10 @@ export interface paths {
         get: operations["getAdminRestaurantProfile"];
         /**
          * Replace a restaurant's contact details
-         * @description As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin).
+         * @description As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin). A
+         *     diner reads and orders by these details, so after onboarding the team's save needs the restaurant's recorded
+         *     request (`X-Menuly-Change-Request`, D-144) and the Owner is told; during onboarding it is free, and refused
+         *     while the menu waits for approval.
          */
         put: operations["putAdminRestaurantProfile"];
         post?: never;
@@ -7291,7 +7294,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo" | "branding" | "restored";
+            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo" | "branding" | "restored" | "contacts";
             /** @enum {string} */
             subject_type: "item" | "category" | "menu" | "restaurant" | "translation";
             /** Format: uuid */
@@ -7714,6 +7717,22 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
                     code?: "version_conflict";
+                };
+            };
+        };
+        /**
+         * @description `version_conflict`: the details changed since they were read; `onboarding_approval_open`: the menu waits for the
+         *     restaurant's approval; `change_request_required` or `change_request_invalid`: the restaurant's recorded request is
+         *     missing or cannot be used.
+         */
+        ProfileConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "version_conflict" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid";
                 };
             };
         };
@@ -9826,6 +9845,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -9852,7 +9880,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["VersionConflict"];
+            409: components["responses"]["ProfileConflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };

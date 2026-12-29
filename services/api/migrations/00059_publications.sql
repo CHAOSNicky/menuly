@@ -162,7 +162,7 @@ ALTER TABLE media_renditions
 
 ALTER TABLE team_changes DROP CONSTRAINT team_changes_kind_check;
 ALTER TABLE team_changes ADD CONSTRAINT team_changes_kind_check CHECK (kind IN
-  ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo','branding','restored'));
+  ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo','branding','restored','contacts'));
 
 -- +goose StatementBegin
 DO $$

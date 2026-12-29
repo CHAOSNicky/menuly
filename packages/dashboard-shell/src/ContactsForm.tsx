@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, FormError, useAuth } from "@menuly/auth-ui";
+import type { ApiClient } from "@menuly/api-client";
 import { getContacts, putContacts } from "./contactsApi";
 import type { ContactProfile } from "./contactsApi";
 import type { MemberApi } from "./membersApi";
@@ -66,16 +67,29 @@ function valuesOf(profile: ContactProfile): Values {
   return out;
 }
 
+// The team's save is refused without the restaurant's recorded request (D-144).
+const REFUSED: Partial<Record<string, MessageKey>> = {
+  change_request_required: "change_request.locked",
+  change_request_invalid: "change_request.invalid",
+  onboarding_approval_open: "change_request.waiting",
+};
+
 // A restaurant's contact details (D-44 basic fields). `canEdit` shows the form; without
-// it the details are read-only. The server checks the capability whatever the screen shows.
+// it the details are read-only. `saveWith` is the client that saves, where the save names
+// something (the team's change request); `locked` holds Save until it can. The server
+// checks the capability whatever the screen shows.
 export function ContactsForm({
   rid,
   api,
   canEdit,
+  saveWith,
+  locked = false,
 }: {
   rid: string;
   api: MemberApi;
   canEdit: boolean;
+  saveWith?: ApiClient;
+  locked?: boolean;
 }) {
   const t = useT();
   const { client } = useAuth();
@@ -120,7 +134,8 @@ export function ContactsForm({
       for (const { key, phone } of FIELDS) {
         body[key] = phone ? toApi(values[key]) : values[key].trim();
       }
-      const result = await putContacts(client, api, rid, body as { version: number });
+      const send = saveWith ?? client;
+      const result = await putContacts(send, api, rid, body as { version: number });
       if (result.ok) {
         setDone(true);
         setTick((n) => n + 1);
@@ -131,6 +146,8 @@ export function ContactsForm({
         }
         setErrors(found);
         if (Object.keys(found).length === 0) setProblem("auth.error.generic");
+      } else if (result.code !== undefined && REFUSED[result.code]) {
+        setProblem(REFUSED[result.code] ?? "auth.error.generic");
       } else if (result.status === 409) {
         setProblem("contacts.error.version_conflict");
         setTick((n) => n + 1);
@@ -214,7 +231,7 @@ export function ContactsForm({
           />
         );
       })}
-      <button type="submit" className="auth-primary" disabled={busy}>
+      <button type="submit" className="auth-primary" disabled={busy || locked}>
         {t("contacts.save")}
       </button>
     </form>

@@ -182,6 +182,7 @@ func APIRoutes(d Deps) (Routes, error) {
 			return Routes{}, fmt.Errorf("review email queue: %w", err)
 		}
 	}
+	restaurants.Restaurants.Notifier = notifier // the Owner's email of the team's change of the contact details
 	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}}
 	catalogRoutes(routes.App, menu)
 	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}

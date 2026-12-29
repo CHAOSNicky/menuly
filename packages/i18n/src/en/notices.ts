@@ -21,6 +21,7 @@ export const notices = {
   "notices.kind.photo": "Photo changed",
   "notices.kind.branding": "Name, logo, design or colours changed",
   "notices.kind.restored": "Went back to an earlier version",
+  "notices.kind.contacts": "Contact details changed",
   "notices.value.available": "Available",
   "notices.value.unavailable": "Unavailable",
   "notices.value.visible": "Shown",
