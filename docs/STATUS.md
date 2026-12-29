@@ -24,7 +24,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Publishing** (Session 1): approved, being built.
+**Publishing** (Session 1): built and tried in a browser; Review and close is next.
 
 **Next:** Bills and payments (Session 2); Public menu and QR (Session 1) after Publishing. Each task needs the founder's go-ahead.
 

@@ -18,9 +18,9 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | branding | BrandingRevision, MenuTemplate |
 | media | MediaAsset, MediaRendition |
 | photography | PhotographyJob, PhotoTask, PhotoServiceRecord (next phase, D-182) |
-| publishing | Publication (baseline), PublicationItem, PublicSnapshot |
+| publishing | Publication (baseline), PublicationItem, PublicationCategory, PublicationTranslation, PublicSnapshot, PublicMenu |
 | qr | QrCode |
-| billing | Plan, PlanFeature, RestaurantFeature, TrialRecord/Subscription |
+| billing | Subscription (the trial included), OwnerNotice; Plan, PlanFeature and RestaurantFeature come with Subscription plans |
 | audit | AuditLog (domain events) |
 | translation | Translation (of an item, a category name, a custom price label or the restaurant's name, description and slogan), platform vocabulary labels (thin release, D-53) |
 | menuimport | MenuImport, ImportRow, AiRun (AI menu reader, D-137) |
@@ -183,7 +183,7 @@ A photo approved at once supersedes both; a waiting one supersedes only the open
 
 ### 5.6 Publication (baseline) and public snapshot
 - A baseline comes from the first publication, from a restore, or from a change on a live menu that changes what is approved: a Save, a published menu upload, or a change of names, order, branding, photos, translations or languages (the current baseline plus that change **[C]**). It is written in that change's own transaction. A fast update (price, sold out, hidden, tax, address) writes none.
-- Baseline: `building → active | failed`; an `active` baseline becomes `superseded` when a newer one activates. Rows are never edited.
+- A baseline has no states: it is written whole in one transaction, the newest one is the current one, and what a version holds never changes.
 - Going back to an earlier version (D-197, the team, on the restaurant's recorded request) stores that version's content again as new approved revisions, photo, branding and translation versions, and writes it as a new baseline; no old baseline becomes `active` again. Dishes with their text, offers, details and photos, categories with their names and order, translations and branding go back; prices, sold-out marks, hidden dishes, tax, languages and the address stay. A dish added since leaves the menu and a deleted one returns. A dish that changes loses its open draft. A diet or allergen confirmation comes back with its person and time. Each language shows the version's translation if written for the version's English, else the newest one approved for exactly that English, else English; the version's preview shows the same. A version without branding goes back to the plain design under the restaurant's name of now, because approved branding cannot be taken off.
 - Public snapshot: made by the worker from the newest baseline and the current fast-update fields, after every change of a live menu, when an offer starts or ends or a word of Menuly's lists is approved, and again after a failure (doc 03 §9). The live one is the one the restaurant's public menu points to. Never edited; one over 90 days old that is neither live nor the last of its version is removed.
 
@@ -391,7 +391,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
 7. Every approved version records how it was allowed to go live, with person, time and hash: an Owner's or Manager's Save or Publish (D-116), their onboarding approval (D-143), or a team member's save with a change request that has who asked, how, when, and a screenshot or note (D-144). Dietary and allergen values are public only with an Owner's or Manager's confirmation of that exact version; one recorded by the team names who confirmed, how and when (D-117). AI never creates a confirmation (D-137).
 8. Published images are only renditions of photo versions referenced by some baseline. The small pictures made when a file is checked stay private until then.
-9. `first_published_at` is set once and never changes; trial end = `first_published_at + plan.trial_days`.
+9. `first_published_at` is set once and never changes; trial end = `first_published_at` + 30 days, and only a test restaurant's can be moved.
 10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
 11. Audit rows are never updated or deleted by the application.
 12. No capability check is written as a role-name comparison (lint rule).
@@ -402,7 +402,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 17. Staff never hold a capability to edit governed content, manage members or change settings, whatever the switches say, except the coupon settings with Counter access (D-176); Photographer and Support hold no publish, approval or governed-content capability (D-41a, D-115). A Manager never changes the Owner, a role switch or the cancel setting.
 18. Before the first publication nothing is public without an Owner's or Manager's Publish or approval (D-116, D-143). After it, every change by the team has a change request and a notice to the Owner; only hiding an item and pausing a menu need no request (D-144).
 19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**. An offer references its price entry by ID; a fast update changes entries in place and keeps their IDs, and an offer whose entry was removed or whose price is no longer above the offer price is not rendered and is flagged for review **[R]**.
-20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
+20. A paused restaurant's public address shows the paused page, read from the restaurant's status, and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 21. No restaurant user holds a dashboard session for a restaurant whose recovery period has ended or that is `churned` (D-04, D-31).
 22. A restaurant user with a second step (PIN, or enrolled TOTP) has no session with access to restaurant endpoints before it is verified (D-135).
 23. Every photo version has a source (`restaurant_original` or `ai_generated`; `menuly_original` comes with the photography package, D-182). No API of a dashboard returns it (D-119) and the public snapshot never carries it, so no AI label appears on the public menu (D-99).

@@ -242,7 +242,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-9.2 **Fast update**: a price/availability change renders a new public snapshot from the **current published baseline** plus current fast-update fields. It never reads drafts or approved-but-unpublished revisions; items not in the baseline are unaffected. **[C]** D-63
 - FR-9.3 Every publish and every fast update creates an immutable, versioned record. **[C]** D-62
 - FR-9.4 Snapshot builder uses an explicit allow-list of public fields and validates against a schema; a failure leaves the current public snapshot live. **[R]**
-- FR-9.5 Rollback (internal, on the restaurant's recorded request **[C]**): re-activates an earlier published baseline, rendered with current fast-update fields; the exact earlier public snapshots remain stored for reference. **[R]**
+- FR-9.5 Rollback (internal, on the restaurant's recorded request **[C]**): goes back to the content of an earlier version, stored again as a new published baseline (D-197, [doc 04 §5.6](04-domain-model.md#56-publication-baseline-and-public-snapshot)), and renders it with current fast-update fields; the last public snapshot of each version stays stored for reference. **[R]**
 - FR-9.6 Draft preview renders unpublished content through the same templates, watermarked, never cached publicly. **[C]**
 - FR-9.7 Unpublish/pause menu (internal). **[C]**
 - FR-9.8 The first successful publication records `first_published_at` and starts the 30-day trial. **[C]** D-05

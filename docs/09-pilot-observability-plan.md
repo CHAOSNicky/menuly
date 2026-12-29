@@ -4,7 +4,7 @@
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements. It is not legal advice. There is no counsel review for the 5–10 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
-**Built and planned:** §4.4 to §4.6 and §4.9 describe the events the code records. A row or value marked "old rows only" is no longer recorded; its stored rows stay readable. The events of §4.7, §4.8 and §4.10 arrive with their tasks.
+**Built and planned:** §4.4 to §4.7 and §4.9 describe the events the code records; in §4.7 the price digest, photo block, probe and reconciliation events arrive with their tasks. A row or value marked "old rows only" is no longer recorded; its stored rows stay readable. The events of §4.8 and §4.10 arrive with their tasks.
 
 ---
 
