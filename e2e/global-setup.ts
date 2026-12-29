@@ -81,10 +81,10 @@ function databaseUrls(): { admin: string; e2e: string; name: string } {
 }
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
-  for (const host of ["app", "admin", "test-a", "e2e-cafe"]) {
+  for (const host of ["app", "admin", "test-a", "e2e-cafe", "e2e-bistro"]) {
     await lookup(`${host}.${DOMAIN}`).catch(() =>
       fail(
-        `${host}.${DOMAIN} does not resolve: add "127.0.0.1 ${DOMAIN} app.${DOMAIN} admin.${DOMAIN} test-a.${DOMAIN} e2e-cafe.${DOMAIN}" to /etc/hosts`,
+        `${host}.${DOMAIN} does not resolve: add "127.0.0.1 ${DOMAIN} app.${DOMAIN} admin.${DOMAIN} test-a.${DOMAIN} e2e-cafe.${DOMAIN} e2e-bistro.${DOMAIN}" to /etc/hosts`,
       ),
     );
   }

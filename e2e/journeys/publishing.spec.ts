@@ -108,6 +108,8 @@ test("publishing: approve, change, go back, pause and resume", async ({ browser 
   await expect(owner.getByText(en["publishing.state.live"])).toBeVisible();
   await expectAccessible(owner);
   await dinerSeesMenu(guest, "Filter Coffee", "₹30");
+  // Seen now, so that its absence after the hide says something.
+  await expect(dish(guest, "Chef's Special")).toBeVisible();
   await expectAccessible(guest);
 
   // The start page says where the menu and the trial stand.
@@ -121,6 +123,8 @@ test("publishing: approve, change, go back, pause and resume", async ({ browser 
   await owner.getByLabel(en["item.name"], { exact: true }).fill("Degree Coffee");
   await owner.getByRole("button", { name: en["item.save"], exact: true }).click();
   await expect(owner.getByText(en["save.live"])).toBeVisible();
+  // Timed from the Owner's own Save.
+  await dinerSeesMenu(guest, "Degree Coffee", "₹30");
 
   await fillLogin(staff, APP_ORIGIN, USERS.staff);
   await expectHome(staff, "restaurant");
@@ -263,8 +267,9 @@ test("publishing: an Owner publishes, and the trial ends and is paid", async ({ 
   const end = new Date(Math.ceil((Date.now() + 20_000) / 60_000) * 60_000);
   await trialEnd.fill(india(end));
   await move.click();
-  await expect.poll(() => Date.now(), { timeout: 100_000 }).toBeGreaterThan(end.getTime());
+  // Before the end: the worker's own tick may send the email of the pause first.
   await clearMail();
+  await expect.poll(() => Date.now(), { timeout: 100_000 }).toBeGreaterThan(end.getTime());
   tickAt(reminderTime());
   await expect.poll(() => subjectsFor(USERS.owner)).toContain("Your menu is paused");
   await dinerSeesPaused(guest);
