@@ -3,7 +3,7 @@
 ## Now
 
 - **Done:** the build (Tasks 1 to 10), pushed. The founder's decisions are D-190 to D-195. `impeccable.style` is allowed in the cloud environment (2026-12-29).
-- **In progress:** Review and close. The three reviews and the design check of the dashboards are done and their accepted findings fixed.
+- **Review and close:** done on the branch. The three reviews and the design check of the dashboards are done and their accepted findings fixed.
 - **Questions for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). Nothing waits for the answer.
 - **Traps:**
   - The design archives and brand pictures are not in the repository (real names and photos). Ask the founder to attach them again only to compare looks.
@@ -11,7 +11,7 @@
   - The database tests of `make check`: PostgreSQL 17 in Docker on port 5433 and `scripts/seaweedfs.sh run`.
   - Below 900 px a journey opens the sidebar first (`sidebar()` in `e2e/lib/ui.ts`).
 - **Review list:** `spec-reviewer` and `security-reviewer` (uploads, tenant isolation, picture links), both without a model; `/code-review`; Impeccable (read its skills, install at project scope with telemetry off, `critique` and `audit` on the dashboards, doc 13 §6); fixes; `make check`; documents and `docs/STATUS.md`. The pull request's text tells Session 2 that `packages/ordering` changed its look.
-- **Next action:** `make check`, every journey, then the pull request when the founder asks, on Opus 5.6 at effort `medium`.
+- **Next action:** open the pull request when the founder asks, with the evidence and the review below in its text, and delete this file in the same step (doc 13 §4). Then CI: it runs Firefox and WebKit too.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -395,6 +395,8 @@ Checks: the packages' unit tests, the API's branding, content and server tests o
 
 Not accepted: the glow and light of the first menu design and its edge-to-edge row (the founder's design, D-37), the font (the brand's), and a "broken image" whose address is set by code.
 
+Full checks after the design check: every part of `make check` passed (Go lint, the Go tests on PostgreSQL 17 with file storage, `sqlc` and the secret scan in one run; `pnpm check` again after the last two fixes: the unused-file check now skips the Impeccable skill). Every journey in Chromium, phone and desktop: 107 passed, 34 skipped, 1 failed; the failed one looked for a text that the preview beside the menu now shows too. It looks in the list now and passed on both sizes. No database change since the end of the build, so `make migrate` and `make rlscheck` were not run again.
+
 ### Calls made while building
 
 - A team change of the branding is told with the restaurant as its subject, so the notices need no new subject kind; the screen calls it "Your restaurant".
@@ -436,5 +438,4 @@ Not accepted: the glow and light of the first menu design and its edge-to-edge r
 ### Not run
 
 - Firefox and WebKit, in any browser check.
-- The whole journey set after the last three small changes of the build (the dish switch's version, the empty-picture drawing, the wrapped dish state). `pnpm check` and the unit tests cover them.
 - A comparison of the locked pictures on CI's Chromium.

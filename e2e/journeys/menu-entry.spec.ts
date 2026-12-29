@@ -66,7 +66,13 @@ test("menu-entry", async ({ page }) => {
   await expectAccessible(page);
   await page.getByRole("button", { name: en["item.create"] }).click();
   await expect(page.getByRole("link", { name: "Chef's Special" })).toBeVisible();
-  await expect(page.getByText(en["menu.item.price_on_request"])).toBeVisible();
+  // In the list: on a wide screen the preview beside it says it too.
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: "Chef's Special" }) })
+      .getByText(en["menu.item.price_on_request"]),
+  ).toBeVisible();
 
   // The categories change places.
   await page.getByRole("button", { name: `Move Mains up`, exact: true }).click();
