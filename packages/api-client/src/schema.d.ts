@@ -4182,6 +4182,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/kitchen/orders/{oid}/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take dishes one step in the kitchen
+         * @description Needs `orders.handle`. The steps: in_kitchen to being_made, being_made to ready, and each back. `dishes` is what the cook saw; a dish already at `to` is skipped, and one that differs refuses the whole call.
+         */
+        post: operations["markKitchenDishes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/kitchen/orders/{oid}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take cancelled dishes off the kitchen screen
+         * @description Needs `orders.handle`. Also at a closed table and on a served order.
+         */
+        post: operations["seeCancelledDishes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{rid}/orders/live": {
         parameters: {
             query?: never;
@@ -13314,6 +13362,99 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    markKitchenDishes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    from: string;
+                    to: string;
+                    /** @description 1 to 200. */
+                    dishes: {
+                        /** Format: uuid */
+                        id: string;
+                        quantity: number;
+                        takeaway: boolean;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done, or nothing was left to do. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The dishes are no longer as the cook saw them, or may not be marked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict" | "already_cancelled" | "order_served" | "table_closed" | "not_in_kitchen";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    seeCancelledDishes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 1 to 200 dish IDs. */
+                    dishes: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done, or nothing was left to do. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getLiveOrders: {

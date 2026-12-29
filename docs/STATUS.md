@@ -22,7 +22,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Kitchen screen** (Session 2): the plan is approved; the build is next.
+**Kitchen screen** (Session 2): in the build. The server side is done; its screens start once Branding and menu designs is merged.
 
 **Next:** Branding and menu designs (Session 1), which needs the screenshots of the first design. Each task needs the founder's go-ahead.
 

@@ -134,6 +134,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"order.placed":                ClassAudit,
 		"order.confirmed":             ClassAudit,
 		"order.served_changed":        ClassAudit,
+		"order.kitchen_marked":        ClassAudit,
 		"order_line.takeaway_changed": ClassAudit,
 		"waiter_call.made":            ClassAudit,
 		"waiter_call.answered":        ClassAudit,

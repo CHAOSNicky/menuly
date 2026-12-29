@@ -274,6 +274,7 @@ Every payload holds IDs, counts, fixed codes and amounts only, never a PIN, a ph
 | `table_pin.locked` | A | `table_id` | abuse |
 | `order.placed` | A | `source`, `table_id`, `line_count`, `total_paise` | OR-1, OR-6, OR-7 |
 | `order.confirmed` | A | `source` | OR-6 |
+| `order.kitchen_marked` | A | `from`, `to` (`in_kitchen`, `being_made`, `ready`), `line_ids` | OP-1 |
 | `order.served_changed` | A | `is_served` | |
 | `order_line.takeaway_changed` | A | `order_id`, `takeaway_quantity` | |
 | `order_line.cancelled` | A | `order_id`, `reason_code` (`sold_out`, `ordered_by_mistake`, `changed_mind`, `other`, `no_pin`, `refused`, `turned_away`, `ordering_off`) | OR-9 |

@@ -277,7 +277,7 @@ FROM orders o LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND 
 WHERE o.restaurant_id = @restaurant_id AND o.id = @id FOR NO KEY UPDATE OF o;
 
 -- name: LockLines :many
-SELECT id, position, state, quantity, takeaway FROM order_lines
+SELECT id, position, state, quantity, takeaway, cancel_unseen FROM order_lines
 WHERE restaurant_id = @restaurant_id AND order_id = @order_id ORDER BY id FOR NO KEY UPDATE;
 
 -- name: SendLinesToKitchen :exec
@@ -304,14 +304,15 @@ UPDATE order_contacts SET delete_after = greatest(delete_after, @delete_after::t
 WHERE restaurant_id = @restaurant_id AND order_id = @order_id;
 
 -- name: SetLine :exec
-UPDATE order_lines SET quantity = @quantity, takeaway = @takeaway WHERE restaurant_id = @restaurant_id AND id = @id;
+UPDATE order_lines SET quantity = @quantity, takeaway = @takeaway, pack_changed = pack_changed OR @pack_changed::boolean
+WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: CopyLine :exec
 -- The portions of a line that are to pack, as a line of their own.
 INSERT INTO order_lines (id, restaurant_id, order_id, position, item_id, price_entry_id, item_name_en, price_label, names,
-  unit_paise, quantity, takeaway, request_note, state)
+  unit_paise, quantity, takeaway, request_note, state, pack_changed)
 SELECT @new_id::uuid, l.restaurant_id, l.order_id, @position::int, l.item_id, l.price_entry_id, l.item_name_en, l.price_label, l.names,
-  l.unit_paise, @quantity::int, @takeaway::boolean, l.request_note, l.state
+  l.unit_paise, @quantity::int, @takeaway::boolean, l.request_note, l.state, l.pack_changed OR @pack_changed::boolean
 FROM order_lines l WHERE l.restaurant_id = @restaurant_id AND l.id = @id;
 
 -- name: CopyLineRequests :exec
@@ -321,7 +322,7 @@ WHERE r.restaurant_id = @restaurant_id AND r.line_id = @line_id;
 
 -- name: CancelLine :exec
 UPDATE order_lines SET state = 'cancelled', cancelled_by_kind = 'staff', cancelled_by = @cancelled_by,
-  cancel_reason = @cancel_reason, cancel_note = @cancel_note
+  cancel_reason = @cancel_reason, cancel_note = @cancel_note, cancel_unseen = @cancel_unseen
 WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: VisitOrders :many
@@ -449,13 +450,6 @@ WHERE d.state NOT IN ('waiting_for_pin', 'asking_main_phone', 'connected')
 DELETE FROM waiter_calls c USING table_visits v
 WHERE v.restaurant_id = c.restaurant_id AND v.id = c.visit_id AND v.closed_at <= @cutoff::timestamptz;
 
--- name: LineForKitchen :one
-SELECT l.restaurant_id, l.order_id, l.state, r.kind FROM order_lines l
-JOIN restaurants r ON r.id = l.restaurant_id WHERE l.id = @id FOR NO KEY UPDATE OF l;
-
--- name: SetBeingMade :exec
-UPDATE order_lines SET state = 'being_made' WHERE restaurant_id = @restaurant_id AND id = @id;
-
 -- name: TouchKitchenScreen :exec
 -- Notes that a kitchen screen asked, unless one did after @older.
 INSERT INTO kitchen_screens (restaurant_id, seen_at) VALUES (@restaurant_id, @seen_at)
@@ -497,3 +491,13 @@ WHERE k.restaurant_id = @restaurant_id AND k.seen_at < @silent_before::timestamp
       AND (o.table_id IS NULL OR v.state <> 'closed')
       AND coalesce(o.kitchen_at, o.confirmed_at, o.placed_at) > @recent::timestamptz
       AND l.state IN ('in_kitchen', 'being_made'));
+
+-- name: MarkLines :exec
+-- A ready dish keeps when it became ready; a started one is no longer "changed".
+UPDATE order_lines SET state = @state,
+  ready_at = CASE WHEN @state::text = 'ready' THEN @now::timestamptz END,
+  pack_changed = pack_changed AND @state::text <> 'being_made'
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: SeeCancelled :exec
+UPDATE order_lines SET cancel_unseen = false WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);

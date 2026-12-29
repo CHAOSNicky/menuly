@@ -5,14 +5,31 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/chaosnicky/menuly/services/api/internal/ordering/store"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 )
+
+// maxMarked is the most dishes of one tap: an order of MaxLines lines grows
+// when portions are split.
+const maxMarked = 200
+
+var (
+	errOrderServed  = apperr.New(apperr.Conflict, "order_served", "This order is served.")
+	errNotInKitchen = apperr.New(apperr.Conflict, "not_in_kitchen", "This dish is not in the kitchen.")
+)
+
+// The steps the kitchen takes, one at a time, forward and back (D-196).
+var kitchenSteps = map[[2]string]bool{
+	{lineInKitchen, lineBeingMade}: true, {lineBeingMade, lineReady}: true,
+	{lineBeingMade, lineInKitchen}: true, {lineReady, lineBeingMade}: true,
+}
 
 const (
 	// readyShown is how long a ready dish stays on the kitchen screen while
@@ -194,4 +211,96 @@ func silentKitchen(ctx context.Context, q *store.Queries, rid uuid.UUID, now tim
 		return nil, nil
 	}
 	return &seen.Time, nil
+}
+
+// SeenDish is a dish as the cook saw it when they tapped.
+type SeenDish struct {
+	ID       uuid.UUID
+	Quantity int
+	Takeaway bool
+}
+
+func checkMarked(n int) error {
+	if n < 1 || n > maxMarked {
+		return invalidLine("dishes", "dishes_invalid")
+	}
+	return nil
+}
+
+// MarkDishes takes dishes of one order one step, from being the state the cook
+// saw. A dish already there is skipped; one that is not as the cook saw it
+// refuses the whole tap, so nothing is started unseen.
+func (s *Service) MarkDishes(ctx context.Context, scope db.Scope, orderID uuid.UUID, from, to string, dishes []SeenDish) error {
+	if !kitchenSteps[[2]string{from, to}] {
+		return invalidLine("to", "step_invalid")
+	}
+	if err := checkMarked(len(dishes)); err != nil {
+		return err
+	}
+	return s.atOrder(ctx, scope, orderID, func(o *lockedOrder) error {
+		if err := o.open(); err != nil {
+			return err
+		}
+		if o.row.ServedAt.Valid {
+			return errOrderServed
+		}
+		var ids []uuid.UUID
+		for _, d := range dishes {
+			l, err := o.line(d.ID)
+			if err != nil {
+				return err
+			}
+			switch {
+			case l.State == lineCancelled:
+				return errAlreadyCancelled
+			case l.State != lineInKitchen && l.State != lineBeingMade && l.State != lineReady:
+				return errNotInKitchen
+			case l.State == to:
+				continue
+			case l.State != from || int(l.Quantity) != d.Quantity || l.Takeaway != d.Takeaway:
+				return errVersion
+			}
+			if !slices.Contains(ids, d.ID) {
+				ids = append(ids, d.ID)
+			}
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		if err := o.q.MarkLines(ctx, store.MarkLinesParams{RestaurantID: o.rid, Ids: ids, State: to, Now: tsOf(o.now)}); err != nil {
+			return fmt.Errorf("mark the dishes: %w", err)
+		}
+		o.ch.order(orderID)
+		_, err := record(ctx, o.tx, o.rid, "order.kitchen_marked", "order", orderID,
+			map[string]any{"from": from, "to": to, "line_ids": ids})
+		return err
+	})
+}
+
+// SeenCancelled takes cancelled dishes of one order off the kitchen screen,
+// also at a closed table and on a served order.
+func (s *Service) SeenCancelled(ctx context.Context, scope db.Scope, orderID uuid.UUID, lineIDs []uuid.UUID) error {
+	if err := checkMarked(len(lineIDs)); err != nil {
+		return err
+	}
+	return s.atOrder(ctx, scope, orderID, func(o *lockedOrder) error {
+		var ids []uuid.UUID
+		for _, id := range lineIDs {
+			l, err := o.line(id)
+			if err != nil {
+				return err
+			}
+			if l.CancelUnseen {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		if err := o.q.SeeCancelled(ctx, store.SeeCancelledParams{RestaurantID: o.rid, Ids: ids}); err != nil {
+			return fmt.Errorf("note the dishes as seen: %w", err)
+		}
+		o.ch.order(orderID)
+		return nil
+	})
 }

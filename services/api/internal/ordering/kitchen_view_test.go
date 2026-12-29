@@ -59,11 +59,10 @@ func (f *floor) lineOf(d seededDish, quantity int) map[string]any {
 	return map[string]any{"item_id": d.item, "price_entry_id": d.entry, "quantity": quantity, "takeaway": false}
 }
 
-// unseen cancels a dish and marks it as not yet seen by the kitchen.
+// unseen cancels a dish in the kitchen, which stays on its screen until Seen.
 func (f *floor) unseen(order, line string) {
 	f.t.Helper()
 	expect(f.t, "cancel", f.cancel(f.owner, order, line, "sold_out", ""), http.StatusNoContent, "")
-	f.exec(`UPDATE order_lines SET cancel_unseen = true WHERE id = $1`, line)
 }
 
 // testRestaurant lets a table with dishes be closed.
@@ -266,6 +265,7 @@ func TestCancelledDishOutlivesTheTable(t *testing.T) {
 		f := newFloor(t)
 		order, line := f.counterOrder()
 		expect(t, "cancel", f.cancel(f.owner, order, line, "sold_out", ""), http.StatusNoContent, "")
+		expect(t, "seen", f.seenCancel(f.waiter, order, line), http.StatusNoContent, "")
 		if got := f.onScreen(); len(got) != 0 {
 			t.Fatalf("%v", got)
 		}
@@ -285,8 +285,13 @@ func TestKitchenCatchesUp(t *testing.T) {
 		t.Fatalf("nothing changed: %v", got)
 	}
 	expect(t, "cancel", f.cancel(f.owner, order, line, "sold_out", ""), http.StatusNoContent, "")
-	if o := orderIn(f.kitchen(seen), order); o == nil || o["closed"] != true {
+	got = f.kitchen(seen)
+	if o := orderIn(got, order); o == nil || list(o, "lines")[0]["state"] != "cancelled" {
 		t.Fatalf("after the cancel: %v", o)
+	}
+	expect(t, "seen", f.seenCancel(f.waiter, order, line), http.StatusNoContent, "")
+	if o := orderIn(f.kitchen(changeNo(got)), order); o == nil || o["closed"] != true {
+		t.Fatalf("after Seen: %v", o)
 	}
 	other, _ := f.counterOrder()
 	if got := f.kitchen(seen + 1000); orderIn(got, other) == nil || len(list(got, "orders")) != 1 {

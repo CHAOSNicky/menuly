@@ -138,14 +138,15 @@ func (q *Queries) CallTable(ctx context.Context, arg CallTableParams) (uuid.UUID
 
 const cancelLine = `-- name: CancelLine :exec
 UPDATE order_lines SET state = 'cancelled', cancelled_by_kind = 'staff', cancelled_by = $1,
-  cancel_reason = $2, cancel_note = $3
-WHERE restaurant_id = $4 AND id = $5
+  cancel_reason = $2, cancel_note = $3, cancel_unseen = $4
+WHERE restaurant_id = $5 AND id = $6
 `
 
 type CancelLineParams struct {
 	CancelledBy  uuid.NullUUID
 	CancelReason pgtype.Text
 	CancelNote   pgtype.Text
+	CancelUnseen bool
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
 }
@@ -155,6 +156,7 @@ func (q *Queries) CancelLine(ctx context.Context, arg CancelLineParams) error {
 		arg.CancelledBy,
 		arg.CancelReason,
 		arg.CancelNote,
+		arg.CancelUnseen,
 		arg.RestaurantID,
 		arg.ID,
 	)
@@ -281,10 +283,10 @@ func (q *Queries) ConnectPhoneByYes(ctx context.Context, arg ConnectPhoneByYesPa
 
 const copyLine = `-- name: CopyLine :exec
 INSERT INTO order_lines (id, restaurant_id, order_id, position, item_id, price_entry_id, item_name_en, price_label, names,
-  unit_paise, quantity, takeaway, request_note, state)
+  unit_paise, quantity, takeaway, request_note, state, pack_changed)
 SELECT $1::uuid, l.restaurant_id, l.order_id, $2::int, l.item_id, l.price_entry_id, l.item_name_en, l.price_label, l.names,
-  l.unit_paise, $3::int, $4::boolean, l.request_note, l.state
-FROM order_lines l WHERE l.restaurant_id = $5 AND l.id = $6
+  l.unit_paise, $3::int, $4::boolean, l.request_note, l.state, l.pack_changed OR $5::boolean
+FROM order_lines l WHERE l.restaurant_id = $6 AND l.id = $7
 `
 
 type CopyLineParams struct {
@@ -292,6 +294,7 @@ type CopyLineParams struct {
 	Position     int32
 	Quantity     int32
 	Takeaway     bool
+	PackChanged  bool
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
 }
@@ -303,6 +306,7 @@ func (q *Queries) CopyLine(ctx context.Context, arg CopyLineParams) error {
 		arg.Position,
 		arg.Quantity,
 		arg.Takeaway,
+		arg.PackChanged,
 		arg.RestaurantID,
 		arg.ID,
 	)
@@ -885,30 +889,6 @@ func (q *Queries) LatestCall(ctx context.Context, arg LatestCallParams) (LatestC
 	return i, err
 }
 
-const lineForKitchen = `-- name: LineForKitchen :one
-SELECT l.restaurant_id, l.order_id, l.state, r.kind FROM order_lines l
-JOIN restaurants r ON r.id = l.restaurant_id WHERE l.id = $1 FOR NO KEY UPDATE OF l
-`
-
-type LineForKitchenRow struct {
-	RestaurantID uuid.UUID
-	OrderID      uuid.UUID
-	State        string
-	Kind         string
-}
-
-func (q *Queries) LineForKitchen(ctx context.Context, id uuid.UUID) (LineForKitchenRow, error) {
-	row := q.db.QueryRow(ctx, lineForKitchen, id)
-	var i LineForKitchenRow
-	err := row.Scan(
-		&i.RestaurantID,
-		&i.OrderID,
-		&i.State,
-		&i.Kind,
-	)
-	return i, err
-}
-
 const listTables = `-- name: ListTables :many
 SELECT id, label, qr_code FROM dining_tables
 WHERE restaurant_id = $1 AND removed_at IS NULL
@@ -1349,7 +1329,7 @@ func (q *Queries) LockAllTables(ctx context.Context, restaurantID uuid.UUID) ([]
 }
 
 const lockLines = `-- name: LockLines :many
-SELECT id, position, state, quantity, takeaway FROM order_lines
+SELECT id, position, state, quantity, takeaway, cancel_unseen FROM order_lines
 WHERE restaurant_id = $1 AND order_id = $2 ORDER BY id FOR NO KEY UPDATE
 `
 
@@ -1359,11 +1339,12 @@ type LockLinesParams struct {
 }
 
 type LockLinesRow struct {
-	ID       uuid.UUID
-	Position int32
-	State    string
-	Quantity int32
-	Takeaway bool
+	ID           uuid.UUID
+	Position     int32
+	State        string
+	Quantity     int32
+	Takeaway     bool
+	CancelUnseen bool
 }
 
 func (q *Queries) LockLines(ctx context.Context, arg LockLinesParams) ([]LockLinesRow, error) {
@@ -1381,6 +1362,7 @@ func (q *Queries) LockLines(ctx context.Context, arg LockLinesParams) ([]LockLin
 			&i.State,
 			&i.Quantity,
 			&i.Takeaway,
+			&i.CancelUnseen,
 		); err != nil {
 			return nil, err
 		}
@@ -1461,6 +1443,31 @@ func (q *Queries) LockTable(ctx context.Context, arg LockTableParams) (LockTable
 	var i LockTableRow
 	err := row.Scan(&i.ID, &i.Label, &i.RemovedAt)
 	return i, err
+}
+
+const markLines = `-- name: MarkLines :exec
+UPDATE order_lines SET state = $1,
+  ready_at = CASE WHEN $1::text = 'ready' THEN $2::timestamptz END,
+  pack_changed = pack_changed AND $1::text <> 'being_made'
+WHERE restaurant_id = $3 AND id = ANY($4::uuid[])
+`
+
+type MarkLinesParams struct {
+	State        string
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+// A ready dish keeps when it became ready; a started one is no longer "changed".
+func (q *Queries) MarkLines(ctx context.Context, arg MarkLinesParams) error {
+	_, err := q.db.Exec(ctx, markLines,
+		arg.State,
+		arg.Now,
+		arg.RestaurantID,
+		arg.Ids,
+	)
+	return err
 }
 
 const menuDishes = `-- name: MenuDishes :many
@@ -2063,6 +2070,20 @@ func (q *Queries) SaveTries(ctx context.Context, arg SaveTriesParams) error {
 	return err
 }
 
+const seeCancelled = `-- name: SeeCancelled :exec
+UPDATE order_lines SET cancel_unseen = false WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type SeeCancelledParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) SeeCancelled(ctx context.Context, arg SeeCancelledParams) error {
+	_, err := q.db.Exec(ctx, seeCancelled, arg.RestaurantID, arg.Ids)
+	return err
+}
+
 const sendLinesToKitchen = `-- name: SendLinesToKitchen :exec
 UPDATE order_lines SET state = 'in_kitchen'
 WHERE restaurant_id = $1 AND order_id = $2 AND state IN ('waiting_for_staff', 'confirmed')
@@ -2075,20 +2096,6 @@ type SendLinesToKitchenParams struct {
 
 func (q *Queries) SendLinesToKitchen(ctx context.Context, arg SendLinesToKitchenParams) error {
 	_, err := q.db.Exec(ctx, sendLinesToKitchen, arg.RestaurantID, arg.OrderID)
-	return err
-}
-
-const setBeingMade = `-- name: SetBeingMade :exec
-UPDATE order_lines SET state = 'being_made' WHERE restaurant_id = $1 AND id = $2
-`
-
-type SetBeingMadeParams struct {
-	RestaurantID uuid.UUID
-	ID           uuid.UUID
-}
-
-func (q *Queries) SetBeingMade(ctx context.Context, arg SetBeingMadeParams) error {
-	_, err := q.db.Exec(ctx, setBeingMade, arg.RestaurantID, arg.ID)
 	return err
 }
 
@@ -2132,12 +2139,14 @@ func (q *Queries) SetKitchenAt(ctx context.Context, arg SetKitchenAtParams) erro
 }
 
 const setLine = `-- name: SetLine :exec
-UPDATE order_lines SET quantity = $1, takeaway = $2 WHERE restaurant_id = $3 AND id = $4
+UPDATE order_lines SET quantity = $1, takeaway = $2, pack_changed = pack_changed OR $3::boolean
+WHERE restaurant_id = $4 AND id = $5
 `
 
 type SetLineParams struct {
 	Quantity     int32
 	Takeaway     bool
+	PackChanged  bool
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
 }
@@ -2146,6 +2155,7 @@ func (q *Queries) SetLine(ctx context.Context, arg SetLineParams) error {
 	_, err := q.db.Exec(ctx, setLine,
 		arg.Quantity,
 		arg.Takeaway,
+		arg.PackChanged,
 		arg.RestaurantID,
 		arg.ID,
 	)

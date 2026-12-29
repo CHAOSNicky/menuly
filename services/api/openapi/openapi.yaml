@@ -6976,6 +6976,121 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/kitchen/orders/{oid}/mark:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "oid"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "markKitchenDishes"
+      summary: "Take dishes one step in the kitchen"
+      description: "Needs `orders.handle`. The steps: in_kitchen to being_made, being_made to ready, and each back. `dishes` is what the cook saw; a dish already at `to` is skipped, and one that differs refuses the whole call."
+      tags: ["kitchen"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["from", "to", "dishes"]
+              properties:
+                from:
+                  type: "string"
+                to:
+                  type: "string"
+                dishes:
+                  type: "array"
+                  description: "1 to 200."
+                  items:
+                    type: "object"
+                    additionalProperties: false
+                    required: ["id", "quantity", "takeaway"]
+                    properties:
+                      id:
+                        type: "string"
+                        format: "uuid"
+                      quantity:
+                        type: "integer"
+                      takeaway:
+                        type: "boolean"
+      responses:
+        "204":
+          description: "Done, or nothing was left to do."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "The dishes are no longer as the cook saw them, or may not be marked."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["version_conflict", "already_cancelled", "order_served", "table_closed", "not_in_kitchen"]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/kitchen/orders/{oid}/seen:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "oid"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "seeCancelledDishes"
+      summary: "Take cancelled dishes off the kitchen screen"
+      description: "Needs `orders.handle`. Also at a closed table and on a served order."
+      tags: ["kitchen"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["dishes"]
+              properties:
+                dishes:
+                  type: "array"
+                  description: "1 to 200 dish IDs."
+                  items:
+                    type: "string"
+                    format: "uuid"
+      responses:
+        "204":
+          description: "Done, or nothing was left to do."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/orders/live:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
