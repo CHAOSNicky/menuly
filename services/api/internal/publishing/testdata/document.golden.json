@@ -82,10 +82,7 @@
           "prices": [
             {
               "id": "00000000-0000-7000-8000-000000000030",
-              "label": {
-                "en": "Half",
-                "kn": "ಅರ್ಧ"
-              },
+              "label": "Half",
               "amount_paise": 12000,
               "offer_paise": 9900
             }
@@ -127,6 +124,12 @@
       ]
     }
   ],
+  "price_labels": {
+    "Half": {
+      "en": "Half",
+      "kn": "ಅರ್ಧ"
+    }
+  },
   "words": {
     "dietary": {
       "veg": {

@@ -5,18 +5,24 @@ package publishing_test
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
 	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 )
 
@@ -55,9 +61,10 @@ func fullPreview() (content.Preview, map[uuid.UUID]publishing.Picture) {
 			},
 		}}},
 		Words: map[string]map[string]content.Words{
-			"dietary":           {"veg": {"en": "Vegetarian"}},
-			"dietary_attribute": {"jain_friendly": {"en": "Jain-friendly"}},
-			"allergen":          {"milk": {"en": "Milk"}},
+			// Only the codes a dish of the menu has are public.
+			"dietary":           {"veg": {"en": "Vegetarian"}, "egg": {"en": "Egg"}},
+			"dietary_attribute": {"jain_friendly": {"en": "Jain-friendly"}, "vegan": {"en": "Vegan"}},
+			"allergen":          {"milk": {"en": "Milk"}, "eggs": {"en": "Eggs"}},
 			"price_label":       {"half": both},
 		},
 	}, map[uuid.UUID]publishing.Picture{
@@ -98,7 +105,8 @@ func TestDocumentHoldsOnlyAllowedFields(t *testing.T) {
 	}
 
 	// Each path is an object of the document that takes one more field.
-	paths := [][]any{{}, {"logo"}, {"name"}, {"words"}, {"words", "dietary"}, {"words", "dietary", "veg"},
+	paths := [][]any{{}, {"logo"}, {"name"}, {"price_labels"}, {"price_labels", "Half"}, {"words"}, {"words", "dietary"},
+		{"words", "dietary", "veg"},
 		{"categories", 0}, {"categories", 0, "names"}, {"categories", 0, "dishes", 0},
 		{"categories", 0, "dishes", 0, "photo"}, {"categories", 0, "dishes", 0, "prices", 0}}
 	for _, path := range paths {
@@ -120,10 +128,42 @@ func TestDocumentHoldsOnlyAllowedFields(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// words.<kind> is keyed by code, so only a value that is no text fails there.
+		// price_labels and words.<kind> are keyed by name, so only a value that is no
+		// set of words fails there.
 		if err := publishing.Validate(changed); err == nil {
 			t.Errorf("a field added at %v passes the schema", path)
 		}
+	}
+}
+
+// A label stands once in the document; two that share their English and differ
+// elsewhere keep their own words.
+func TestBuildListsEachPriceLabelOnce(t *testing.T) {
+	p, pictures := fullPreview()
+	own := content.Words{"en": "Half", "kn": "ಅರೆ"}
+	p.Categories[0].Dishes[1].Prices = []content.PreviewPrice{
+		{ID: fixedID(31), Label: content.Words{"en": "Half", "kn": "ಅರ್ಧ"}, AmountPaise: 100},
+		{ID: fixedID(32), Label: own, AmountPaise: 200},
+		{ID: fixedID(33), Label: own, AmountPaise: 300},
+		{ID: fixedID(34), AmountPaise: 400},
+	}
+	doc, err := publishing.Build(p, pictures)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.PriceLabels) != 2 || doc.PriceLabels["Half"]["kn"] != "ಅರ್ಧ" || doc.PriceLabels["Half (2)"]["kn"] != "ಅರೆ" {
+		t.Errorf("labels %v", doc.PriceLabels)
+	}
+	var names []string
+	for _, price := range doc.Categories[0].Dishes[1].Prices {
+		name := ""
+		if price.Label != nil {
+			name = *price.Label
+		}
+		names = append(names, name)
+	}
+	if want := []string{"Half", "Half (2)", "Half (2)", ""}; !slices.Equal(names, want) {
+		t.Errorf("prices name %q, want %q", names, want)
 	}
 }
 
@@ -180,9 +220,55 @@ func words(r *rand.Rand, locale string, n int) string {
 	return strings.Join(out, " ")
 }
 
-// bigPreview is a menu of n dishes in four languages, each with a photo, a
-// description, four ingredients and two prices.
-func bigPreview(n int) (content.Preview, map[uuid.UUID]publishing.Picture) {
+// seededWords is the vocabulary as the migrations seed it, every language
+// reviewed (D-114): what PreviewOf hands to Build at most.
+func seededWords(t *testing.T) map[string]map[string]content.Words {
+	t.Helper()
+	d := dbtest.New(t)
+	rows, err := d.Admin.Query(context.Background(), `SELECT t.kind, t.code, l.locale, l.label
+		FROM vocab_terms t JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code
+		WHERE t.kind IN ('dietary', 'dietary_attribute', 'allergen', 'price_label') AND t.active
+		ORDER BY t.kind, t.code, l.locale`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]content.Words{}
+	var kind, code, locale, label string
+	if _, err := pgx.ForEachRow(rows, []any{&kind, &code, &locale, &label}, func() error {
+		if out[kind] == nil {
+			out[kind] = map[string]content.Words{}
+		}
+		if out[kind][code] == nil {
+			out[kind][code] = content.Words{}
+		}
+		out[kind][code][locale] = label
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(out["allergen"]) == 0 || len(out["price_label"]) == 0 {
+		t.Fatalf("no seeded vocabulary: %v", out)
+	}
+	return out
+}
+
+// text makes a text of about n characters of the language.
+func text(r *rand.Rand, locale string, n int) string {
+	out := words(r, locale, 1)
+	for {
+		next := out + " " + words(r, locale, 1)
+		if utf8.RuneCountInString(next) > n {
+			return out
+		}
+		out = next
+	}
+}
+
+// bigPreview is a menu of n dishes in four languages: branding with everything,
+// each dish with a photo, a description, four ingredients and two prices; a
+// tenth of the descriptions near the limit of each language (500 characters of
+// English, 750 of a translation), the others of 14 words.
+func bigPreview(n int, vocabulary map[string]map[string]content.Words) (content.Preview, map[uuid.UUID]publishing.Picture) {
 	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: the same test menu every run, not a secret
 	id := func() uuid.UUID {
 		var u uuid.UUID
@@ -191,30 +277,50 @@ func bigPreview(n int) (content.Preview, map[uuid.UUID]publishing.Picture) {
 		return u
 	}
 	locales := []string{"en", "kn", "hi", "ta"}
-	text := func(n int) content.Words {
+	each := func(f func(locale string) string) content.Words {
 		w := content.Words{}
 		for _, l := range locales {
-			w[l] = words(r, l, n)
+			w[l] = f(l)
 		}
 		return w
 	}
+	some := func(n int) content.Words { return each(func(l string) string { return words(r, l, n) }) }
 	pictures := map[uuid.UUID]publishing.Picture{}
-	p := content.Preview{Template: "ember", Effects: true, Name: text(2), Languages: locales, TaxDisplay: "inclusive",
-		Words: map[string]map[string]content.Words{"allergen": {"milk": text(1)}, "dietary": {"veg": text(1)}}}
+	picture := func(widths ...int) *uuid.UUID {
+		asset := id()
+		widest := widths[len(widths)-1]
+		pictures[asset] = publishing.Picture{Name: strings.ReplaceAll(id().String(), "-", ""), Widths: widths,
+			Width: widest, Height: widest * 3 / 4}
+		return &asset
+	}
+	p := content.Preview{Template: "ember", MainColour: "#2f5d3a", AccentColour: "#aa3300", Effects: true,
+		Logo: picture(96, 192, 384), Cover: picture(640, 1280), GoogleRating: "4.6", GoogleReviews: 1200,
+		Name: some(3), Slogan: each(func(l string) string { return text(r, l, 58) }),
+		Description: each(func(l string) string { return text(r, l, 580) }), Languages: locales,
+		Locality: ptr("Indiranagar"), City: ptr("Bengaluru"), TaxDisplay: "inclusive", Words: vocabulary}
+	allergens := slices.Sorted(maps.Keys(vocabulary["allergen"]))
+	diets := []string{"veg", "veg", "veg", "non_veg", "egg"}
 	var previous uuid.UUID
 	for i := range n {
 		if i%20 == 0 {
-			p.Categories = append(p.Categories, content.PreviewCategory{ID: id(), Names: text(2)})
+			p.Categories = append(p.Categories, content.PreviewCategory{ID: id(), Names: some(2)})
 		}
-		photo := id()
-		pictures[photo] = publishing.Picture{Name: strings.ReplaceAll(id().String(), "-", ""), Widths: []int{320, 640, 1280},
-			Width: 1280, Height: 960}
-		d := content.PreviewDish{ID: id(), Names: text(3), Descriptions: text(14), Portions: text(2),
-			Ingredients: []content.Words{text(1), text(1), text(1), text(1)}, Photo: &photo, Available: true,
-			DietaryClass: ptr("veg"), AllergenState: "contains", AllergenCodes: []string{"milk"}, CookMinutes: ptr(int16(15)),
-			SpiceLevel: ptr(int16(2)), PairsWith: []uuid.UUID{},
-			Prices: []content.PreviewPrice{{ID: id(), Label: content.Words{"en": "Half", "kn": "ಅರ್ಧ", "hi": "आधा", "ta": "அரை"}, AmountPaise: 9000 + int64(i)*100},
-				{ID: id(), Label: content.Words{"en": "Full", "kn": "ಪೂರ್ಣ", "hi": "पूरा", "ta": "முழு"}, AmountPaise: 16000 + int64(i)*100}},
+		description := some(14)
+		if i%10 == 0 {
+			description = each(func(l string) string {
+				if l == "en" {
+					return text(r, l, content.MaxDescriptionChars-10)
+				}
+				return text(r, l, 740)
+			})
+		}
+		d := content.PreviewDish{ID: id(), Names: some(3), Descriptions: description, Portions: some(2),
+			Ingredients: []content.Words{some(1), some(1), some(1), some(1)}, Photo: picture(320, 640, 1280), Available: true,
+			DietaryClass: ptr(diets[i%len(diets)]), JainFriendly: i%7 == 0, Vegan: i%11 == 0, AllergenState: "contains",
+			AllergenCodes: []string{allergens[i%len(allergens)]}, CookMinutes: ptr(int16(15)), SpiceLevel: ptr(int16(2)),
+			PairsWith: []uuid.UUID{},
+			Prices: []content.PreviewPrice{{ID: id(), Label: vocabulary["price_label"]["half"], AmountPaise: 9000 + int64(i)*100},
+				{ID: id(), Label: vocabulary["price_label"]["full"], AmountPaise: 16000 + int64(i)*100}},
 		}
 		if i > 0 {
 			d.PairsWith = []uuid.UUID{previous}
@@ -227,10 +333,11 @@ func bigPreview(n int) (content.Preview, map[uuid.UUID]publishing.Picture) {
 }
 
 // TestDocumentSize: QR-4, 300 dishes in four languages at most 120 KB gzip and
-// 150 at most 60 KB.
+// 150 at most 60 KB, as diners receive them: compact JSON at gzip level 6.
 func TestDocumentSize(t *testing.T) {
-	for dishes, limit := range map[int]int{150: 60 * 1024, 300: 120 * 1024} {
-		p, pictures := bigPreview(dishes)
+	vocabulary := seededWords(t)
+	for _, c := range []struct{ dishes, limit int }{{150, 60 * 1024}, {300, 120 * 1024}} {
+		p, pictures := bigPreview(c.dishes, vocabulary)
 		doc, err := publishing.Build(p, pictures)
 		if err != nil {
 			t.Fatal(err)
@@ -240,16 +347,19 @@ func TestDocumentSize(t *testing.T) {
 			t.Fatal(err)
 		}
 		var packed bytes.Buffer
-		z := gzip.NewWriter(&packed)
+		z, err := gzip.NewWriterLevel(&packed, 6)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if _, err := z.Write(raw); err != nil {
 			t.Fatal(err)
 		}
 		if err := z.Close(); err != nil {
 			t.Fatal(err)
 		}
-		t.Logf("%d dishes: %d bytes, %d gzip", dishes, len(raw), packed.Len())
-		if packed.Len() > limit {
-			t.Errorf("%d dishes are %d bytes gzip, want at most %d", dishes, packed.Len(), limit)
+		t.Logf("%d dishes: %d bytes, %d gzip", c.dishes, len(raw), packed.Len())
+		if packed.Len() > c.limit {
+			t.Errorf("%d dishes are %d bytes gzip, want at most %d", c.dishes, packed.Len(), c.limit)
 		}
 	}
 }

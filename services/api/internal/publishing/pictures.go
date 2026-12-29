@@ -83,10 +83,13 @@ func renditionsOf(ctx context.Context, tx pgx.Tx, rid uuid.UUID, assets map[uuid
 }
 
 // copyPictures makes the public copies of the version's pictures that are not
-// there yet, one asset at a time, so that a retry goes on where it failed.
-func (w *RenderWorker) copyPictures(ctx context.Context, rid uuid.UUID, version int32) error {
+// there yet, one asset at a time, so that a retry goes on where it failed. A
+// picture that cannot be copied is logged and passed by: the version holds those
+// of hidden dishes too, and only a picture the answer shows stops it. missed is
+// the first of these failures.
+func (w *RenderWorker) copyPictures(ctx context.Context, rid uuid.UUID, version int32) (missed, err error) {
 	var renditions map[uuid.UUID][]store.RenditionsRow
-	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+	err = db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		assets, err := pictureAssets(ctx, tx, rid, version)
 		if err != nil {
 			return err
@@ -95,17 +98,24 @@ func (w *RenderWorker) copyPictures(ctx context.Context, rid uuid.UUID, version 
 		return err
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for asset, files := range renditions {
 		if w.copied(files) {
 			continue
 		}
 		if err := w.copyAsset(ctx, rid, asset, files); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return nil, err
+			}
+			// IDs only: the error's text may hold a storage key.
+			w.Logger.WarnContext(ctx, "a picture was not copied", "restaurant_id", rid, "asset_id", asset)
+			if missed == nil {
+				missed = err
+			}
 		}
 	}
-	return nil
+	return missed, nil
 }
 
 // copied says whether every file has a public copy that the disk still holds; a
@@ -213,18 +223,18 @@ func writeFile(dir, name string, data []byte) (err error) {
 }
 
 // publicPictures names the public files of the version's pictures, by the ID
-// the menu names each with. A picture without all its files is left out, and
-// Build then refuses the menu.
-func publicPictures(assets map[uuid.UUID]uuid.UUID, renditions map[uuid.UUID][]store.RenditionsRow) map[uuid.UUID]Picture {
+// the menu names each with. A picture whose files are not all public and on the
+// disk is left out, and Build then refuses a menu that shows it.
+func (w *RenderWorker) publicPictures(assets map[uuid.UUID]uuid.UUID, renditions map[uuid.UUID][]store.RenditionsRow,
+) map[uuid.UUID]Picture {
 	out := map[uuid.UUID]Picture{}
 	for id, asset := range assets {
+		if !w.copied(renditions[asset]) {
+			continue
+		}
 		var p Picture
 		formats := map[int]int{} // by width
 		for _, r := range renditions[asset] {
-			if !r.PublishedName.Valid {
-				formats = nil
-				break
-			}
 			name, _, _ := strings.Cut(r.PublishedName.String, "-")
 			width := int(r.Width)
 			if formats[width]++; formats[width] == 1 {

@@ -10,7 +10,7 @@
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
 - **Next action:** Build, Task 3 (the public menu opens in a browser).
-- **Checks:** Tasks 1 and 2: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1.
+- **Checks:** Go lint, sqlc and the Go tests of Task 2 passed locally except one: `TestDocumentSize` fails (the public answer is over the QR-4 size limit on a realistic menu; open). Row-level security checked in Task 1.
 
 ## Global Constraints
 
@@ -211,7 +211,7 @@ type Picture struct { Name string; Widths []int; Width, Height int } // files {N
 type RenderArgs struct { RestaurantID uuid.UUID `json:"restaurant_id"`; Trigger string `json:"trigger"`; EventID uuid.UUID `json:"event_id"` } // kind publishing.render
 ```
 
-The job, in order: read the newest version and copy its missing pictures (S3 first, then the disk through a temporary file and a rename, mode 0644); take a render lock of its own for the restaurant; read the newest version again and start over if it moved; build from that number with the prices and marks of now; when the hash equals the live one, only set `checked_at`; otherwise store the snapshot and point `public_menus` at it. Both clear `failed_*` and set `checked_at` to the `now` the answer was built with. The first snapshot also sets `first_published_at` and the status `active`. `Name` is the first 32 hex characters of SHA-256 over the asset's ID and the file's bytes, so it can neither be guessed nor link two restaurants. Each failed attempt records `publication.failed`; the last of 6 also sets `failed_at` and `failed_code`, if need be in a row without a snapshot. `publishing.due` (Task 5) then tries again every 15 minutes.
+The job, in order: read the newest version and copy its missing pictures (S3 first, then the disk through a temporary file and a rename, mode 0644); take a render lock of its own for the restaurant; read the newest version again and start over if it moved; build from that number with the prices and marks of now; when the hash equals the live one, only set `checked_at` and `version_no`; otherwise store the snapshot and point `public_menus` at it. Both clear `failed_*` and set `checked_at` to the `now` the answer was built with. The first snapshot also sets `first_published_at` and the status `active`. `Name` is the first 32 hex characters of SHA-256 over the asset's ID and the file's bytes, so it can neither be guessed nor link two restaurants. Each failed attempt records `publication.failed`; the last of 6 also sets `failed_at` and `failed_code`, if need be in a row without a snapshot. `publishing.due` (Task 5) then tries again every 15 minutes.
 
 - [x] Failing tests: `TestDocumentHoldsOnlyAllowedFields` (golden file; an extra field fails the schema); `TestUnconfirmedDietIsNotProvided`; `TestHiddenAndDraftNeverAppear` (with a waiting revision and photo, after a price change); `TestRenderHoldsOnlyItsRestaurant` (two restaurants, worker pool); `TestSameContentKeepsTheSnapshot`; `TestFailedRenderKeepsTheLiveMenu` (storage error, then a schema error: the pointer stays, then a retry succeeds); `TestLateChangeIsNotLost` (a change commits while a render runs); `TestFirstRenderStartsOnce` (`first_published_at` never changes again); `TestPicturesAreCopiedBeforeTheyShow` (also when a new photo commits between the copy and the lock); `TestDocumentSize` (300 dishes with 4 languages at most 120 KB gzip, 150 at most 60 KB: QR-4).
 - [x] Code; the preview tests of Branding still pass unchanged. Commit, push.
@@ -350,5 +350,5 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 **Task 2, from a version to the public answer:**
 
 - The new tests failed against empty stubs, then passed with a real bucket, none skipped. All Go packages passed with `make go-lint` and `make sqlc-check`. Front-end checks and `make rlscheck`: not run (no front-end change, no migration change).
-- Size of the public answer, gzip, with four languages, a photo and two prices on every dish and descriptions of 14 words: 59 KB for 150 dishes (limit 60) and 116 KB for 300 (limit 120). The room is small: clearly longer descriptions in all four languages would pass the limit.
+- `TestDocumentSize` fails. Compact JSON at gzip level 6, four languages, the seeded vocabulary, full branding, a tenth of the descriptions near the limit and the rest 14 words: 76,701 bytes for 150 dishes (limit 61,440) and 149,261 for 300 (limit 122,880). With English and one other language the same menus are about 45 KB and 87 KB.
 - `publishing.due` and the release of unused pictures are not built yet: a render that fails six times waits for the next change.

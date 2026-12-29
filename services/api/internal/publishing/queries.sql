@@ -156,13 +156,18 @@ ON CONFLICT (restaurant_id) DO UPDATE SET snapshot_id = EXCLUDED.snapshot_id, ve
   checked_at = EXCLUDED.checked_at, failed_at = NULL, failed_code = NULL;
 
 -- name: MarkChecked :exec
-UPDATE public_menus SET checked_at = @checked_at::timestamptz, failed_at = NULL, failed_code = NULL
+-- The live answer is also that of version_no, though its snapshot was made from
+-- an earlier one.
+UPDATE public_menus SET version_no = @version_no::int, checked_at = @checked_at::timestamptz,
+  failed_at = NULL, failed_code = NULL
 WHERE restaurant_id = @restaurant_id;
 
 -- name: MarkFailed :exec
+-- Not over a render that succeeded after the failed attempt began.
 INSERT INTO public_menus (restaurant_id, failed_at, failed_code)
 VALUES (@restaurant_id, @failed_at::timestamptz, @failed_code::text)
-ON CONFLICT (restaurant_id) DO UPDATE SET failed_at = EXCLUDED.failed_at, failed_code = EXCLUDED.failed_code;
+ON CONFLICT (restaurant_id) DO UPDATE SET failed_at = EXCLUDED.failed_at, failed_code = EXCLUDED.failed_code
+WHERE public_menus.checked_at IS NULL OR public_menus.checked_at <= @began::timestamptz;
 
 -- name: SetFirstPublished :execrows
 UPDATE public_menus SET first_published_at = @now::timestamptz

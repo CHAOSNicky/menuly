@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -60,6 +59,9 @@ const (
 	stageWrite    = "write"
 )
 
+// codePictureMissing: the answer shows a picture without public files.
+const codePictureMissing = "picture_missing"
+
 // versionMoves is how often one attempt starts over because a Save wrote
 // another version while it copied pictures.
 const versionMoves = 5
@@ -97,12 +99,13 @@ func (w *RenderWorker) Work(ctx context.Context, job *river.Job[RenderArgs]) err
 	if a.RestaurantID == uuid.Nil || !slices.Contains(renderTriggers, a.Trigger) {
 		return river.JobCancel(jobs.Coded("invalid_args", errors.New("restaurant_id or trigger is not valid")))
 	}
+	began := w.Now()
 	err := w.render(ctx, a)
 	var failed *renderError
 	if !errors.As(err, &failed) {
 		return err
 	}
-	w.recordFailure(ctx, job, failed)
+	w.recordFailure(ctx, job, failed, began)
 	return jobs.Coded(failed.code, failed.err)
 }
 
@@ -120,20 +123,30 @@ func (w *RenderWorker) render(ctx context.Context, a RenderArgs) error {
 			return &renderError{stage: stageBuild, code: "read_failed", err: err}
 		}
 		version = latest.VersionNo
-		if err := w.copyPictures(ctx, a.RestaurantID, version); err != nil {
-			code := "copy_failed"
-			if errors.Is(err, errNoStorage) {
-				code = "no_storage"
-			}
-			return &renderError{stage: stageCopy, code: code, version: version, err: err}
+		missed, err := w.copyPictures(ctx, a.RestaurantID, version)
+		if err != nil {
+			return copyError(version, err)
 		}
 		moved, err := w.swap(ctx, a, version)
+		var failed *renderError
+		if missed != nil && errors.As(err, &failed) && failed.code == codePictureMissing {
+			return copyError(version, missed) // the answer shows a picture that was not copied
+		}
 		if err != nil || !moved {
 			return err
 		}
 	}
 	return &renderError{stage: stageBuild, code: "version_moving", version: version,
 		err: errors.New("the version moved every time")}
+}
+
+// copyError is a failure to copy a picture.
+func copyError(version int32, err error) *renderError {
+	code := "copy_failed"
+	if errors.Is(err, errNoStorage) {
+		code = "no_storage"
+	}
+	return &renderError{stage: stageCopy, code: code, version: version, err: err}
 }
 
 // built is a public answer ready to be stored.
@@ -153,6 +166,11 @@ func (w *RenderWorker) swap(ctx context.Context, a RenderArgs, version int32) (m
 		if err := q.RenderLock(ctx, rid); err != nil {
 			return fmt.Errorf("take the render lock: %w", err)
 		}
+		// now is taken before the newest version is read, so checked_at is never
+		// later than what the answer holds: every change committed before it is
+		// in the answer. One committed after it may be too, and has a job of its
+		// own either way.
+		now, started := w.Now(), time.Now()
 		latest, err := q.LatestPublication(ctx, rid)
 		if err != nil {
 			return fmt.Errorf("load the newest version: %w", err)
@@ -160,10 +178,7 @@ func (w *RenderWorker) swap(ctx context.Context, a RenderArgs, version int32) (m
 		if moved = latest.VersionNo != version; moved {
 			return nil
 		}
-		// Every change committed before now is in the answer; a later one has a
-		// job of its own.
-		now, started := w.Now(), time.Now()
-		b, err := build(ctx, tx, rid, version, now)
+		b, err := w.build(ctx, tx, rid, version, now)
 		if err != nil {
 			return err
 		}
@@ -183,7 +198,7 @@ func (w *RenderWorker) swap(ctx context.Context, a RenderArgs, version int32) (m
 }
 
 // build makes the encoded public answer of version.
-func build(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32, now time.Time) (built, error) {
+func (w *RenderWorker) build(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32, now time.Time) (built, error) {
 	fail := func(stage, code string, err error) (built, error) {
 		return built{}, &renderError{stage: stage, code: code, err: err}
 	}
@@ -203,17 +218,13 @@ func build(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32, now tim
 	if err != nil {
 		return fail(stageBuild, "read_failed", err)
 	}
-	doc, err := Build(preview, publicPictures(assets, renditions))
+	doc, raw, err := encode(preview, w.publicPictures(assets, renditions))
 	switch {
 	case errors.Is(err, errPicture):
-		return fail(stageCopy, "picture_missing", err)
+		return fail(stageCopy, codePictureMissing, err)
 	case errors.Is(err, errSchema):
 		return fail(stageValidate, "schema_mismatch", err)
 	case err != nil:
-		return fail(stageBuild, "build_failed", err)
-	}
-	raw, err := json.Marshal(doc)
-	if err != nil {
 		return fail(stageBuild, "build_failed", err)
 	}
 	out := built{raw: raw}
@@ -245,7 +256,7 @@ func (w *RenderWorker) store(ctx context.Context, tx pgx.Tx, a RenderArgs, versi
 		return fmt.Errorf("load the live snapshot: %w", err)
 	}
 	if bytes.Equal(live, sum[:]) {
-		if err := q.MarkChecked(ctx, store.MarkCheckedParams{RestaurantID: rid, CheckedAt: at}); err != nil {
+		if err := q.MarkChecked(ctx, store.MarkCheckedParams{RestaurantID: rid, VersionNo: version, CheckedAt: at}); err != nil {
 			return fmt.Errorf("note the check: %w", err)
 		}
 		_, err := audit.Record(ctx, tx, audit.Event{Name: "public_snapshot.skipped_no_change", RestaurantID: rid,
@@ -312,8 +323,9 @@ func sinceChange(ctx context.Context, q *store.Queries, rid uuid.UUID, event uui
 }
 
 // recordFailure records publication.failed for the attempt and, after the last
-// one, marks the public menu as failed; the last answer stays.
-func (w *RenderWorker) recordFailure(ctx context.Context, job *river.Job[RenderArgs], failed *renderError) {
+// one, marks the public menu as failed, unless a render succeeded since the
+// attempt began; the last answer stays.
+func (w *RenderWorker) recordFailure(ctx context.Context, job *river.Job[RenderArgs], failed *renderError, began time.Time) {
 	rid := job.Args.RestaurantID
 	// The job's context may be the reason for the failure.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
@@ -324,8 +336,13 @@ func (w *RenderWorker) recordFailure(ctx context.Context, job *river.Job[RenderA
 	}
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		if job.Attempt >= job.MaxAttempts {
-			if err := store.New(tx).MarkFailed(ctx, store.MarkFailedParams{RestaurantID: rid, FailedCode: failed.code,
-				FailedAt: pgtype.Timestamptz{Time: w.Now(), Valid: true}}); err != nil {
+			q := store.New(tx)
+			if err := q.RenderLock(ctx, rid); err != nil {
+				return fmt.Errorf("take the render lock: %w", err)
+			}
+			if err := q.MarkFailed(ctx, store.MarkFailedParams{RestaurantID: rid, FailedCode: failed.code,
+				FailedAt: pgtype.Timestamptz{Time: w.Now(), Valid: true},
+				Began:    pgtype.Timestamptz{Time: began, Valid: true}}); err != nil {
 				return fmt.Errorf("mark the public menu as failed: %w", err)
 			}
 		}

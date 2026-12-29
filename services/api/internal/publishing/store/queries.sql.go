@@ -274,17 +274,21 @@ func (q *Queries) LiveSnapshot(ctx context.Context, restaurantID uuid.UUID) ([]b
 }
 
 const markChecked = `-- name: MarkChecked :exec
-UPDATE public_menus SET checked_at = $1::timestamptz, failed_at = NULL, failed_code = NULL
-WHERE restaurant_id = $2
+UPDATE public_menus SET version_no = $1::int, checked_at = $2::timestamptz,
+  failed_at = NULL, failed_code = NULL
+WHERE restaurant_id = $3
 `
 
 type MarkCheckedParams struct {
+	VersionNo    int32
 	CheckedAt    pgtype.Timestamptz
 	RestaurantID uuid.UUID
 }
 
+// The live answer is also that of version_no, though its snapshot was made from
+// an earlier one.
 func (q *Queries) MarkChecked(ctx context.Context, arg MarkCheckedParams) error {
-	_, err := q.db.Exec(ctx, markChecked, arg.CheckedAt, arg.RestaurantID)
+	_, err := q.db.Exec(ctx, markChecked, arg.VersionNo, arg.CheckedAt, arg.RestaurantID)
 	return err
 }
 
@@ -292,16 +296,24 @@ const markFailed = `-- name: MarkFailed :exec
 INSERT INTO public_menus (restaurant_id, failed_at, failed_code)
 VALUES ($1, $2::timestamptz, $3::text)
 ON CONFLICT (restaurant_id) DO UPDATE SET failed_at = EXCLUDED.failed_at, failed_code = EXCLUDED.failed_code
+WHERE public_menus.checked_at IS NULL OR public_menus.checked_at <= $4::timestamptz
 `
 
 type MarkFailedParams struct {
 	RestaurantID uuid.UUID
 	FailedAt     pgtype.Timestamptz
 	FailedCode   string
+	Began        pgtype.Timestamptz
 }
 
+// Not over a render that succeeded after the failed attempt began.
 func (q *Queries) MarkFailed(ctx context.Context, arg MarkFailedParams) error {
-	_, err := q.db.Exec(ctx, markFailed, arg.RestaurantID, arg.FailedAt, arg.FailedCode)
+	_, err := q.db.Exec(ctx, markFailed,
+		arg.RestaurantID,
+		arg.FailedAt,
+		arg.FailedCode,
+		arg.Began,
+	)
 	return err
 }
 

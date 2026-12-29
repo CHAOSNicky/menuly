@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -333,6 +334,16 @@ func TestSameContentKeepsTheSnapshot(t *testing.T) {
 	if len(r.events("public_snapshot.rendered")) != 1 || len(r.events("public_snapshot.skipped_no_change")) != 1 {
 		t.Errorf("events %v %v", r.events("public_snapshot.rendered"), r.events("public_snapshot.skipped_no_change"))
 	}
+
+	// A newer version whose answer is the same: the live menu is of that version.
+	hidden := r.dish(restA, tiffin, 1, "Vada")
+	r.exec(`UPDATE menu_items SET visibility = 'hidden' WHERE id = $1`, hidden)
+	r.changed(restA, r.change(livemenu.KindSave))
+	r.render(restA)
+	if got := r.count(`SELECT count(*) FROM public_menus m WHERE m.version_no = 2 AND m.snapshot_id = $1
+		AND m.version_no = (SELECT max(version_no) FROM publications p WHERE p.restaurant_id = m.restaurant_id)`, first[0]); got != 1 {
+		t.Errorf("version %v of the live menu", r.rows(`SELECT version_no::text FROM public_menus`))
+	}
 }
 
 func TestFailedRenderKeepsTheLiveMenu(t *testing.T) {
@@ -368,8 +379,26 @@ func TestFailedRenderKeepsTheLiveMenu(t *testing.T) {
 		t.Errorf("failed after the last attempt: %v", got)
 	}
 
-	// A value the schema refuses: nothing is stored.
+	// The disk cannot be written: the folder would lie below a file.
 	r.bucket.put = nil
+	taken := filepath.Join(t.TempDir(), "taken")
+	if err := os.WriteFile(taken, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := r.worker.Dir
+	r.worker.Dir = filepath.Join(taken, "media")
+	if err := r.run(restA, 1); !errors.Is(err, syscall.ENOTDIR) {
+		t.Fatalf("render with no disk: %v", err)
+	}
+	r.worker.Dir = dir
+	if r.live(restA) != live || r.count(`SELECT count(*) FROM media_renditions WHERE published_name IS NOT NULL`) != 0 {
+		t.Error("a failed disk write was recorded as a copy")
+	}
+	if failed = r.events("publication.failed"); !strings.Contains(failed[len(failed)-1], `"copy_images"`) {
+		t.Errorf("publication.failed %v", failed)
+	}
+
+	// A value the schema refuses: nothing is stored.
 	r.exec(`ALTER TABLE restaurants DROP CONSTRAINT restaurants_tax_display_check`)
 	r.exec(`UPDATE restaurants SET tax_display = 'bogus' WHERE id = $1`, restA)
 	if err := r.run(restA, 1); err == nil {
@@ -414,25 +443,53 @@ func TestFailedFirstRenderIsRecorded(t *testing.T) {
 	}
 }
 
+// waitForBlocked waits until a statement waits for a lock on the table.
+func (r *renderEnv) waitForBlocked(table string) {
+	r.t.Helper()
+	for range 500 {
+		if r.count(`SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = $1::text::regclass`, table) > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.t.Fatalf("nothing waits for %s", table)
+}
+
 func TestLateChangeIsNotLost(t *testing.T) {
 	r := newRenderEnv(t)
+	ctx := context.Background()
 	tiffin := r.category(restA, "Tiffin", 0)
 	idli := r.dish(restA, tiffin, 0, "Idli")
 	r.changed(restA, r.change(livemenu.KindFirst))
 
-	// The Save commits after the render holds its lock and has read the version.
-	done := false
-	r.worker.Now = func() time.Time {
-		if !done {
-			done = true
-			r.revise(restA, idli, "Rava idli")
-			r.changed(restA, r.change(livemenu.KindSave))
-		}
-		return r.clock
+	// The render has read its version and built from it when it waits to store
+	// the snapshot; the Save commits then.
+	other, err := r.d.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	r.render(restA)
+	defer func() { _ = other.Close(ctx) }()
+	held, err := other.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := held.Exec(ctx, `LOCK TABLE public_snapshots IN EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- r.run(restA, 1) }()
+	r.waitForBlocked("public_snapshots")
+	r.revise(restA, idli, "Rava idli")
+	r.changed(restA, r.change(livemenu.KindSave))
+	if err := held.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
 	if _, ok := r.dishes(restA)["Idli"]; !ok {
-		t.Errorf("the first render did not build the version it checked: %s", r.live(restA))
+		t.Errorf("the first render did not build the version it read: %s", r.live(restA))
 	}
 	if got := r.renders(restA); len(got) != 2 {
 		t.Fatalf("jobs %v: the late change has none of its own", got)
@@ -440,6 +497,31 @@ func TestLateChangeIsNotLost(t *testing.T) {
 	r.render(restA)
 	if _, ok := r.dishes(restA)["Rava idli"]; !ok {
 		t.Errorf("the late change is lost: %s", r.live(restA))
+	}
+}
+
+// checked_at is taken before the newest version is read, so a Save committed
+// before that time is in the answer.
+func TestSaveBeforeTheVersionIsReadIsRendered(t *testing.T) {
+	r := newRenderEnv(t)
+	tiffin := r.category(restA, "Tiffin", 0)
+	idli := r.dish(restA, tiffin, 0, "Idli")
+	r.changed(restA, r.change(livemenu.KindFirst))
+
+	saved := false
+	r.worker.Now = func() time.Time {
+		// The first time asked for under the render lock.
+		if !saved && r.count(`SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+			WHERE d.datname = current_database() AND l.locktype = 'advisory' AND l.granted`) > 0 {
+			saved = true
+			r.revise(restA, idli, "Rava idli")
+			r.changed(restA, r.change(livemenu.KindSave))
+		}
+		return r.clock
+	}
+	r.render(restA)
+	if _, ok := r.dishes(restA)["Rava idli"]; !saved || !ok {
+		t.Errorf("saved %v, live %s", saved, r.live(restA))
 	}
 }
 
@@ -653,5 +735,121 @@ func TestReadVersionKeepsTodaysPricesAndMarks(t *testing.T) {
 	})
 	if apperr.KindOf(err) != apperr.NotFound {
 		t.Errorf("an unknown version: %v", err)
+	}
+}
+
+// An old job that fails for the last time after a newer one made the menu live
+// does not mark the menu as failed.
+func TestLastFailureDoesNotOverrideANewerRender(t *testing.T) {
+	r := newRenderEnv(t)
+	tiffin := r.category(restA, "Tiffin", 0)
+	idli := r.dish(restA, tiffin, 0, "Idli")
+	r.publish(restA)
+	r.pictured(restA, idli)
+	r.changed(restA, r.change(livemenu.KindSave))
+
+	r.bucket.put = func(string) error {
+		r.bucket.put = nil
+		r.clock = now.Add(time.Minute)
+		r.render(restA) // the newer job
+		r.exec(`ALTER TABLE restaurants DROP CONSTRAINT restaurants_tax_display_check`)
+		r.exec(`UPDATE restaurants SET tax_display = 'bogus' WHERE id = $1`, restA)
+		return nil
+	}
+	if err := r.run(restA, 6); err == nil {
+		t.Fatal("the old job did not fail")
+	}
+	if got := r.count(`SELECT count(*) FROM public_menus WHERE failed_at IS NULL AND failed_code IS NULL`); got != 1 {
+		t.Error("the live menu is marked as failed")
+	}
+	if len(r.events("publication.failed")) != 1 {
+		t.Error("the failed attempt is not recorded")
+	}
+}
+
+func TestRenderNamesTheChangeItFollows(t *testing.T) {
+	r := newRenderEnv(t)
+	tiffin := r.category(restA, "Tiffin", 0)
+	idli := r.dish(restA, tiffin, 0, "Idli")
+	r.publish(restA)
+	var event uuid.UUID
+	var occurred time.Time
+	if err := r.d.Admin.QueryRow(context.Background(),
+		`SELECT event_id, occurred_at FROM audit_logs WHERE event_name = 'publication.activated'`).Scan(&event, &occurred); err != nil {
+		t.Fatal(err)
+	}
+
+	r.exec(`UPDATE menu_item_price_entries SET amount_paise = 7700 WHERE item_id = $1`, idli)
+	c := r.change(livemenu.KindFast)
+	c.EventID = event
+	r.changed(restA, c)
+	queued := r.rows(`SELECT args->>'event_id' FROM river.river_job WHERE kind = 'publishing.render' ORDER BY id DESC LIMIT 1`)
+	if queued[0] != event.String() {
+		t.Fatalf("the job names %s, not %s", queued[0], event)
+	}
+	r.clock = occurred.Add(1500 * time.Millisecond)
+	job := &river.Job[publishing.RenderArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 6},
+		Args: publishing.RenderArgs{RestaurantID: restA, Trigger: "change", EventID: event}}
+	for range 2 { // the second finds the same answer
+		if err := r.worker.Work(audit.WithSource(context.Background(), "worker"), job); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	type payload struct {
+		SourceEventID *uuid.UUID `json:"source_event_id"`
+		LagMS         *int64     `json:"lag_ms"`
+	}
+	read := func(line string) (p payload) {
+		t.Helper()
+		if err := json.Unmarshal([]byte(line), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	rendered := r.events("public_snapshot.rendered")
+	if p := read(rendered[len(rendered)-1]); p.SourceEventID == nil || *p.SourceEventID != event || p.LagMS == nil || *p.LagMS != 1500 {
+		t.Errorf("rendered %s", rendered[len(rendered)-1])
+	}
+	skipped := r.events("public_snapshot.skipped_no_change")
+	if p := read(skipped[0]); p.SourceEventID == nil || *p.SourceEventID != event {
+		t.Errorf("skipped %s", skipped[0])
+	}
+}
+
+// A picture that no diner is shown cannot stop the menu.
+func TestBrokenPictureOfAHiddenDishDoesNotStopTheRender(t *testing.T) {
+	r := newRenderEnv(t)
+	tiffin := r.category(restA, "Tiffin", 0)
+	idli, secret := r.dish(restA, tiffin, 0, "Idli"), r.dish(restA, tiffin, 1, "Secret dosa")
+	r.pictured(restA, idli)
+	broken := r.pictured(restA, secret)
+	r.exec(`UPDATE media_renditions SET storage_key = storage_key || '-gone' WHERE asset_id = $1`, broken)
+	r.exec(`UPDATE menu_items SET visibility = 'hidden' WHERE id = $1`, secret)
+	var logs bytes.Buffer
+	r.worker.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	r.publish(restA)
+
+	if d := r.dishes(restA); len(d) != 1 || d["Idli"].Photo == nil {
+		t.Errorf("dishes %+v", d)
+	}
+	logged := logs.String()
+	if !strings.Contains(logged, broken.String()) || !strings.Contains(logged, restA.String()) ||
+		strings.Contains(logged, "-gone") || strings.Contains(logged, "no such object") {
+		t.Errorf("logged %s", logged)
+	}
+
+	// Shown again, its picture is needed.
+	live := r.live(restA)
+	r.exec(`UPDATE menu_items SET visibility = 'visible' WHERE id = $1`, secret)
+	if err := r.run(restA, 1); !errors.Is(err, media.ErrNoObject) {
+		t.Fatalf("render: %v", err)
+	}
+	if r.live(restA) != live {
+		t.Error("a failed render changed the live menu")
+	}
+	if failed := r.events("publication.failed"); len(failed) != 1 || !strings.Contains(failed[0], `"copy_images"`) ||
+		!strings.Contains(failed[0], `"copy_failed"`) {
+		t.Errorf("publication.failed %v", failed)
 	}
 }

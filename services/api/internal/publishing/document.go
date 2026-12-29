@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/google/uuid"
@@ -66,10 +67,14 @@ type Document struct {
 	City          *string    `json:"city"`
 	TaxDisplay    string     `json:"tax_display"`
 	Categories    []Category `json:"categories"`
-	Words         Vocabulary `json:"words"`
+	// PriceLabels holds each label of the prices once, by the name the prices
+	// give it: its English, numbered when two labels share that.
+	PriceLabels map[string]Words `json:"price_labels"`
+	Words       Vocabulary       `json:"words"`
 }
 
-// Vocabulary holds the approved words of the diet and allergen details by code.
+// Vocabulary holds the approved words of the diet and allergen details that
+// dishes of the document have, by code.
 type Vocabulary struct {
 	Dietary          map[string]Words `json:"dietary"`
 	DietaryAttribute map[string]Words `json:"dietary_attribute"`
@@ -110,7 +115,7 @@ type Dish struct {
 // Price is one price; OfferPaise is set while an offer runs.
 type Price struct {
 	ID          uuid.UUID `json:"id"`
-	Label       Words     `json:"label"` // null: the dish has one price
+	Label       *string   `json:"label"` // a key of price_labels; null: the dish has one price
 	AmountPaise int64     `json:"amount_paise"`
 	OfferPaise  *int64    `json:"offer_paise"`
 }
@@ -119,7 +124,15 @@ type Price struct {
 // picture p names, by the ID p names it with; without one of them nothing is
 // built.
 func Build(p content.Preview, pictures map[uuid.UUID]Picture) (Document, error) {
-	b := builder{pictures: pictures, shown: map[uuid.UUID]bool{}}
+	doc, _, err := encode(p, pictures)
+	return doc, err
+}
+
+// encode is Build with the encoded answer that the schema checked: those bytes
+// are stored and hashed.
+func encode(p content.Preview, pictures map[uuid.UUID]Picture) (Document, []byte, error) {
+	b := builder{pictures: pictures, shown: map[uuid.UUID]bool{}, labels: map[string]Words{},
+		diets: map[string]bool{}, attributes: map[string]bool{}, allergens: map[string]bool{}}
 	for _, c := range p.Categories {
 		for _, d := range c.Dishes {
 			b.shown[d.ID] = true
@@ -130,8 +143,6 @@ func Build(p content.Preview, pictures map[uuid.UUID]Picture) (Document, error) 
 		Logo: b.picture(p.Logo), Cover: b.picture(p.Cover), GoogleRating: p.GoogleRating, GoogleReviews: p.GoogleReviews,
 		Name: Words(p.Name), Slogan: Words(p.Slogan), Description: Words(p.Description), Languages: list(p.Languages),
 		Locality: p.Locality, City: p.City, TaxDisplay: p.TaxDisplay, Categories: []Category{},
-		Words: Vocabulary{Dietary: vocabulary(p.Words["dietary"]), DietaryAttribute: vocabulary(p.Words["dietary_attribute"]),
-			Allergen: vocabulary(p.Words["allergen"])},
 	}
 	for _, c := range p.Categories {
 		category := Category{ID: c.ID, Names: Words(c.Names), Dishes: []Dish{}}
@@ -140,24 +151,54 @@ func Build(p content.Preview, pictures map[uuid.UUID]Picture) (Document, error) 
 		}
 		doc.Categories = append(doc.Categories, category)
 	}
+	doc.PriceLabels = b.labels
+	doc.Words = Vocabulary{Dietary: vocabulary(p.Words["dietary"], b.diets),
+		DietaryAttribute: vocabulary(p.Words["dietary_attribute"], b.attributes),
+		Allergen:         vocabulary(p.Words["allergen"], b.allergens)}
 	if b.err != nil {
-		return Document{}, b.err
+		return Document{}, nil, b.err
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
-		return Document{}, fmt.Errorf("encode the public answer: %w", err)
+		return Document{}, nil, fmt.Errorf("encode the public answer: %w", err)
 	}
 	if err := validate(raw); err != nil {
-		return Document{}, err
+		return Document{}, nil, err
 	}
-	return doc, nil
+	return doc, raw, nil
 }
 
-// builder keeps the first picture that is missing.
+// builder gathers what the dishes of the document name, and keeps the first
+// picture that is missing.
 type builder struct {
 	pictures map[uuid.UUID]Picture
 	shown    map[uuid.UUID]bool // the dishes of the document
-	err      error
+	labels   map[string]Words
+	// The vocabulary codes the dishes have.
+	diets, attributes, allergens map[string]bool
+	err                          error
+}
+
+// label puts the words of a price label among the labels of the document and
+// returns the name the price gives it; nil for a price without one.
+func (b *builder) label(words content.Words) *string {
+	if words == nil {
+		return nil
+	}
+	name := words["en"]
+	// A label of the vocabulary and one of the restaurant's own may share their
+	// English and differ in another language.
+	for n := 2; ; n++ {
+		have, taken := b.labels[name]
+		if !taken {
+			b.labels[name] = Words(words)
+			return &name
+		}
+		if maps.Equal(have, Words(words)) {
+			return &name
+		}
+		name = fmt.Sprintf("%s (%d)", words["en"], n)
+	}
 }
 
 func (b *builder) picture(id *uuid.UUID) *Picture {
@@ -184,7 +225,19 @@ func (b *builder) dish(d content.PreviewDish) Dish {
 		out.Ingredients = append(out.Ingredients, Words(i))
 	}
 	for _, p := range d.Prices {
-		out.Prices = append(out.Prices, Price{ID: p.ID, Label: Words(p.Label), AmountPaise: p.AmountPaise, OfferPaise: p.OfferPaise})
+		out.Prices = append(out.Prices, Price{ID: p.ID, Label: b.label(p.Label), AmountPaise: p.AmountPaise, OfferPaise: p.OfferPaise})
+	}
+	if d.DietaryClass != nil {
+		b.diets[*d.DietaryClass] = true
+	}
+	if d.JainFriendly {
+		b.attributes["jain_friendly"] = true
+	}
+	if d.Vegan {
+		b.attributes["vegan"] = true
+	}
+	for _, code := range d.AllergenCodes {
+		b.allergens[code] = true
 	}
 	// A pair that is hidden, sold out and not shown, or gone is not named.
 	for _, id := range d.PairsWith {
@@ -195,10 +248,13 @@ func (b *builder) dish(d content.PreviewDish) Dish {
 	return out
 }
 
-func vocabulary(words map[string]content.Words) map[string]Words {
-	out := make(map[string]Words, len(words))
+// vocabulary is the words of the codes in use.
+func vocabulary(words map[string]content.Words, used map[string]bool) map[string]Words {
+	out := map[string]Words{}
 	for code, w := range words {
-		out[code] = Words(w)
+		if used[code] {
+			out[code] = Words(w)
+		}
 	}
 	return out
 }
