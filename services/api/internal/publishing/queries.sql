@@ -141,6 +141,16 @@ ORDER BY asset_id, width, format;
 -- waits for a render.
 SELECT pg_advisory_xact_lock(hashtextextended('render:' || (@restaurant_id::uuid)::text, 0));
 
+-- name: PictureCopyLock :exec
+-- The copy and the removal of the public files of one asset never run at once.
+-- Copies share the lock: they write the same files.
+SELECT pg_advisory_xact_lock_shared(hashtextextended('picture:' || (@asset_id::uuid)::text, 0));
+
+-- name: PictureRemovalLock :exec
+-- A removal holds the lock alone. A transaction that takes several takes them
+-- in the order of the asset IDs.
+SELECT pg_advisory_xact_lock(hashtextextended('picture:' || (@asset_id::uuid)::text, 0));
+
 -- name: MarkPublished :exec
 UPDATE media_renditions SET published_name = @published_name::text, published_at = @now::timestamptz, unused_since = NULL
 WHERE restaurant_id = @restaurant_id AND id = @id;
@@ -197,21 +207,17 @@ SELECT occurred_at FROM audit_logs WHERE restaurant_id = @restaurant_id::uuid AN
 SELECT EXISTS (SELECT 1 FROM publication_items
   WHERE restaurant_id = @restaurant_id AND item_id = @item_id AND to_version IS NULL);
 
--- name: MenuIsLive :one
--- Whether diners see a menu of the restaurant: it has a version and is not
--- paused or gone.
-SELECT EXISTS (SELECT 1 FROM publications p JOIN restaurants r ON r.id = p.restaurant_id
-  WHERE p.restaurant_id = @restaurant_id AND r.status NOT IN ('paused', 'churned'));
-
 -- What publishing.due does on the worker's role: scans over all live menus that
 -- return IDs only, then work on one restaurant at a time.
 
 -- name: MenusWithSomethingNew :many
 -- The live menus with an offer that started or ended since they were checked,
--- or a word of Menuly's lists approved since. A failed menu waits for the retry.
+-- or a word of Menuly's lists approved since. The time of an approval is taken
+-- before it commits, so a check just after that time may not have seen the word:
+-- a minute is allowed for it. A failed menu waits for the retry.
 SELECT m.restaurant_id FROM public_menus m
 WHERE m.snapshot_id IS NOT NULL AND m.failed_at IS NULL
-  AND (EXISTS (SELECT 1 FROM vocab_labels l WHERE l.locale <> 'en' AND l.reviewed_at > m.checked_at)
+  AND (EXISTS (SELECT 1 FROM vocab_labels l WHERE l.locale <> 'en' AND l.reviewed_at > m.checked_at - interval '1 minute')
     OR EXISTS (SELECT 1 FROM publication_items p
          JOIN menu_item_revisions r ON r.restaurant_id = p.restaurant_id AND r.id = p.revision_id
          WHERE p.restaurant_id = m.restaurant_id AND p.to_version IS NULL
@@ -263,9 +269,9 @@ WHERE restaurant_id = @restaurant_id AND published_name IS NOT NULL AND unused_s
   AND NOT asset_id = ANY(@used_asset_ids::uuid[]);
 
 -- name: ExpiredPictures :many
-SELECT id, published_name FROM media_renditions
+SELECT id, asset_id, published_name FROM media_renditions
 WHERE restaurant_id = @restaurant_id AND published_name IS NOT NULL AND unused_since <= @unused_before::timestamptz
-ORDER BY id;
+ORDER BY asset_id, id;
 
 -- name: ClearPublished :exec
 UPDATE media_renditions SET published_name = NULL, published_at = NULL, unused_since = NULL

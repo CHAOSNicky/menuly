@@ -606,6 +606,10 @@ func TestRefusedChangeQueuesNothing(t *testing.T) {
 	// A change that changes nothing queues nothing either.
 	w.expect(w.owner, http.MethodPatch, app(restA, "/items/"+dish.String()+"/availability"),
 		map[string]any{"availability": "available", "version": item.Version}, http.StatusOK, "")
+	// So is a Save of the dish as it is.
+	w.expect(w.owner, http.MethodPost, app(restA, "/items/"+dish.String()+"/revisions"), map[string]any{
+		"draft_id": nil, "version": nil, "approved_id": item.Approved.RevisionID, "content": saveContent("Uttapam", nil),
+	}, http.StatusOK, "")
 
 	if jobs := w.renderJobs(restA); len(jobs) != 0 {
 		t.Errorf("render jobs %v", jobs)
@@ -636,4 +640,26 @@ func TestHideByTheTeamNeedsNoRequest(t *testing.T) {
 	if _, ok := w.dishes(restA)["Bisi Bele Bath"]; ok {
 		t.Error("still shown after the hide")
 	}
+}
+
+// The menu read says where the live menu stands, in the words of
+// /publications/current.
+func TestMenuReadSaysWhereTheLiveMenuStands(t *testing.T) {
+	t.Parallel()
+	a := newAPIEnv(t)
+	a.apiDish(a.owner, a.category(restA, "Tiffin", 0), "Idli")
+	check := func(want string) {
+		t.Helper()
+		menu := a.expect(a.owner, http.MethodGet, app(restA, "/menu"), nil, http.StatusOK, "")
+		if got, current := menu["live_state"], a.current(a.owner)["state"]; got != want || current != want {
+			t.Errorf("menu %v, publications %v, want %s", got, current, want)
+		}
+	}
+	check("not_published")
+	a.publishNow(a.owner)
+	check("going_live")
+	a.render(restA)
+	check("live")
+	a.exec(`UPDATE restaurants SET status = 'paused' WHERE id = $1`, restA)
+	check("paused")
 }

@@ -7,6 +7,7 @@ import { useLeaveGuard } from "@menuly/dashboard-shell";
 import { menuApi } from "./menuApi";
 import type { Menu, MenuApiKind, MenuItem } from "./menuApi";
 import { useCan } from "./access";
+import { savedKey } from "./savedKey";
 import { useMenu } from "./useMenu";
 import { useChangeRequest } from "./useChangeRequest";
 import { LoadGate } from "./LoadGate";
@@ -149,7 +150,7 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
         setOutdated(current);
         setTicked(null);
         setNotice(
-          current.live ? "save.live" : api === "restaurant" ? "save.not_live" : "photo.saved",
+          savedKey(current.live_state, api === "restaurant" ? "save.not_live" : "photo.saved"),
         );
         setSaved((n) => n + 1);
         reload();

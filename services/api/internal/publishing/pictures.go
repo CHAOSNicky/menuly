@@ -191,7 +191,8 @@ func (w *RenderWorker) copied(files []store.RenditionsRow) bool {
 }
 
 // copyAsset writes the small pictures of one asset to the bucket, then to the
-// disk, and records their public names.
+// disk, and records their public names, under the lock of the picture, so that
+// the cleanup does not remove what is being written.
 func (w *RenderWorker) copyAsset(ctx context.Context, rid, asset uuid.UUID, files []store.RenditionsRow) error {
 	if w.Storage == nil {
 		return errNoStorage
@@ -215,15 +216,20 @@ func (w *RenderWorker) copyAsset(ctx context.Context, rid, asset uuid.UUID, file
 			extension = "jpg"
 		}
 		names[i] = fmt.Sprintf("%s-%d.%s", name, f.Width, extension)
-		if err := w.Storage.Put(ctx, publishedPrefix+names[i], "image/"+f.Format, bytes.NewReader(data[i])); err != nil {
-			return fmt.Errorf("store a public picture: %w", err)
-		}
-		if err := writeFile(w.Dir, names[i], data[i]); err != nil {
-			return fmt.Errorf("write a public picture: %w", err)
-		}
 	}
 	return db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		if err := q.PictureCopyLock(ctx, asset); err != nil {
+			return fmt.Errorf("take the picture's lock: %w", err)
+		}
+		for i, f := range files {
+			if err := w.Storage.Put(ctx, publishedPrefix+names[i], "image/"+f.Format, bytes.NewReader(data[i])); err != nil {
+				return fmt.Errorf("store a public picture: %w", err)
+			}
+			if err := writeFile(w.Dir, names[i], data[i]); err != nil {
+				return fmt.Errorf("write a public picture: %w", err)
+			}
+		}
 		for i, f := range files {
 			if err := q.MarkPublished(ctx, store.MarkPublishedParams{RestaurantID: rid, ID: f.ID, PublishedName: names[i],
 				Now: pgtype.Timestamptz{Time: w.Now(), Valid: true}}); err != nil {

@@ -10933,11 +10933,14 @@ components:
     Menu:
       type: object
       additionalProperties: false
-      required: [settings, categories, onboarding, live]
+      required: [settings, categories, onboarding, live_state]
       properties:
-        live:
-          type: boolean
-          description: Diners see the menu (it has a version and the restaurant is not paused), so a Save reaches them.
+        live_state:
+          type: string
+          enum: [not_published, going_live, live, paused]
+          description: |
+            Where the live menu stands, as `state` of `…/publications/current`. A Save reaches diners when it is `live`;
+            when it is `paused` they see it once the menu is back.
         onboarding:
           type: string
           enum: [open, waiting, ended]
@@ -12131,8 +12134,9 @@ components:
         offers_off:
           type: array
           description: |
-            The dish, when an approved offer of it that has not ended is not below its price: the price is saved, the
-            offer is not shown to diners, and it shows again when the price rises. Otherwise empty.
+            The dish, when an approved offer of it that has not ended is not below its price, or the price the offer is
+            on is gone (removed, or price on request): the price is saved and the offer is not shown to diners. An offer
+            that is not below its price shows again when the price rises. Otherwise empty.
           items:
             type: string
             format: uuid

@@ -765,11 +765,12 @@ RETURNING created_by;
 
 -- name: OfferNotBelowPrice :one
 -- Whether an approved offer of the dish that has not ended is not below its
--- price entry, and so is not shown to diners.
+-- price entry, or that entry is gone, and so is not shown to diners.
 SELECT EXISTS (
   SELECT 1 FROM menu_items i
   JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
   JOIN menu_item_revision_offers o ON o.restaurant_id = r.restaurant_id AND o.revision_id = r.id
-  JOIN menu_item_price_entries e ON e.restaurant_id = i.restaurant_id AND e.item_id = i.id AND e.id = o.price_entry_id
-  WHERE i.restaurant_id = @restaurant_id AND i.id = @item_id AND o.offer_amount_paise >= e.amount_paise
+  LEFT JOIN menu_item_price_entries e ON e.restaurant_id = i.restaurant_id AND e.item_id = i.id AND e.id = o.price_entry_id
+  WHERE i.restaurant_id = @restaurant_id AND i.id = @item_id
+    AND (e.id IS NULL OR o.offer_amount_paise >= e.amount_paise)
     AND (r.offer_valid_to IS NULL OR r.offer_valid_to > @now::timestamptz));

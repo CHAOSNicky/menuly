@@ -21,12 +21,12 @@ func Published(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) (bool, error
 	return ok, nil
 }
 
-// Live reports whether diners see a menu of the restaurant, so that a Save
-// reaches them.
-func Live(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (bool, error) {
-	ok, err := store.New(tx).MenuIsLive(ctx, rid)
+// State is where the live menu of the restaurant stands, in the words of
+// CurrentOf: diners see a Save only of a live one.
+func State(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (string, error) {
+	row, err := store.New(tx).MenuStanding(ctx, rid)
 	if err != nil {
-		return false, fmt.Errorf("look for the live menu: %w", err)
+		return "", fmt.Errorf("load the live menu: %w", err)
 	}
-	return ok, nil
+	return stateOf(row), nil
 }

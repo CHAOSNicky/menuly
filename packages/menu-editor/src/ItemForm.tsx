@@ -17,6 +17,7 @@ import type {
   PriceEntry,
 } from "./menuApi";
 import { useCan } from "./access";
+import { savedKey } from "./savedKey";
 import { useMenu } from "./useMenu";
 import { AllergenField } from "./AllergenField";
 import {
@@ -507,11 +508,11 @@ function ItemFormBody({
         setConflict(false);
         if (creating) {
           setNotice(
-            menu.live ? "save.live" : api === "restaurant" ? "save.not_live" : "item.created",
+            savedKey(menu.live_state, api === "restaurant" ? "save.not_live" : "item.created"),
           );
           onSaved?.((result.data as MenuItem).id);
         } else if ((result.data as Draft | undefined)?.state === "approved") {
-          onFlash({ key: menu.live ? "save.live" : "save.not_live", ok: true });
+          onFlash({ key: savedKey(menu.live_state, "save.not_live"), ok: true });
           readAgain();
         } else if (newPhoto) {
           // Read again: the text may have kept the state it had.
@@ -779,7 +780,7 @@ function ItemFormBody({
           <PriceEditor
             value={savedPrices?.value ?? priceValue}
             dish={item.name || t("menu.item.untitled")}
-            live={menu.live}
+            liveState={menu.live_state}
             onConflict={reload}
             onSave={async (body) => {
               const result = await calls.putPrices(item.id, {

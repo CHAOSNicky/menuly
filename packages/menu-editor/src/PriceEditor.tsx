@@ -3,7 +3,8 @@ import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import type { Outcome } from "@menuly/dashboard-shell";
 import { PRICE_LABELS } from "./menuApi";
-import type { PriceEntry, PriceLabelCode, PriceUpdateEntry } from "./menuApi";
+import type { Menu, PriceEntry, PriceLabelCode, PriceUpdateEntry } from "./menuApi";
+import { savedKey } from "./savedKey";
 import {
   blankRow,
   buildPrices,
@@ -141,14 +142,14 @@ export function PriceFields({
 export function PriceEditor({
   value,
   dish,
-  live,
+  liveState,
   onSave,
   onConflict,
 }: {
   value: PriceValue;
   dish: string;
-  /** Diners see the menu, so a save reaches them. */
-  live: boolean;
+  /** Where the live menu stands, for what is said after a save. */
+  liveState: Menu["live_state"];
   onSave: (body: {
     price_mode: PriceMode;
     prices: PriceUpdateEntry[];
@@ -207,7 +208,7 @@ export function PriceEditor({
       ) : null}
       {saved ? (
         <div role="status" className="shell-ok">
-          <p>{t(live ? "save.live" : "prices.saved")}</p>
+          <p>{t(savedKey(liveState, "prices.saved"))}</p>
           {saved.offerHidden ? <p>{t("save.offer_hidden", { dish })}</p> : null}
         </div>
       ) : null}

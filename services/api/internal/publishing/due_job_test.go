@@ -5,8 +5,12 @@ package publishing_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -26,17 +30,22 @@ import (
 // due runs one pass of publishing.due at the clock of r.
 func (r *renderEnv) due(pass string) {
 	r.t.Helper()
+	if err := r.runDue(pass); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// runDue is one run of publishing.due; a goroutine may call it.
+func (r *renderEnv) runDue(pass string) error {
 	queue, err := jobs.NewInsertClient(r.d.Pools.Platform)
 	if err != nil {
-		r.t.Fatal(err)
+		return err
 	}
 	worker := &publishing.DueWorker{Pool: r.d.Pools.Platform, Queue: queue, Storage: r.bucket, Dir: r.worker.Dir,
 		Logger: slog.New(slog.DiscardHandler), Now: r.worker.Now}
 	job := &river.Job[publishing.DueArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 1},
 		Args: publishing.DueArgs{Pass: pass}}
-	if err := worker.Work(audit.WithSource(context.Background(), "worker"), job); err != nil {
-		r.t.Fatal(err)
-	}
+	return worker.Work(audit.WithSource(context.Background(), "worker"), job)
 }
 
 // waiting are the restaurants with a queued render, and forgets the jobs.
@@ -156,10 +165,44 @@ func TestApprovedWordReachesLiveMenus(t *testing.T) {
 		t.Fatalf("renders %v after a word was approved", got)
 	}
 	r.render(restA)
+	// The word is within a minute of that render's check, so one more render
+	// makes sure of it; after that nothing is asked.
 	r.clock = now.Add(2 * time.Minute)
 	r.due("")
+	if got := r.waiting(); !slices.Equal(got, []uuid.UUID{restA}) {
+		t.Fatalf("renders %v within the margin", got)
+	}
+	r.render(restA)
+	r.due("")
 	if got := r.waiting(); len(got) != 0 {
-		t.Errorf("renders %v after the render", got)
+		t.Errorf("renders %v after the margin", got)
+	}
+}
+
+// The time of an approval is taken before it commits, so a render that checked
+// just after that time may not have seen the word: a minute is allowed for it.
+func TestWordApprovedWhileAMenuWasChecked(t *testing.T) {
+	t.Parallel()
+	r := newRenderEnv(t)
+	r.dish(restA, r.category(restA, "Tiffin", 0), 0, "Idli")
+	r.publish(restA) // checked at now
+	r.waiting()
+	approvedAt := func(at time.Time) []uuid.UUID {
+		r.exec(`UPDATE vocab_labels SET reviewed_at = $1 WHERE ctid = (SELECT ctid FROM vocab_labels WHERE locale = 'kn' LIMIT 1)`, at)
+		r.due("")
+		return r.waiting()
+	}
+	if got := approvedAt(now.Add(-time.Minute)); len(got) != 0 {
+		t.Errorf("renders %v of a word approved a minute before the check", got)
+	}
+	if got := approvedAt(now.Add(-2 * time.Second)); !slices.Equal(got, []uuid.UUID{restA}) {
+		t.Fatalf("renders %v of a word approved just before the check", got)
+	}
+	r.clock = now.Add(time.Minute)
+	r.render(restA)
+	r.due("")
+	if got := r.waiting(); len(got) != 0 {
+		t.Errorf("renders %v after the margin", got)
 	}
 }
 
@@ -473,5 +516,141 @@ func TestOldSnapshotsGo(t *testing.T) {
 	got = r.rows(`SELECT id::text FROM public_snapshots ORDER BY created_at`)
 	if want := []string{all[1], all[4]}; !slices.Equal(got, want) {
 		t.Errorf("a year on: left %v, want %v", got, want)
+	}
+}
+
+// A render that publishing.due asks for has one attempt: a menu that cannot be
+// made is not tried six times every quarter of an hour, and is still marked.
+func TestScheduledRenderHasOneAttempt(t *testing.T) {
+	t.Parallel()
+	r := newRenderEnv(t)
+	idli := r.dish(restA, r.category(restA, "Tiffin", 0), 0, "Idli")
+	r.pictured(restA, idli)
+	r.changed(restA, r.change(livemenu.KindFirst))
+	r.waiting()
+	r.bucket.put = func(string) error { return context.DeadlineExceeded }
+	if err := r.run(restA, 6); err == nil {
+		t.Fatal("the render did not fail")
+	}
+	r.due("retry")
+	got := r.rows(`SELECT max_attempts::text FROM river.river_job WHERE kind = 'publishing.render'`)
+	if !slices.Equal(got, []string{"1"}) {
+		t.Fatalf("attempts %v of a scheduled render", got)
+	}
+}
+
+// A cleanup that meets a copy of the same picture waits for it: it never
+// removes a file while it is being written.
+func TestCleanupWaitsForACopy(t *testing.T) {
+	t.Parallel()
+	r := newRenderEnv(t)
+	idli := r.dish(restA, r.category(restA, "Tiffin", 0), 0, "Idli")
+	asset := r.pictured(restA, idli)
+	photo := r.rows(`SELECT approved_photo_version_id::text FROM menu_items WHERE id = $1`, idli)[0]
+	r.publish(restA)
+	r.unpicture(restA, idli) // the picture's day starts
+	// A new version shows it again and waits for its render. The disk was built
+	// again, so the picture is copied once more.
+	r.clock = now.Add(25 * time.Hour)
+	r.exec(`UPDATE menu_items SET approved_photo_version_id = $2 WHERE id = $1`, idli, photo)
+	r.changed(restA, r.change(livemenu.KindSave))
+	for _, name := range r.publishedNames(asset) {
+		if err := os.Remove(filepath.Join(r.worker.Dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.waiting()
+
+	cleaned := make(chan error, 1)
+	puts := 0
+	r.bucket.put = func(string) error {
+		if puts++; puts != 2 {
+			return nil
+		}
+		// While that version is copied, another takes the picture away, and the
+		// cleanup runs.
+		r.exec(`UPDATE menu_items SET approved_photo_version_id = NULL WHERE id = $1`, idli)
+		r.changed(restA, r.change(livemenu.KindSave))
+		go func() { cleaned <- r.runDue("cleanup") }()
+		for range 500 {
+			if len(cleaned) > 0 || r.count(`SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+				AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`) > 0 {
+				return nil
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		return errors.New("the cleanup neither ran nor waited")
+	}
+	r.render(restA)
+	select {
+	case err := <-cleaned:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the cleanup did not end")
+	}
+	names := r.publishedNames(asset)
+	if len(names) != 4 || r.stored(names) != 8 {
+		t.Errorf("%d names, %d of 8 files of the picture", len(names), r.stored(names))
+	}
+}
+
+// A restaurant whose snapshots cannot be removed does not keep the others'.
+func TestSnapshotCleanupGoesOnAfterOneFails(t *testing.T) {
+	t.Parallel()
+	r := newRenderEnv(t)
+	for _, rid := range []uuid.UUID{restA, restB} {
+		idli := r.dish(rid, r.category(rid, "Tiffin", 0), 0, "Idli")
+		r.clock = now
+		r.publish(rid)
+		r.clock = now.Add(time.Hour)
+		r.exec(`UPDATE menu_item_price_entries SET amount_paise = 9100 WHERE item_id = $1`, idli)
+		r.render(rid)
+	}
+	// The first restaurant in the order of the cleanup.
+	first := r.rows(`SELECT restaurant_id::text FROM public_snapshots ORDER BY restaurant_id LIMIT 1`)[0]
+	other := restA
+	if first == restA.String() {
+		other = restB
+	}
+	r.exec(fmt.Sprintf(`CREATE FUNCTION public.broken_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN IF OLD.restaurant_id = '%s' THEN RAISE EXCEPTION 'broken'; END IF; RETURN OLD; END $$`, first))
+	r.exec(`CREATE TRIGGER broken_delete BEFORE DELETE ON public_snapshots FOR EACH ROW EXECUTE FUNCTION public.broken_delete()`)
+
+	r.clock = now.Add(100 * 24 * time.Hour)
+	if err := r.runDue("cleanup"); err == nil || !strings.Contains(err.Error(), first) {
+		t.Errorf("the failure of %s is not reported: %v", first, err)
+	}
+	if n := r.count(`SELECT count(*) FROM public_snapshots WHERE restaurant_id = $1`, other); n != 1 {
+		t.Errorf("%d snapshots of the other restaurant, want 1", n)
+	}
+}
+
+// An offer whose price is gone is not shown either, and the answer says so.
+func TestPriceWithoutTheOfferEntry(t *testing.T) {
+	t.Parallel()
+	a := newAPIEnv(t)
+	idli := a.apiDish(a.owner, a.category(restA, "Tiffin", 0), "Idli")
+	path := app(restA, "/items/"+idli.String())
+	entry := a.rows(`SELECT id::text FROM menu_item_price_entries WHERE item_id = $1`, idli)[0]
+	approved := a.rows(`SELECT approved_revision_id::text FROM menu_items WHERE id = $1`, idli)[0]
+	a.expect(a.owner, http.MethodPost, path+"/revisions", map[string]any{
+		"draft_id": nil, "version": nil, "approved_id": approved, "content": map[string]any{"name_en": "Idli",
+			"offers": []map[string]any{{"price_entry_id": entry, "amount_paise": 8000}}}}, http.StatusOK, "")
+
+	for _, c := range []struct {
+		name, mode string
+		prices     []map[string]any
+	}{
+		{"another entry", "listed", []map[string]any{{"amount_paise": 9500}}},
+		{"on request", "on_request", []map[string]any{}},
+	} {
+		version := a.count(`SELECT version FROM menu_items WHERE id = $1`, idli)
+		got := a.expect(a.owner, http.MethodPut, path+"/prices",
+			map[string]any{"price_mode": c.mode, "prices": c.prices, "version": version}, http.StatusOK, "")
+		if list, ok := got["offers_off"].([]any); !ok || !slices.Equal(list, []any{idli.String()}) {
+			t.Errorf("%s: offers_off %v", c.name, got["offers_off"])
+		}
 	}
 }

@@ -459,7 +459,7 @@ func (s *Service) SaveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, in 
 	err = s.change(ctx, rid, a, teamchange.Op{}, livemenu.KindSave, func(tx pgx.Tx, p teamchange.Pass, live *livemenu.Change) error {
 		var err error
 		var requests []uuid.UUID
-		if out, requests, live.EventID, err = s.saveInTx(ctx, tx, p, rid, iid, a, in, c); err != nil {
+		if out, requests, live.EventID, err = s.saveInTx(ctx, tx, p, rid, iid, a, in, c, live); err != nil {
 			return err
 		}
 		return s.savePhoto(ctx, tx, p, rid, iid, a, requests, in.Photo)
@@ -476,7 +476,7 @@ func (s *Service) SaveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, in 
 // for the photo of the same Save. event is the approval's, when the Save
 // approved a version.
 func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid, iid uuid.UUID, a Actor, in DraftInput,
-	c content.ItemContent) (out content.Draft, locked []uuid.UUID, event uuid.UUID, err error) {
+	c content.ItemContent, live *livemenu.Change) (out content.Draft, locked []uuid.UUID, event uuid.UUID, err error) {
 	var none content.Draft
 	q := store.New(tx)
 	requests, err := content.LockRequestsOfItem(ctx, tx, rid, iid)
@@ -554,6 +554,9 @@ func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, p teamchange.Pass, ri
 		if in.Confirm && in.MayConfirm && content.DietaryState(c, conf) == content.DietaryNeeded {
 			d.Confirmation = s.inApp(a)
 			return d, requests, uuid.Nil, content.SetConfirmation(actx, tx, rid, d.ID, d.Confirmation, true)
+		}
+		if in.Photo == nil {
+			live.Kind = "" // nothing was written
 		}
 		return d, requests, uuid.Nil, nil
 	case open == nil:

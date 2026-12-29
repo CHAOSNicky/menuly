@@ -43,8 +43,13 @@ type RenderArgs struct {
 func (RenderArgs) Kind() string { return RenderKind }
 
 // InsertOpts gives the job its attempts. It is not unique: a change that
-// commits while a job runs gets a job of its own and is never lost.
-func (RenderArgs) InsertOpts() river.InsertOpts {
+// commits while a job runs gets a job of its own and is never lost. A scheduled
+// render has one: publishing.due asks again, so a menu that cannot be made is
+// not tried several times at every pass.
+func (a RenderArgs) InsertOpts() river.InsertOpts {
+	if a.Trigger == "scheduled" {
+		return river.InsertOpts{MaxAttempts: 1}
+	}
 	return river.InsertOpts{MaxAttempts: renderAttempts}
 }
 

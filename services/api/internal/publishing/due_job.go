@@ -140,13 +140,20 @@ func (w *DueWorker) removePictures(ctx context.Context, now time.Time) error {
 	return errors.Join(failed...)
 }
 
-// removeOf works under the render lock: a render that copied a picture just
-// before waits, and then finds it gone and tries again.
+// removeOf works under the render lock, so no render points to a picture
+// meanwhile, and under the lock of each picture it may remove, so none is
+// copied meanwhile. The locks come before any row is changed, which a copy
+// waiting for one of them would otherwise deadlock with.
 func (w *DueWorker) removeOf(ctx context.Context, rid uuid.UUID, now time.Time) error {
 	return db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.RenderLock(ctx, rid); err != nil {
 			return fmt.Errorf("take the render lock: %w", err)
+		}
+		expiry := store.ExpiredPicturesParams{RestaurantID: rid,
+			UnusedBefore: pgtype.Timestamptz{Time: now.Add(-pictureKept), Valid: true}}
+		if err := lockPictures(ctx, q, expiry); err != nil {
+			return err
 		}
 		used, err := usedAssets(ctx, tx, rid)
 		if err != nil {
@@ -159,8 +166,8 @@ func (w *DueWorker) removeOf(ctx context.Context, rid uuid.UUID, now time.Time) 
 			Now: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
 			return fmt.Errorf("mark the unused pictures: %w", err)
 		}
-		expired, err := q.ExpiredPictures(ctx, store.ExpiredPicturesParams{RestaurantID: rid,
-			UnusedBefore: pgtype.Timestamptz{Time: now.Add(-pictureKept), Valid: true}})
+		// Read again: a copy that the locks waited for has taken its picture back.
+		expired, err := q.ExpiredPictures(ctx, expiry)
 		if err != nil || len(expired) == 0 {
 			return err
 		}
@@ -180,6 +187,26 @@ func (w *DueWorker) removeOf(ctx context.Context, rid uuid.UUID, now time.Time) 
 			TargetType: "restaurant", TargetID: rid, Payload: map[string]any{"count": len(ids)}})
 		return err
 	})
+}
+
+// lockPictures takes the locks of the expired pictures, in the order of their
+// asset IDs.
+func lockPictures(ctx context.Context, q *store.Queries, expiry store.ExpiredPicturesParams) error {
+	expired, err := q.ExpiredPictures(ctx, expiry)
+	if err != nil {
+		return fmt.Errorf("find the expired pictures: %w", err)
+	}
+	var last uuid.UUID
+	for _, f := range expired {
+		if f.AssetID == last {
+			continue
+		}
+		last = f.AssetID
+		if err := q.PictureRemovalLock(ctx, f.AssetID); err != nil {
+			return fmt.Errorf("take a picture's lock: %w", err)
+		}
+	}
+	return nil
 }
 
 // usedAssets are the pictures of the newest version, of hidden dishes too, and
@@ -226,7 +253,7 @@ func (w *DueWorker) removeFile(ctx context.Context, name string) error {
 }
 
 // removeSnapshots removes the documents that are old, not live and not the
-// last of their version.
+// last of their version. A restaurant that fails does not stop the others.
 func (w *DueWorker) removeSnapshots(ctx context.Context, now time.Time) error {
 	before := pgtype.Timestamptz{Time: now.Add(-snapshotKept), Valid: true}
 	restaurants, err := store.New(w.Pool).RestaurantsWithOldSnapshots(ctx, before)
@@ -234,22 +261,26 @@ func (w *DueWorker) removeSnapshots(ctx context.Context, now time.Time) error {
 		return fmt.Errorf("find the old snapshots: %w", err)
 	}
 	var removed int64
+	var failed []error
 	for _, rid := range restaurants {
+		var n int64
 		err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 			q := store.New(tx)
 			if err := q.RenderLock(ctx, rid); err != nil {
 				return fmt.Errorf("take the render lock: %w", err)
 			}
-			n, err := q.DeleteOldSnapshots(ctx, store.DeleteOldSnapshotsParams{RestaurantID: rid, Before: before})
-			removed += n
+			var err error
+			n, err = q.DeleteOldSnapshots(ctx, store.DeleteOldSnapshotsParams{RestaurantID: rid, Before: before})
 			return err
 		})
 		if err != nil {
-			return fmt.Errorf("remove the old snapshots of %s: %w", rid, err)
+			failed = append(failed, fmt.Errorf("remove the old snapshots of %s: %w", rid, err))
+			continue
 		}
+		removed += n
 	}
 	if removed > 0 {
 		w.Logger.InfoContext(ctx, "old snapshots removed", slog.String("kind", DueKind), slog.Int64("count", removed))
 	}
-	return nil
+	return errors.Join(failed...)
 }

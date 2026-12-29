@@ -3,8 +3,9 @@ import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
 import { menuApi } from "./menuApi";
-import type { MenuApiKind, MenuItem, PriceEntry, UnavailableRule } from "./menuApi";
+import type { Menu, MenuApiKind, MenuItem, PriceEntry, UnavailableRule } from "./menuApi";
 import { useCan } from "./access";
+import { savedKey } from "./savedKey";
 import { useMenu } from "./useMenu";
 import { useChangeRequest } from "./useChangeRequest";
 import { CONFLICT_MESSAGE } from "./revisionErrors";
@@ -59,7 +60,7 @@ export function QuickScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
                         key={item.id}
                         item={item}
                         defaultRule={menu.settings.unavailable_default}
-                        live={menu.live}
+                        liveState={menu.live_state}
                         can={can}
                         locked={request.locked}
                         calls={calls}
@@ -81,7 +82,7 @@ export function QuickScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
 function QuickRow({
   item,
   defaultRule,
-  live,
+  liveState,
   can,
   locked,
   calls,
@@ -91,7 +92,7 @@ function QuickRow({
 }: {
   item: MenuItem;
   defaultRule: UnavailableRule;
-  live: boolean;
+  liveState: Menu["live_state"];
   can: ReturnType<typeof useCan>;
   locked: boolean;
   calls: Calls;
@@ -247,14 +248,14 @@ function QuickRow({
       ) : null}
       {saved ? (
         <p role="status" className="shell-ok">
-          {t(live ? "save.live" : "quick.saved")}
+          {t(savedKey(liveState, "quick.saved"))}
         </p>
       ) : null}
       {pricesOpen && !locked && can("price") ? (
         <PriceEditor
           value={priceValue}
           dish={name}
-          live={live}
+          liveState={liveState}
           onSave={async (body) => {
             const result = await calls.putPrices(item.id, { ...body, version });
             if (result.ok) {

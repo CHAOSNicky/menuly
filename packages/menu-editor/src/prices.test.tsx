@@ -40,7 +40,7 @@ function editor(
       <PriceEditor
         value={value}
         dish="Filter Coffee"
-        live={false}
+        liveState="not_published"
         onSave={onSave}
         {...(onConflict ? { onConflict } : {})}
       />
@@ -180,7 +180,7 @@ describe("price editor", () => {
           <PriceEditor
             value={value}
             dish="Filter Coffee"
-            live={false}
+            liveState="not_published"
             onSave={() => Promise.resolve(ok)}
           />
         </>

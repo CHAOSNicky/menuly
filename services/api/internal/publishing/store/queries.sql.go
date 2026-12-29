@@ -225,9 +225,9 @@ func (q *Queries) DeleteOldSnapshots(ctx context.Context, arg DeleteOldSnapshots
 }
 
 const expiredPictures = `-- name: ExpiredPictures :many
-SELECT id, published_name FROM media_renditions
+SELECT id, asset_id, published_name FROM media_renditions
 WHERE restaurant_id = $1 AND published_name IS NOT NULL AND unused_since <= $2::timestamptz
-ORDER BY id
+ORDER BY asset_id, id
 `
 
 type ExpiredPicturesParams struct {
@@ -237,6 +237,7 @@ type ExpiredPicturesParams struct {
 
 type ExpiredPicturesRow struct {
 	ID            uuid.UUID
+	AssetID       uuid.UUID
 	PublishedName pgtype.Text
 }
 
@@ -249,7 +250,7 @@ func (q *Queries) ExpiredPictures(ctx context.Context, arg ExpiredPicturesParams
 	var items []ExpiredPicturesRow
 	for rows.Next() {
 		var i ExpiredPicturesRow
-		if err := rows.Scan(&i.ID, &i.PublishedName); err != nil {
+		if err := rows.Scan(&i.ID, &i.AssetID, &i.PublishedName); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -495,20 +496,6 @@ func (q *Queries) MarkUsed(ctx context.Context, arg MarkUsedParams) error {
 	return err
 }
 
-const menuIsLive = `-- name: MenuIsLive :one
-SELECT EXISTS (SELECT 1 FROM publications p JOIN restaurants r ON r.id = p.restaurant_id
-  WHERE p.restaurant_id = $1 AND r.status NOT IN ('paused', 'churned'))
-`
-
-// Whether diners see a menu of the restaurant: it has a version and is not
-// paused or gone.
-func (q *Queries) MenuIsLive(ctx context.Context, restaurantID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, menuIsLive, restaurantID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const menuStanding = `-- name: MenuStanding :one
 SELECT r.status, m.snapshot_id, m.version_no, m.first_published_at, m.failed_at,
        coalesce((SELECT max(p.version_no) FROM publications p WHERE p.restaurant_id = r.id), 0)::int AS newest
@@ -577,7 +564,7 @@ const menusWithSomethingNew = `-- name: MenusWithSomethingNew :many
 
 SELECT m.restaurant_id FROM public_menus m
 WHERE m.snapshot_id IS NOT NULL AND m.failed_at IS NULL
-  AND (EXISTS (SELECT 1 FROM vocab_labels l WHERE l.locale <> 'en' AND l.reviewed_at > m.checked_at)
+  AND (EXISTS (SELECT 1 FROM vocab_labels l WHERE l.locale <> 'en' AND l.reviewed_at > m.checked_at - interval '1 minute')
     OR EXISTS (SELECT 1 FROM publication_items p
          JOIN menu_item_revisions r ON r.restaurant_id = p.restaurant_id AND r.id = p.revision_id
          WHERE p.restaurant_id = m.restaurant_id AND p.to_version IS NULL
@@ -591,7 +578,9 @@ ORDER BY m.restaurant_id
 // What publishing.due does on the worker's role: scans over all live menus that
 // return IDs only, then work on one restaurant at a time.
 // The live menus with an offer that started or ended since they were checked,
-// or a word of Menuly's lists approved since. A failed menu waits for the retry.
+// or a word of Menuly's lists approved since. The time of an approval is taken
+// before it commits, so a check just after that time may not have seen the word:
+// a minute is allowed for it. A failed menu waits for the retry.
 func (q *Queries) MenusWithSomethingNew(ctx context.Context, now pgtype.Timestamptz) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, menusWithSomethingNew, now)
 	if err != nil {
@@ -822,6 +811,28 @@ func (q *Queries) OpenTranslations(ctx context.Context, restaurantID uuid.UUID) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const pictureCopyLock = `-- name: PictureCopyLock :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended('picture:' || ($1::uuid)::text, 0))
+`
+
+// The copy and the removal of the public files of one asset never run at once.
+// Copies share the lock: they write the same files.
+func (q *Queries) PictureCopyLock(ctx context.Context, assetID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, pictureCopyLock, assetID)
+	return err
+}
+
+const pictureRemovalLock = `-- name: PictureRemovalLock :exec
+SELECT pg_advisory_xact_lock(hashtextextended('picture:' || ($1::uuid)::text, 0))
+`
+
+// A removal holds the lock alone. A transaction that takes several takes them
+// in the order of the asset IDs.
+func (q *Queries) PictureRemovalLock(ctx context.Context, assetID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, pictureRemovalLock, assetID)
+	return err
 }
 
 const pointPublicMenu = `-- name: PointPublicMenu :exec

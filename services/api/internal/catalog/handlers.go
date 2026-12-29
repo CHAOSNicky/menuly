@@ -186,7 +186,7 @@ func (h *Handlers) Menu(w http.ResponseWriter, r *http.Request) {
 			"version": m.Settings.Version},
 		"categories": cats,
 		"onboarding": m.Onboarding,
-		"live":       m.Live,
+		"live_state": m.LiveState,
 	})
 }
 

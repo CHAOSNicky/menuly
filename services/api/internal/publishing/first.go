@@ -83,21 +83,25 @@ type Current struct {
 	LeftOut     content.LeftOut
 }
 
+func stateOf(row store.MenuStandingRow) string {
+	switch {
+	case row.Newest == 0:
+		return StateNotPublished
+	case row.Status == "paused" || row.Status == "churned":
+		return StatePaused
+	case !row.SnapshotID.Valid:
+		return StateGoingLive
+	}
+	return StateLive
+}
+
 // CurrentOf is where the live menu of rid stands.
 func CurrentOf(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (Current, error) {
 	row, err := store.New(tx).MenuStanding(ctx, rid)
 	if err != nil {
 		return Current{}, fmt.Errorf("load the live menu: %w", err)
 	}
-	out := Current{State: StateLive}
-	switch {
-	case row.Newest == 0:
-		out.State = StateNotPublished
-	case row.Status == "paused" || row.Status == "churned":
-		out.State = StatePaused
-	case !row.SnapshotID.Valid:
-		out.State = StateGoingLive
-	}
+	out := Current{State: stateOf(row)}
 	// Versions are compared, never times.
 	out.Behind = row.Newest != 0 && (!row.VersionNo.Valid || row.VersionNo.Int32 != row.Newest || row.FailedAt.Valid)
 	if row.FirstPublishedAt.Valid {

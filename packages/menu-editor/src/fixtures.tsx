@@ -110,7 +110,7 @@ function menuItem(
 export function menu(over: Record<string, unknown> = {}) {
   return {
     onboarding: "open",
-    live: false,
+    live_state: "not_published",
     settings: { tax_display: "not_specified", unavailable_default: "hide", version: 1 },
     categories: [
       {

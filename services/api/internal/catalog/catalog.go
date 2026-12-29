@@ -162,7 +162,7 @@ type Menu struct {
 	Settings   tenancy.Settings
 	Categories []MenuCategory
 	Onboarding string // teamchange.OnboardingOpen, Waiting or Ended
-	Live       bool   // diners see the menu, so a Save reaches them
+	LiveState  string // where the live menu stands (publishing.State); a Save reaches diners when live
 }
 
 // MenuCategory is a category with its items in order.
@@ -195,9 +195,10 @@ type MenuItem struct {
 }
 
 // Menu reads the menu of restaurant rid in a fixed number of queries
-// (settings, categories, items, price entries, open drafts, approved revisions
-// and, withPhotos, photos): no query per category or item. A restaurant that
-// has no menu yet reads as an empty one; nothing is written.
+// (settings, where the live menu stands, categories, items, price entries, open
+// drafts, approved revisions and, withPhotos, photos): no query per category or
+// item. A restaurant that has no menu yet reads as an empty one; nothing is
+// written.
 func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts, withPhotos bool) (Menu, error) {
 	var m Menu
 	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
@@ -208,7 +209,7 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts, 
 		if m.Onboarding, err = teamchange.State(ctx, tx, rid); err != nil {
 			return err
 		}
-		if m.Live, err = publishing.Live(ctx, tx, rid); err != nil {
+		if m.LiveState, err = publishing.State(ctx, tx, rid); err != nil {
 			return err
 		}
 		q := store.New(tx)

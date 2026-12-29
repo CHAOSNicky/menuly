@@ -241,7 +241,9 @@ describe("the Photos page", () => {
 
   it("on a live menu says that diners see the photos within a minute", async () => {
     show({
-      [`GET ${base}/menu`]: { body: { ...withPhotos({}), onboarding: "ended", live: true } },
+      [`GET ${base}/menu`]: {
+        body: { ...withPhotos({}), onboarding: "ended", live_state: "live" },
+      },
       [`POST ${base}/photos`]: { status: 204 },
     });
     await add("a.jpg");
@@ -250,6 +252,21 @@ describe("the Photos page", () => {
     tick();
     fireEvent.click(save());
     expect(await screen.findByText(en["save.live"])).toBeDefined();
+  });
+
+  it("on a paused restaurant says that diners see the photos when the menu is back", async () => {
+    show({
+      [`GET ${base}/menu`]: {
+        body: { ...withPhotos({}), onboarding: "ended", live_state: "paused" },
+      },
+      [`POST ${base}/photos`]: { status: 204 },
+    });
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    tick();
+    fireEvent.click(save());
+    expect(await screen.findByText("Saved. Diners see it when the menu is back.")).toBeDefined();
   });
 
   it("saves every photo at once, shows the new pictures and empties New", async () => {

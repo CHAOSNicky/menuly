@@ -88,15 +88,39 @@ describe("quick screen", () => {
 
   it("on a live menu says that diners see the change within a minute", async () => {
     quick({
-      [`GET ${base}/menu`]: { body: menu({ onboarding: "ended", live: true }) },
+      [`GET ${base}/menu`]: { body: menu({ onboarding: "ended", live_state: "live" }) },
       [`PATCH ${base}/items/${item.dosa}/availability`]: { body: { version: 2 } },
     });
     fireEvent.click(await screen.findByRole("switch", { name: "Available: Masala Dosa" }));
     expect(await screen.findByText("Saved. Diners see it within a minute.")).toBeDefined();
   });
 
+  it("on a paused restaurant says that diners see the change when the menu is back", async () => {
+    quick({
+      [`GET ${base}/menu`]: { body: menu({ onboarding: "ended", live_state: "paused" }) },
+      [`PATCH ${base}/items/${item.dosa}/availability`]: { body: { version: 2 } },
+      [`PUT ${base}/items/${item.coffee}/prices`]: {
+        body: {
+          version: 2,
+          price_mode: "listed",
+          prices: [{ id: id(300), label_code: null, label_custom: null, amount_paise: 2000 }],
+          offers_off: [],
+        },
+      },
+    });
+    const paused = "Saved. Diners see it when the menu is back.";
+    fireEvent.click(await screen.findByRole("switch", { name: "Available: Masala Dosa" }));
+    expect(await screen.findByText(paused)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Edit prices: Filter Coffee" }));
+    fireEvent.change(screen.getByLabelText("Amount in rupees for price 1"), {
+      target: { value: "20" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
+    await waitFor(() => expect(screen.getAllByText(paused)).toHaveLength(2));
+  });
+
   it("says at once that an offer is hidden at the new price", async () => {
-    const m = menu({ onboarding: "ended", live: true });
+    const m = menu({ onboarding: "ended", live_state: "live" });
     quick({
       [`GET ${base}/menu`]: { body: m },
       [`PUT ${base}/items/${item.coffee}/prices`]: {

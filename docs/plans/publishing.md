@@ -245,7 +245,7 @@ When an Owner or Manager publishes their own menu, photos and branding of the te
 
 **Consumes:** `livemenu.Hook`. Each remaining service gets a `Live livemenu.Hook` field that must not be nil: `catalog.Service.change` (every dish, category, price, mark, tax and diet write), `content` (review decisions), `translation` (handlers, `Confirm`, approvals), `branding.Service.Save`, `photos.Service`, `menuimport` apply, `tenancy` (languages and address).
 
-`publishing.due`, every minute, queues a render for each live menu with an offer that starts or ends between `checked_at` and now, or with a word of Menuly's lists approved since `checked_at`; and every 15 minutes for each restaurant whose last render failed or whose newest version is not live after 10 minutes. Daily at 03:45: it removes published pictures that no live menu has used for 24 hours, and snapshots over 90 days old that are neither live nor the last of their version.
+`publishing.due`, every minute, queues a render for each live menu with an offer that starts or ends between `checked_at` and now, or with a word of Menuly's lists approved since `checked_at` (less a minute, for an approval that commits after a render has read the words); and every 15 minutes for each restaurant whose last render failed or whose newest version is not live after 10 minutes. Daily at 03:45: it removes published pictures that no live menu has used for 24 hours, and snapshots over 90 days old that are neither live nor the last of their version.
 
 - [x] Failing tests: `TestEveryWriterPublishes` (a table with one case per restaurant and team route that changes the menu: afterwards `Drift` is empty and one render job waits; the test walks the route table and fails on an unsafe menu route without a case); `TestRefusedChangeQueuesNothing`; `TestHideByTheTeamNeedsNoRequest`; `TestOfferStartsAndEnds`; `TestApprovedWordReachesLiveMenus`; `TestFailedMenuIsTriedAgain` (first publication and later change); `TestPriceAtOrBelowOffer` (saved; `offers_off` holds the dish; the public answer has no offer; it returns when the price rises); `TestUnusedPictureLeavesAfterADay`, `TestPictureOfAnotherMenuStays`; `TestOldSnapshotsGo`.
 - [x] The `in_published_baseline` of the price and mark events tells the truth.
@@ -352,7 +352,6 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 
 - The new tests failed against empty stubs, then passed with a real bucket, none skipped. All Go packages passed with `make go-lint` and `make sqlc-check`. Front-end checks and `make rlscheck`: not run (no front-end change, no migration change).
 - Size of the answer a diner receives (compact JSON, gzip level 6; four languages, the seeded vocabulary, full branding, a tenth of the descriptions near the limit and the rest 14 words): at most 45,404 bytes for 150 dishes (limit 61,440) and 88,336 for 300 (limit 122,880) in any one language. The stored document with all four is 76,701 and 149,261 bytes.
-- `publishing.due` and the release of unused pictures are not built yet: a render that fails six times waits for the next change.
 
 **Task 3, the public menu in a browser:**
 
@@ -373,4 +372,5 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 
 - The writer, price and due-job tests and the screen tests fail without the code (the due job's were shown to fail by switching it off), and pass with it. All Go packages passed with `-race`, with `make go-lint` and `make sqlc-check`; `pnpm check` passed; the one-save and quick-update journeys passed in Chromium at both widths. `make rlscheck`: not run (no migration change).
 - `TestEveryWriterPublishes` walks the route table, so a new route that changes something needs a case or a reason.
-- A restaurant that is paused reads as not live, so its Save says the menu is not live yet.
+- The menu read gives the live menu's state in the words of the publications read; a Save on a paused restaurant says that diners see it when the menu is back.
+- After review: a word approved as a menu was checked, a cleanup beside a copy of the same picture, a scheduled render of a broken menu, a Save that changes nothing and an offer on a removed price each got a failing test first. Copies of a picture share its lock and only a removal holds it alone, so two renders never wait for each other. The publishing, catalog, content and translation tests, `make go-lint`, `make sqlc-check` and `pnpm check` passed.
