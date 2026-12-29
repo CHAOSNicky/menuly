@@ -49,16 +49,9 @@ type NoticeEmail struct {
 // "until" is the last full day: what ends, ends early on the day it is about.
 func (n reminder) email(f Facts) NoticeEmail {
 	e := NoticeEmail{Date: n.date}
-	if f.MenulyPausedAt == nil {
-		return e
-	}
 	switch n.kind {
-	case noticeTrial7, noticeTrial3, noticeTrial1:
-		// The trial's own end: at a restaurant that takes orders it is the day
-		// before the pause.
-		return NoticeEmail{Date: dayIn(f.TrialEndsAt), PausedByMenuly: true}
-	case noticeGraceStarted, noticeGraceLast:
-		e.PausedByMenuly = true
+	case noticeTrial7, noticeTrial3, noticeTrial1, noticeGraceStarted, noticeGraceLast:
+		e.PausedByMenuly = f.MenulyPausedAt != nil
 	}
 	return e
 }

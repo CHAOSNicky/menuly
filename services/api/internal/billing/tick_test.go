@@ -549,7 +549,8 @@ func TestRemindersWhileMenulyPaused(t *testing.T) {
 		e.walk(box, restA, []step{{at(1, 24, 10, 0), ends, trial}, {at(1, 28, 10, 0), ends, trial},
 			{at(1, 30, 10, 0), ends, trial}})
 	})
-	// The trial ends the day before the pause of a restaurant that takes orders.
+	// The date is the day of the pause, as in the normal text, so that the last
+	// reminder comes the day before.
 	t.Run("a restaurant that takes orders", func(t *testing.T) {
 		e, box := newEnv(t), &mailbox{}
 		e.publish(restA)
@@ -557,7 +558,9 @@ func TestRemindersWhileMenulyPaused(t *testing.T) {
 		e.clock = at(1, 10, 9, 0)
 		e.pause(restA)
 		e.mail(box)
-		e.walk(box, restA, []step{{at(1, 25, 10, 0), "Your free trial ends on 31 January 2026", trial}})
+		const ends = "Your free trial ends on 1 February 2026"
+		e.walk(box, restA, []step{{at(1, 25, 10, 0), ends, trial}, {at(1, 29, 10, 0), ends, trial},
+			{at(1, 31, 10, 0), ends, trial}})
 	})
 	t.Run("the extra days", func(t *testing.T) {
 		e, box := newEnv(t), &mailbox{}
