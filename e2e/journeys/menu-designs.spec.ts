@@ -39,7 +39,9 @@ async function expectUsable(page: Page) {
   const small: string[] = [];
   for (const control of await page.locator("button:visible, input:visible").all()) {
     const box = await control.boundingBox();
-    if (box && (box.width < 44 || box.height < 44)) {
+    // To a hundredth of a pixel: Firefox measures a 44 px button as 43.99999.
+    const px = (length: number) => Math.round(length * 100) / 100;
+    if (box && (px(box.width) < 44 || px(box.height) < 44)) {
       small.push(`${await control.innerText()} ${box.width}×${box.height}`);
     }
   }
@@ -141,18 +143,18 @@ for (const design of DESIGNS) {
       test(`looks as locked in ${locale}`, async ({ page }, info) => {
         test.skip(info.project.name !== "chromium-mobile", "pictures are locked in Chromium");
         await page.setViewportSize({ width: 390, height: 844 });
+        // Soft: one run shows every picture that differs, and the test still fails.
         const options = { maxDiffPixelRatio: 0.01, animations: "disabled" as const };
         await open(page, design, locale, "&effects=0");
-        await expect(page).toHaveScreenshot(`${design}-top-${locale}.png`, options);
+        await expect.soft(page).toHaveScreenshot(`${design}-top-${locale}.png`, options);
         await page.locator(".mr-category").nth(1).click();
         await ready(page);
-        await expect(page.locator(".mr-dishes")).toHaveScreenshot(
-          `${design}-category-${locale}.png`,
-          options,
-        );
+        await expect
+          .soft(page.locator(".mr-dishes"))
+          .toHaveScreenshot(`${design}-category-${locale}.png`, options);
         await page.locator(".mr-card .mr-open").first().click();
         await ready(page);
-        await expect(page).toHaveScreenshot(`${design}-dish-${locale}.png`, options);
+        await expect.soft(page).toHaveScreenshot(`${design}-dish-${locale}.png`, options);
       });
     }
   });
