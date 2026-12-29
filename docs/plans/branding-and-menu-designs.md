@@ -4,7 +4,8 @@
 
 - **Phase:** Review and close. The build (Tasks 1 to 10) is done.
 - **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
-- **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there. Also: whether to allow `impeccable.style` in the cloud environment, which Impeccable's design review needs (doc 13 §6); the network settings refuse it.
+- **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there.
+- **Allowed by the founder on 2026-12-29:** `impeccable.style` in the cloud environment. Review and close reads Impeccable's skills there before installing them at project scope, with telemetry off (doc 13 §6), then runs its `critique` and `audit` on the dashboards.
 - **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
 - **Next action:** Review and close, on Opus 5.6 at effort `medium`: `spec-reviewer`, `security-reviewer`, `/code-review`, fixes, `make check`, documents and `docs/STATUS.md`. The pull request's text tells Session 2 that `packages/ordering` changed its look.
 
