@@ -19,7 +19,9 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/jobs"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
@@ -441,10 +443,15 @@ func (o *obFx) approveInTx(cur map[string]any) (release func() error) {
 	if !ok {
 		o.t.Fatal("menu_sha256 is not a hash")
 	}
+	queue, err := jobs.NewInsertClient(o.d.Pools.Tenant)
+	if err != nil {
+		o.t.Fatal(err)
+	}
+	live := &publishing.Service{Pool: o.d.Pools.Tenant, Queue: queue, Now: time.Now}
 	go func() {
 		ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "restaurant", UserID: o.apFx.owner})
 		done <- db.InRestaurantTx(ctx, o.d.Pools.Tenant, db.Scope{RestaurantID: o.a, UserID: o.apFx.owner}, func(tx pgx.Tx) error {
-			err := content.ApproveOnboarding(ctx, tx, o.a, id, o.apFx.owner, menu, nil, true, time.Now())
+			err := content.ApproveOnboarding(ctx, tx, o.a, id, o.apFx.owner, menu, nil, true, live, time.Now())
 			close(held)
 			<-proceed
 			return err

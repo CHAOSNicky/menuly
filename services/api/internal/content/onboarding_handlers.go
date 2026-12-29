@@ -245,7 +245,7 @@ func (h *Handlers) CurrentOnboarding(w http.ResponseWriter, r *http.Request) {
 }
 
 // ApproveOnboarding is POST …/onboarding-approvals/{id}/approve: an Owner or a
-// Manager approves the whole menu they saw.
+// Manager approves the whole menu they saw, which puts it live.
 func (h *Handlers) ApproveOnboarding(w http.ResponseWriter, r *http.Request) {
 	q, ok := beginReview(w, r)
 	if !ok {
@@ -282,7 +282,7 @@ func (h *Handlers) ApproveOnboarding(w http.ResponseWriter, r *http.Request) {
 		dietary[i] = Seen{Revision: *d.RevisionID, SHA256: sha}
 	}
 	if h.run(w, r, q, 0, func(ctx context.Context, tx pgx.Tx) error {
-		return ApproveOnboarding(ctx, tx, q.rid, q.target, q.p.UserID, menu, dietary, in.PhotosConfirmed, h.now())
+		return ApproveOnboarding(ctx, tx, q.rid, q.target, q.p.UserID, menu, dietary, in.PhotosConfirmed, h.Live, h.now())
 	}) {
 		noContent(w)
 	}

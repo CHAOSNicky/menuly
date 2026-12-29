@@ -217,7 +217,7 @@ CREATE TABLE restaurants (
                   CHECK (status IN ('onboarding','active','paused','churned')),   -- paused: neutral page via QR, data kept (D-04); churned: manual, Menuly Admin (D-31)
   timezone        text NOT NULL DEFAULT 'Asia/Kolkata',
   enabled_locales text[] NOT NULL DEFAULT ARRAY['en'],   -- the languages the menu shows: English always, kn/hi/ta as picked (D-53, D-120); only approved translations are shown
-  onboarding_approved_at timestamptz,            -- set by the onboarding approval (D-143); with _by, both or neither
+  onboarding_approved_at timestamptz,            -- set by the onboarding approval or a first Publish (D-143); with _by, both or neither
   onboarding_approved_by uuid REFERENCES users(id),
   unavailable_default text NOT NULL DEFAULT 'show_as_unavailable'
                   CHECK (unavailable_default IN ('hide','show_as_unavailable')),

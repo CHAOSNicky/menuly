@@ -354,6 +354,39 @@ func (q *Queries) MarkUsed(ctx context.Context, arg MarkUsedParams) error {
 	return err
 }
 
+const menuStanding = `-- name: MenuStanding :one
+SELECT r.status, m.snapshot_id, m.version_no, m.first_published_at, m.failed_at,
+       coalesce((SELECT max(p.version_no) FROM publications p WHERE p.restaurant_id = r.id), 0)::int AS newest
+FROM restaurants r
+LEFT JOIN public_menus m ON m.restaurant_id = r.id
+WHERE r.id = $1
+`
+
+type MenuStandingRow struct {
+	Status           string
+	SnapshotID       uuid.NullUUID
+	VersionNo        pgtype.Int4
+	FirstPublishedAt pgtype.Timestamptz
+	FailedAt         pgtype.Timestamptz
+	Newest           int32
+}
+
+// Where the live menu of a restaurant stands: its status, the newest version
+// (0: none) and what the worker last wrote.
+func (q *Queries) MenuStanding(ctx context.Context, restaurantID uuid.UUID) (MenuStandingRow, error) {
+	row := q.db.QueryRow(ctx, menuStanding, restaurantID)
+	var i MenuStandingRow
+	err := row.Scan(
+		&i.Status,
+		&i.SnapshotID,
+		&i.VersionNo,
+		&i.FirstPublishedAt,
+		&i.FailedAt,
+		&i.Newest,
+	)
+	return i, err
+}
+
 const openCategories = `-- name: OpenCategories :many
 SELECT category_id, name_en, sort_order FROM publication_categories
 WHERE restaurant_id = $1 AND to_version IS NULL

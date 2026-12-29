@@ -174,8 +174,9 @@ func State(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (string, error) {
 }
 
 // Ended reports whether onboarding has ended for rid: the menu was approved, or
-// the restaurant is past that status (doc 06 §1.1). Publishing replaces this
-// rule with the first publication.
+// the restaurant is past that status (doc 06 §1.1). Both ways to the first
+// publication set onboarding_approved_at: the approval of the whole menu and
+// the restaurant's own Publish.
 func Ended(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (bool, error) {
 	row, err := store.New(tx).OnboardingState(ctx, rid)
 	if err != nil {

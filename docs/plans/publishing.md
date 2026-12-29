@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 4 (the first publication).
-- **Checks:** Tasks 1 to 3: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1; `pnpm check` passed in Task 3.
+- **Next action:** Build, Task 5 (every change goes live).
+- **Checks:** Tasks 1 to 4: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1; `pnpm check` and the Playwright journeys (Chromium) passed in Task 4.
 
 ## Global Constraints
 
@@ -233,11 +233,11 @@ The job, in order: read the newest version and copy its missing pictures (S3 fir
 
 **Consumes:** `Sync`, `content.EndOnboarding` (new, from `ApproveOnboarding`), `content.MenuHash`. **Produces:** `content.ApprovedMenu(ctx, tx, rid) (MenuForApproval, error)`, approved content only, used by the preview, its hash and `First`; the parameter `live livemenu.Hook` of `content.ApproveOnboarding`, which calls it with `Kind: "first"` (`content` cannot import `publishing`), and its wiring in `httpserver/server.go`; the restaurant's three `/publications` routes; `publishing.First(ctx, tx, rid, actor, menuSHA256, now) error`; `publishing.CurrentOf(ctx, tx, rid) (Current, error)`.
 
-- [ ] Failing tests: `TestApprovalPublishes` (approve: version 1, one render job, onboarding ended); `TestPublishOwnMenu` (Owner and Manager; Staff 403); `TestPublishRefusals` (each code of the route table); `TestPublishLeavesDraftsOut` (listed in `left_out`, not in the version); `TestApprovedEarlierCanPublish` (`onboarding_approved_at` set, no version); `TestPublishTwiceAtOnce` (one version, one 409); `TestTeamCannotPublish`; `TestGateAfterPublish` (the team needs a request from the first publication on).
+- [x] Failing tests: `TestApprovalPublishes` (approve: version 1, one render job, onboarding ended); `TestPublishOwnMenu` (Owner and Manager; Staff 403); `TestPublishRefusals` (each code of the route table); `TestPublishLeavesDraftsOut` (listed in `left_out`, not in the version); `TestApprovedEarlierCanPublish` (`onboarding_approved_at` set, no version); `TestPublishTwiceAtOnce` (one version, one 409); `TestTeamCannotPublish`; `TestGateAfterPublish` (the team needs a request from the first publication on).
 When an Owner or Manager publishes their own menu, photos and branding of the team that still wait are set aside, as an approval does, because nobody could approve them afterwards. The page says so before the button. Text drafts stay drafts.
 
-- [ ] More failing tests: `TestPreviewIsWhatGoesLive` (with a draft, a waiting photo and waiting branding: the preview equals the first public answer); `TestBehindAfterAFailedRender` (`behind` is true, `going_live` before the first menu).
-- [ ] Remove the job kind `notify.review_email`, which only ends jobs of an old release. Commit, push.
+- [x] More failing tests: `TestPreviewIsWhatGoesLive` (with a draft, a waiting photo and waiting branding: the preview equals the first public answer); `TestBehindAfterAFailedRender` (`behind` is true, `going_live` before the first menu).
+- [x] Remove the job kind `notify.review_email`, which only ends jobs of an old release. Commit, push.
 
 ### Task 5: Every change goes live
 
@@ -360,3 +360,10 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - Opened in Chromium at 360 px and desktop behind `dev/Caddyfile` with made-up snapshots and pictures: both designs, a dish page, paused, not found and a failed read. axe found nothing and nothing scrolls sideways.
 - First-load JavaScript of the public-menu app, gzipped: 68 KB before, 82 KB with a design (limit 120 KB).
 - Not run: the Playwright journeys (no Mailpit on this machine) and the trial containers.
+
+**Task 4, the first publication:**
+
+- The new API tests failed before the code (no version, no routes), then passed; with the restaurant lock taken out, two Publishes at once both succeeded, so the test holds it. All Go packages, `make go-lint` and `pnpm check` passed; `make rlscheck`: not run (no migration change).
+- All journeys passed in Chromium (110, 34 skipped by their own settings); the reset between journeys now clears the publication tables. Firefox and WebKit: not run.
+- `TestPublicMenuOfItsOwnHostOnly` (Task 3) also failed without this change, by the order of a Go map; its last step now sets what it needs.
+- `publishing.First` is a method of `publishing.Service`, which holds the job queue.

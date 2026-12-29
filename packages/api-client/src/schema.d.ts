@@ -4,6 +4,83 @@
  */
 
 export interface paths {
+    "/api/restaurants/{rid}/publications/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read where the live menu stands
+         * @description Whether the menu is published, live or paused, whether a change is not live yet, whether a menu waits for approval,
+         *     and what a Publish would leave out: the dishes without an approved version, the dishes with a photo that waits and a
+         *     branding that waits. Publish sets those photos and that branding aside. Needs `dashboard.view`.
+         */
+        get: operations["getCurrentPublication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/publications/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the menu Publish would put live
+         * @description The approved menu as its design draws it, as diners will see it, and `menu_sha256`, which Publish names. Drafts,
+         *     photos and branding that wait are not in it. Pictures are read as those of the branding preview. Needs
+         *     `content.approve`.
+         */
+        get: operations["getPublicationPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the menu
+         * @description Puts the approved menu live for the first time and ends onboarding. Dishes that are not finished stay out; text
+         *     drafts stay drafts, and photos and branding that still wait are set aside. The public menu follows within a minute.
+         *     409 `already_published`; 409 `approval_waiting` while the menu Menuly prepared waits for approval; 409
+         *     `content_changed` when the menu is not the one of `menu_sha256`; 422 `menu_empty` without an approved dish. Needs
+         *     `content.approve`.
+         */
+        post: operations["postPublication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -3331,7 +3408,8 @@ export interface paths {
         /**
          * Approve the whole menu
          * @description Approves every waiting version, the English first and then the translations and the waiting photos, confirms the diet
-         *     details of the versions in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+         *     details of the versions in `dietary`, ends onboarding and publishes the menu (tag `publishing`), all or none. Details
+         *     that are not listed stay as they were.
          *     A menu with a waiting photo, or a waiting branding with a new logo or cover, needs `photos_confirmed` (422
          *     `validation`, `photos_confirmed` `required`), and `photos.approve` and `photos.rights.confirm`; a waiting branding
          *     needs `branding.approve` (403 `forbidden_capability`).
@@ -6490,6 +6568,39 @@ export interface components {
             label: string;
             translations: components["schemas"]["OnboardingTranslations"];
         };
+        PublicationStanding: {
+            /**
+             * @description `going_live`: published, the public menu is not made yet. `paused`: the restaurant is paused or closed.
+             * @enum {string}
+             */
+            state: "not_published" | "going_live" | "live" | "paused";
+            /**
+             * Format: date-time
+             * @description When the menu was first live; null until then.
+             */
+            published_at: string | null;
+            /** @description A change is not on the public menu yet. */
+            behind: boolean;
+            /** @description A menu waits for the restaurant's approval. */
+            approval_waiting: boolean;
+            /** @description The dishes without an approved version, in menu order. */
+            left_out: {
+                /** Format: uuid */
+                item_id: string;
+                name: string;
+            }[];
+            /** @description Dishes with a photo that waits or was sent back. */
+            left_out_photos: number;
+            /** @description A branding waits or was sent back. */
+            left_out_branding: boolean;
+        };
+        PublicationPreview: {
+            menu_sha256: string;
+            menu: components["schemas"]["MenuPreview"];
+        };
+        PublishRequest: {
+            menu_sha256: string;
+        };
         OnboardingApproveRequest: {
             menu_sha256: string;
             dietary: components["schemas"]["SeenVersion"][];
@@ -6962,6 +7073,27 @@ export interface components {
     };
     responses: {
         /**
+         * @description `already_published`: the menu was published before; `approval_waiting`: the menu Menuly prepared waits for
+         *     approval; `content_changed`: the menu is not the one that was looked at.
+         */
+        PublishConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description `menu_empty`: no dish of the menu has an approved version. */
+        PublishValidationFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
          * @description `validation`: `errors` names the fields. `title` (`title_required`,
          *     `title_invalid`), `assigned_to` (`assignee_invalid`), `revision_ids`
          *     (`revisions_required`, `too_many_revisions`), `revision_ids[i]`
@@ -7365,6 +7497,92 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getCurrentPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationStanding"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPublicationPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postPublication: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Published; the public menu is being made. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PublishConflict"];
+            422: components["responses"]["PublishValidationFailed"];
+        };
+    };
     getHealthLive: {
         parameters: {
             query?: never;

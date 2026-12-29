@@ -145,6 +145,7 @@ func TestRegisteredEvents(t *testing.T) {
 		// Publishing (doc 09 §4.7)
 		"publication.activated":             ClassAudit,
 		"publication.failed":                ClassAudit,
+		"publication.preview_generated":     ClassAudit,
 		"public_snapshot.rendered":          ClassAudit,
 		"public_snapshot.skipped_no_change": ClassAudit,
 	}

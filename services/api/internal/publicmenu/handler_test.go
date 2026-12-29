@@ -217,8 +217,11 @@ func TestPublicMenuOfItsOwnHostOnly(t *testing.T) {
 		e.exec(sql, restB)
 		expectNotFound(t, name, e.menu("bravo", ""))
 	}
-	// A paused restaurant without a live menu is not found either.
-	e.exec(`UPDATE restaurants SET status = 'paused' WHERE id = $1`, restB)
+	// A paused restaurant without a live menu is not found either. The loop ran
+	// in map order, so the menu and what the last case set are removed here.
+	e.exec(`DELETE FROM public_menus WHERE restaurant_id = $1`, restB)
+	e.exec(`UPDATE restaurants SET status = 'paused', churned_at = NULL, churn_reason = NULL,
+		dashboard_access = 'full', dashboard_access_reason = NULL WHERE id = $1`, restB)
 	expectNotFound(t, "paused without a menu", e.menu("bravo", ""))
 }
 

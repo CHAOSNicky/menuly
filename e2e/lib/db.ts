@@ -37,10 +37,16 @@ export function snapshotSeed(): void {
 // Back to the seeded state: no sessions, tokens, factors, throttle counters, extra
 // users or restaurants; internal roles; seeded passwords, languages, slugs, kinds, assignees,
 // menu settings and contact details restored; the menus, categories, items, price entries and
-// revisions put back as seeded, without photos. The slug rules (triggers) are switched off while the
+// revisions put back as seeded, without photos and with no menu published. The slug rules (triggers) are switched off while the
 // slugs are put back: a restored slug was retired by the journey that renamed it.
 export function resetState(): void {
   psql(`
+    DELETE FROM public_menus;
+    DELETE FROM public_snapshots;
+    DELETE FROM publication_items;
+    DELETE FROM publication_categories;
+    DELETE FROM publication_translations;
+    DELETE FROM publications;
     UPDATE menu_items SET approved_photo_version_id = NULL;
     DELETE FROM photo_versions;
     ALTER TABLE approvals DISABLE TRIGGER USER;

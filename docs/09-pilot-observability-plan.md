@@ -177,7 +177,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `publication.preview_generated` | A | `diff_counts` (items added/removed/changed, photos, branding) | RV-8 |
+| `publication.preview_generated` | A | `diff_counts`, as in `publication.activated`: the preview of a first publication was read | RV-8 |
 | `publication.activated` | A | `version_no`, `kind` (`first`, `save`, `restore`), `published_by`, `restored_from`, `change_request_id`, `items_in_baseline`, `diff_counts` (dishes and categories added, changed and removed, photos changed, whether branding or translations changed) | RV-8, PB-8 |
 | `public_snapshot.rendered` | A | `version_no`, `trigger` (`publish`, `change`, `restore`, `scheduled`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (the change that asked → live; null without one), `source_event_id` (that change, whose row names the person) | PB-6, PB-7, PB-8, PB-9 |
 | `public_snapshot.skipped_no_change` | A | `snapshot_sha256`, `source_event_id` | noise check |

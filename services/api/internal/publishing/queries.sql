@@ -13,6 +13,15 @@ WHERE restaurant_id = @restaurant_id
 ORDER BY version_no DESC
 LIMIT 1;
 
+-- name: MenuStanding :one
+-- Where the live menu of a restaurant stands: its status, the newest version
+-- (0: none) and what the worker last wrote.
+SELECT r.status, m.snapshot_id, m.version_no, m.first_published_at, m.failed_at,
+       coalesce((SELECT max(p.version_no) FROM publications p WHERE p.restaurant_id = r.id), 0)::int AS newest
+FROM restaurants r
+LEFT JOIN public_menus m ON m.restaurant_id = r.id
+WHERE r.id = @restaurant_id;
+
 -- name: ApprovedItems :many
 SELECT id, approved_revision_id, approved_photo_version_id, category_id, sort_order FROM menu_items
 WHERE restaurant_id = @restaurant_id AND archived_at IS NULL AND approved_revision_id IS NOT NULL;

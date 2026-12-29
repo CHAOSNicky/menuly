@@ -104,7 +104,101 @@ tags:
     description: "What a guest at a table does, on the restaurant's host (test restaurants only)."
   - name: "public-menu"
     description: "The menu a restaurant has put live, read by anyone on the restaurant's host."
+  - name: publishing
+    description: |
+      Putting the menu live (D-42, D-116, D-143): the onboarding approval publishes it, or an Owner or a Manager does with
+      Publish. The team has no way to publish a menu that has not been live.
 paths:
+  /api/restaurants/{rid}/publications/current:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getCurrentPublication
+      summary: Read where the live menu stands
+      description: |
+        Whether the menu is published, live or paused, whether a change is not live yet, whether a menu waits for approval,
+        and what a Publish would leave out: the dishes without an approved version, the dishes with a photo that waits and a
+        branding that waits. Publish sets those photos and that branding aside. Needs `dashboard.view`.
+      tags: [publishing]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationStanding"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/publications/preview:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getPublicationPreview
+      summary: Read the menu Publish would put live
+      description: |
+        The approved menu as its design draws it, as diners will see it, and `menu_sha256`, which Publish names. Drafts,
+        photos and branding that wait are not in it. Pictures are read as those of the branding preview. Needs
+        `content.approve`.
+      tags: [publishing]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationPreview"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/publications:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postPublication
+      summary: Publish the menu
+      description: |
+        Puts the approved menu live for the first time and ends onboarding. Dishes that are not finished stay out; text
+        drafts stay drafts, and photos and branding that still wait are set aside. The public menu follows within a minute.
+        409 `already_published`; 409 `approval_waiting` while the menu Menuly prepared waits for approval; 409
+        `content_changed` when the menu is not the one of `menu_sha256`; 422 `menu_empty` without an approved dish. Needs
+        `content.approve`.
+      tags: [publishing]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishRequest"
+      responses:
+        "202":
+          description: Published; the public menu is being made.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/PublishConflict"
+        "422":
+          $ref: "#/components/responses/PublishValidationFailed"
   /health/live:
     get:
       operationId: getHealthLive
@@ -5400,7 +5494,8 @@ paths:
       summary: Approve the whole menu
       description: |
         Approves every waiting version, the English first and then the translations and the waiting photos, confirms the diet
-        details of the versions in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+        details of the versions in `dietary`, ends onboarding and publishes the menu (tag `publishing`), all or none. Details
+        that are not listed stay as they were.
         A menu with a waiting photo, or a waiting branding with a new logo or cover, needs `photos_confirmed` (422
         `validation`, `photos_confirmed` `required`), and `photos.approve` and `photos.rights.confirm`; a waiting branding
         needs `branding.approve` (403 `forbidden_capability`).
@@ -8214,6 +8309,20 @@ components:
         type: string
         format: uuid
   responses:
+    PublishConflict:
+      description: |
+        `already_published`: the menu was published before; `approval_waiting`: the menu Menuly prepared waits for
+        approval; `content_changed`: the menu is not the one that was looked at.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PublishValidationFailed:
+      description: "`menu_empty`: no dish of the menu has an approved version."
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     ReviewValidationFailed:
       description: |
         `validation`: `errors` names the fields. `title` (`title_required`,
@@ -11461,6 +11570,51 @@ components:
           type: string
         translations:
           $ref: "#/components/schemas/OnboardingTranslations"
+    PublicationStanding:
+      type: object
+      additionalProperties: false
+      required: [state, published_at, behind, approval_waiting, left_out, left_out_photos, left_out_branding]
+      properties:
+        state:
+          type: string
+          enum: [not_published, going_live, live, paused]
+          description: "`going_live`: published, the public menu is not made yet. `paused`: the restaurant is paused or closed."
+        published_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the menu was first live; null until then.
+        behind: {type: boolean, description: A change is not on the public menu yet.}
+        approval_waiting: {type: boolean, description: A menu waits for the restaurant's approval.}
+        left_out:
+          type: array
+          description: The dishes without an approved version, in menu order.
+          items:
+            type: object
+            additionalProperties: false
+            required: [item_id, name]
+            properties:
+              item_id: {type: string, format: uuid}
+              name: {type: string}
+        left_out_photos: {type: integer, minimum: 0, description: Dishes with a photo that waits or was sent back.}
+        left_out_branding: {type: boolean, description: A branding waits or was sent back.}
+    PublicationPreview:
+      type: object
+      additionalProperties: false
+      required: [menu_sha256, menu]
+      properties:
+        menu_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        menu:
+          $ref: "#/components/schemas/MenuPreview"
+    PublishRequest:
+      type: object
+      additionalProperties: false
+      required: [menu_sha256]
+      properties:
+        menu_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
     OnboardingApproveRequest:
       type: object
       additionalProperties: false

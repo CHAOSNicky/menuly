@@ -33,6 +33,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/publicmenu"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
@@ -172,8 +173,15 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}}
 	catalogRoutes(routes.App, menu)
-	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
+	// The live menu: what an approval or a Publish puts out, and what the worker
+	// renders. It queues on the client of the uploads, set below.
+	live := &publishing.Service{Pool: cfg.Pool, Now: d.Now}
+	if live.Now == nil {
+		live.Now = time.Now
+	}
+	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}
 	contentRoutes(routes.App, revisions)
+	publicationRoutes(routes.App, &publishing.Handlers{Service: live})
 	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
 	translationRoutes(routes.App, translations)
 	noticeRoutes(routes.App, &teamchange.NoticeHandlers{Pool: cfg.Pool})
@@ -185,6 +193,7 @@ func APIRoutes(d Deps) (Routes, error) {
 			return Routes{}, fmt.Errorf("media queue: %w", err)
 		}
 		menuImports.Service.Queue = uploads.Service.Queue // the same insert-only client
+		live.Queue = uploads.Service.Queue
 	}
 	photoUploadRoutes(routes.App, uploads)
 	brandingUploadRoutes(routes.App, uploads)
@@ -239,6 +248,16 @@ func APIRoutes(d Deps) (Routes, error) {
 		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
+}
+
+// publicationRoutes declares the restaurant's own publication (D-42, D-116):
+// no route of the team publishes a menu that has not been live.
+func publicationRoutes(rs *authz.Routes, h *publishing.Handlers) {
+	view := authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView}
+	publish := authz.Rule{Access: authz.Restaurant, Capability: authz.ContentApprove}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/publications/current", view, http.HandlerFunc(h.Current))
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/publications/preview", publish, http.HandlerFunc(h.Preview))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/publications", publish, http.HandlerFunc(h.Publish))
 }
 
 // orderingRoutes declares the tables and the ordering settings (D-121, D-122,

@@ -28,6 +28,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/branding"
 	"github.com/chaosnicky/menuly/services/api/internal/content/store"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
@@ -781,9 +782,10 @@ func CurrentOnboarding(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*MenuForA
 // of onboarding, all or none. A menu that changed since is 409 content_changed.
 // Details that were not ticked stay as they were. A menu with waiting photos
 // needs the photo tick (photos; 422 photos_confirmed) from a person who may
-// approve photos and confirm their rights (D-183).
+// approve photos and confirm their rights (D-183). The approved menu goes live
+// through live, as the first publication.
 func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, menu [32]byte, dietary []Seen, photos bool,
-	now time.Time,
+	live livemenu.Hook, now time.Time,
 ) error {
 	d, err := lockDecision(ctx, tx, rid, id)
 	if err != nil {
@@ -882,9 +884,6 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 	if err := approveWaitingPhotos(ctx, tx, rid, id, by, pictured, now); err != nil {
 		return err
 	}
-	if err := removeLeftPhotos(ctx, tx, rid); err != nil {
-		return err
-	}
 	for chunk := range slices.Chunk(dietary, MaxConfirmations) {
 		if _, err := ConfirmDietary(ctx, tx, rid, chunk, Confirmation{By: by, At: now, Via: ViaApp}, now); err != nil {
 			return err
@@ -893,13 +892,18 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 	if err := d.close(ctx, tx, rid, now); err != nil {
 		return err
 	}
-	q := store.New(tx)
-	if err := q.EndOnboarding(ctx, store.EndOnboardingParams{ID: rid, Now: ts(now), ApprovedBy: uuid.NullUUID{UUID: by, Valid: true}}); err != nil {
-		return fmt.Errorf("end onboarding: %w", err)
+	if err := EndOnboarding(ctx, tx, rid, by, now); err != nil {
+		return err
 	}
-	return recordRequestEvent(ctx, tx, rid, id, "onboarding.approved", map[string]any{"revision_count": len(waiting),
-		"translation_count": len(translated), "dietary_confirmed_count": len(dietary), "seconds_since_sent": sinceSent(d.req.SentAt, now),
-		"photo_count": len(pictured), "branding_count": count(look)})
+	event, err := audit.Record(ctx, tx, audit.Event{Name: "onboarding.approved", RestaurantID: rid, TargetType: "review_request",
+		TargetID: id, Payload: map[string]any{"revision_count": len(waiting), "translation_count": len(translated),
+			"dietary_confirmed_count": len(dietary), "seconds_since_sent": sinceSent(d.req.SentAt, now),
+			"photo_count": len(pictured), "branding_count": count(look)}})
+	if err != nil {
+		return err
+	}
+	// The approval is the first publication (D-143): last, as it takes the publish lock.
+	return live.Changed(ctx, tx, rid, livemenu.Change{Kind: livemenu.KindFirst, Actor: teamchange.Actor{UserID: by}, EventID: event}, now)
 }
 
 func sinceSent(sent pgtype.Timestamptz, now time.Time) int64 {

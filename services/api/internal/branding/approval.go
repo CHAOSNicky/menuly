@@ -81,6 +81,23 @@ func SendBack(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, comment string)
 	return by, recordState(ctx, tx, rid, id, StateWaiting, StateChangesRequested)
 }
 
+// SetAsideOpen ends the version of rid that waits or was sent back, if there is
+// one: onboarding ends without it, and nothing approves it afterwards. The
+// caller holds the restaurant row.
+func SetAsideOpen(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
+	ended, err := store.New(tx).SupersedeRevisions(ctx, store.SupersedeRevisionsParams{RestaurantID: rid,
+		States: []string{StateWaiting, StateChangesRequested}})
+	if err != nil {
+		return fmt.Errorf("set aside the open version: %w", err)
+	}
+	for _, old := range ended {
+		if err := recordState(ctx, tx, rid, old.ID, old.State, StateSuperseded); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func recordState(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, from, to string) error {
 	_, err := audit.Record(ctx, tx, audit.Event{Name: "branding_revision.state_changed", RestaurantID: rid,
 		TargetType: targetType, TargetID: id, Payload: map[string]any{"from": from, "to": to}})

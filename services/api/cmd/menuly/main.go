@@ -257,8 +257,6 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	// notify needs the sender and the domain, so it is added here.
 	river.AddWorker(workers, &notify.AuthEmailWorker{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger})
-	river.AddWorker(workers, &notify.ReviewEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
-		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &notify.ChangesRequestedEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &notify.TranslationChangesEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,

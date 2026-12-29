@@ -85,8 +85,14 @@ func (s *Service) Changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livem
 	}
 	version := latest.VersionNo
 	if c.Kind != livemenu.KindFast {
-		if version, _, err = Sync(ctx, tx, rid, c, now); err != nil {
+		var event uuid.UUID
+		if version, event, err = sync(ctx, tx, rid, c, now); err != nil {
 			return err
+		}
+		// A change without a record of its own, as a Publish is, is recorded by
+		// the version it wrote.
+		if c.EventID == uuid.Nil {
+			c.EventID = event
 		}
 	}
 	if version == 0 { // a first publication of nothing: no menu to render
@@ -116,27 +122,36 @@ func lockAndLatest(ctx context.Context, q *store.Queries, rid uuid.UUID) (store.
 // restaurant's newest version number and whether this call wrote it. It takes
 // the publish lock, so it belongs at the end of a transaction.
 func Sync(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livemenu.Change, now time.Time) (version int32, changed bool, err error) {
+	version, event, err := sync(ctx, tx, rid, c, now)
+	return version, event != uuid.Nil, err
+}
+
+// sync is Sync with the ID of the publication.activated event of the version it
+// wrote; uuid.Nil when it wrote none.
+func sync(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livemenu.Change, now time.Time) (
+	version int32, event uuid.UUID, err error,
+) {
 	switch c.Kind {
 	case livemenu.KindFirst, livemenu.KindSave, livemenu.KindRestore:
 	default:
-		return 0, false, fmt.Errorf("publishing: a %q change writes no version", c.Kind)
+		return 0, uuid.Nil, fmt.Errorf("publishing: a %q change writes no version", c.Kind)
 	}
 	q := store.New(tx)
 	latest, err := lockAndLatest(ctx, q, rid)
 	if err != nil {
-		return 0, false, err
+		return 0, uuid.Nil, err
 	}
 	d, err := compare(ctx, tx, rid, latest.BrandingRevisionID)
 	if err != nil {
-		return 0, false, err
+		return 0, uuid.Nil, err
 	}
 	if !d.differs() {
-		return latest.VersionNo, false, nil
+		return latest.VersionNo, uuid.Nil, nil
 	}
 	version = latest.VersionNo + 1
 	changes, err := json.Marshal(d.changes)
 	if err != nil {
-		return 0, false, fmt.Errorf("encode the changes: %w", err)
+		return 0, uuid.Nil, fmt.Errorf("encode the changes: %w", err)
 	}
 	var request uuid.NullUUID
 	if c.Request != nil {
@@ -148,23 +163,24 @@ func Sync(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livemenu.Change, now 
 		RestoredFrom: restored, BrandingRevisionID: d.branding, Changes: changes,
 		CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
 	}); err != nil {
-		return 0, false, fmt.Errorf("write version %d: %w", version, err)
+		return 0, uuid.Nil, fmt.Errorf("write version %d: %w", version, err)
 	}
 	if err := d.write(ctx, q, rid, version); err != nil {
-		return 0, false, err
+		return 0, uuid.Nil, err
 	}
 	var restoredFrom *int32
 	if restored.Valid {
 		restoredFrom = &restored.Int32
 	}
-	if _, err := audit.Record(ctx, tx, audit.Event{Name: "publication.activated", RestaurantID: rid,
+	event, err = audit.Record(ctx, tx, audit.Event{Name: "publication.activated", RestaurantID: rid,
 		TargetType: "restaurant", TargetID: rid, Payload: map[string]any{
 			"version_no": version, "kind": c.Kind, "published_by": c.Actor.UserID, "restored_from": restoredFrom,
 			"change_request_id": c.Request, "items_in_baseline": d.dishes, "diff_counts": d.changes.counts(),
-		}}); err != nil {
-		return 0, false, err
+		}})
+	if err != nil {
+		return 0, uuid.Nil, err
 	}
-	return version, true, nil
+	return version, event, nil
 }
 
 // Drift lists the subjects where the approved menu and the newest version

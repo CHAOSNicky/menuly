@@ -1261,6 +1261,34 @@ var definitions = []Definition{
 	ordered("table_phone.main_changed", `{"table_id": `+uuidSchema+`}`),
 	ordered("order_line.cancelled", `{"order_id": `+uuidSchema+`, "reason_code": {"enum": ["sold_out", "ordered_by_mistake", "changed_mind", "other", "no_pin", "refused", "turned_away", "ordering_off"]}}`),
 	{
+		// doc 09 §4.7: the menu a first publication would put live was looked at.
+		Name: "publication.preview_generated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["diff_counts"],
+  "properties": {
+    "diff_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items_added", "items_changed", "items_removed", "photos_changed", "categories_added",
+        "categories_changed", "categories_removed", "branding_changed", "translations_changed"],
+      "properties": {
+        "items_added": {"type": "integer", "minimum": 0},
+        "items_changed": {"type": "integer", "minimum": 0},
+        "items_removed": {"type": "integer", "minimum": 0},
+        "photos_changed": {"type": "integer", "minimum": 0},
+        "categories_added": {"type": "integer", "minimum": 0},
+        "categories_changed": {"type": "integer", "minimum": 0},
+        "categories_removed": {"type": "integer", "minimum": 0},
+        "branding_changed": {"type": "boolean"},
+        "translations_changed": {"type": "boolean"}
+      }
+    }
+  }
+}`,
+	},
+	{
 		// doc 09 §4.7: a new version of the live menu. diff_counts counts what
 		// it changed; no text of the menu.
 		Name: "publication.activated", Class: ClassAudit, Version: 1,
