@@ -331,10 +331,8 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Edit contact details, address and maps link (basic fields, D-44) | ✓ | ✓ (switch) | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
 | View restaurant audit history | ✓ | ✓ | ✗ |
-| Tables and their QR codes, ordering on or off, where orders go (D-121, D-122) | ✓ | ✓ | ✗ |
-| The kitchen's language (D-128, D-196) | ✓ | ✓ | ✗ |
-| Mark dishes on the kitchen screen: being made, ready, seen (D-196) | ✓ | ✓ | ✓ (switch) |
-| Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; answer calls (D-170, D-171) | ✓ | ✓ | ✓ (switch) |
+| Tables and their QR codes, ordering on or off, where orders go, the kitchen's language (D-121, D-122, D-128) | ✓ | ✓ | ✗ |
+| Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; mark dishes on the kitchen screen; answer calls (D-170, D-171, D-196) | ✓ | ✓ | ✓ (switch) |
 | Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
 | The cancel setting (D-126) | ✓ | ✗ | ✗ |
 | Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
