@@ -103,6 +103,8 @@ test("photos: the team on a recorded request", async ({ page }) => {
   await listEveryone(page);
   await page.getByRole("link", { name: "E2E Cafe" }).click();
   await page.getByRole("link", { name: en["photo.page.title"], exact: true }).click();
+  // The restaurant's page, on screen until this one is drawn, has the same sentence twice.
+  await expect(page.getByRole("heading", { name: en["photo.page.title"] })).toBeVisible();
   await expect(page.getByText(en["change_request.locked"])).toBeVisible();
   await expect(page.getByRole("button", { name: en["photo.page.add"] })).toBeDisabled();
   await expectAccessible(page);
