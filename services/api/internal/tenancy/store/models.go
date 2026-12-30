@@ -595,6 +595,7 @@ type Restaurant struct {
 	MenulyPausedAt             pgtype.Timestamptz
 	QrCode                     string
 	SearchIndexable            bool
+	ListedInSearch             pgtype.Bool
 }
 
 type RestaurantLanguageApprover struct {

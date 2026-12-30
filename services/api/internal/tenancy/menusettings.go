@@ -14,12 +14,13 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 )
 
-// Settings are a restaurant's two menu settings (doc 05 §3.2): how prices
-// show tax and what an unavailable item does by default. Version is the
-// restaurant's, which guards both.
+// Settings are a restaurant's menu settings (doc 05 §3.2): how prices show
+// tax, what an unavailable item does by default and whether search engines may
+// list the menu (D-34). Version is the restaurant's, which guards them all.
 type Settings struct {
 	TaxDisplay         string // inclusive | exclusive | not_specified
 	UnavailableDefault string // hide | show_as_unavailable
+	SearchIndexable    bool
 	Version            int32
 }
 
@@ -35,7 +36,8 @@ func MenuSettings(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (Settings, erro
 	if err != nil {
 		return Settings{}, fmt.Errorf("load menu settings: %w", err)
 	}
-	return Settings{TaxDisplay: row.TaxDisplay, UnavailableDefault: row.UnavailableDefault, Version: row.Version}, nil
+	return Settings{TaxDisplay: row.TaxDisplay, UnavailableDefault: row.UnavailableDefault,
+		SearchIndexable: row.SearchIndexable, Version: row.Version}, nil
 }
 
 // ErrVersionConflict is returned by the setters below when the restaurant's
@@ -119,4 +121,20 @@ func SetUnavailableDefault(ctx context.Context, tx pgx.Tx, rid uuid.UUID, value 
 		return "", version, fmt.Errorf("set unavailable default: %w", err)
 	}
 	return cur.UnavailableDefault, version + 1, nil
+}
+
+// SetSearchIndexing sets whether search engines may list the menu (D-34), as
+// SetTaxDisplay does for the tax display.
+func SetSearchIndexing(ctx context.Context, tx pgx.Tx, rid uuid.UUID, value bool, version int32) (from bool, newVersion int32, err error) {
+	cur, err := lockSettings(ctx, tx, rid, version)
+	if err != nil {
+		return false, cur.Version, err
+	}
+	if cur.SearchIndexable == value {
+		return value, version, nil
+	}
+	if err := store.New(tx).SetSearchIndexable(ctx, store.SetSearchIndexableParams{ID: rid, SearchIndexable: value}); err != nil {
+		return false, version, fmt.Errorf("set search indexing: %w", err)
+	}
+	return cur.SearchIndexable, version + 1, nil
 }

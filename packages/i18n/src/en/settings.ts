@@ -11,4 +11,10 @@ export const settings = {
   "settings.default.saved": "Default saved.",
   "settings.error.version_conflict":
     "Someone else changed the settings. The latest values are shown; try again.",
+  "settings.search.legend": "Search engines",
+  "settings.search.label": "Show this menu in search engines such as Google",
+  "settings.search.save": "Save search setting",
+  "settings.search.saved": "Search setting saved.",
+  "settings.search.on": "Shown in search engines",
+  "settings.search.off": "Not shown in search engines",
 };

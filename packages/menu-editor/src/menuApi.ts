@@ -234,6 +234,20 @@ export function menuApi(
             }),
       );
     },
+    setSearchIndexing: async (searchIndexable: boolean, version: number) => {
+      const body = { search_indexable: searchIndexable, version };
+      return outcome(
+        admin
+          ? await client.PUT("/api/admin/restaurants/{rid}/menu-settings/search-indexing", {
+              params: { path },
+              body,
+            })
+          : await client.PUT("/api/restaurants/{rid}/menu-settings/search-indexing", {
+              params: { path },
+              body,
+            }),
+      );
+    },
     setUnavailableDefault: async (value: UnavailableRule, version: number) => {
       const body = { unavailable_default: value, version };
       return outcome(

@@ -14,7 +14,13 @@ ALTER TABLE restaurants
     CHECK (qr_code ~ '^[a-z2-7]{12}$'),
   ADD COLUMN search_indexable boolean NOT NULL DEFAULT true;
 
-GRANT SELECT (qr_code, kind, search_indexable) ON restaurants TO app_public;
+-- What the public page needs to know: a search engine lists only a real
+-- restaurant's menu that has the setting on. app_public reads this and not the
+-- restaurant's kind.
+ALTER TABLE restaurants
+  ADD COLUMN listed_in_search boolean GENERATED ALWAYS AS (search_indexable AND kind = 'pilot') STORED;
+
+GRANT SELECT (qr_code, listed_in_search) ON restaurants TO app_public;
 GRANT UPDATE (search_indexable) ON restaurants TO app_tenant;
 
 -- A printed code outlives everything. app_platform may update every column of
@@ -32,3 +38,8 @@ $$;
 -- +goose StatementEnd
 CREATE TRIGGER restaurant_qr_code_is_permanent BEFORE UPDATE OF qr_code ON restaurants
   FOR EACH ROW EXECUTE FUNCTION restaurant_qr_code_is_permanent();
+
+-- +goose Down
+DROP TRIGGER restaurant_qr_code_is_permanent ON restaurants;
+DROP FUNCTION restaurant_qr_code_is_permanent();
+ALTER TABLE restaurants DROP COLUMN listed_in_search, DROP COLUMN qr_code, DROP COLUMN search_indexable;

@@ -987,6 +987,19 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.5: whether search engines may list the menu (D-34).
+		Name: "restaurant.search_indexing_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["on", "off"]},
+    "to": {"enum": ["on", "off"]}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.5: the restaurant's default for unavailable items changed.
 		Name: "restaurant.unavailable_default_changed", Class: ClassAudit, Version: 1,
 		Schema: `{

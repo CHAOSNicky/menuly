@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan.
-- **Next action:** Task 3 (Sonnet 5.6, `medium`).
-- **Checks:** Tasks 1 and 2: their Go tests and `pnpm check` passed. The browser look at the QR screen (360 px, desktop, axe) is in Task 7's journey.
+- **Next action:** Task 4 (Sonnet 5.6, `high`).
+- **Checks:** Tasks 1 to 3: their Go tests and `pnpm check` passed. The browser look at the QR screen (360 px, desktop, axe) is in Task 7's journey.
 
 ## For the founder
 
@@ -77,7 +77,8 @@ ALTER TABLE restaurants
     DEFAULT translate(left(replace(gen_random_uuid()::text, '-', ''), 12), '0189', 'ghij')
     CHECK (qr_code ~ '^[a-z2-7]{12}$'),
   ADD COLUMN search_indexable boolean NOT NULL DEFAULT true;
-GRANT SELECT (qr_code, kind, search_indexable) ON restaurants TO app_public;
+-- generated: listed_in_search = search_indexable AND kind = 'pilot'
+GRANT SELECT (qr_code, listed_in_search) ON restaurants TO app_public;
 GRANT UPDATE (search_indexable) ON restaurants TO app_tenant;
 -- and a trigger BEFORE UPDATE OF qr_code that refuses a new value
 ```
@@ -181,8 +182,8 @@ under Tables.  (who may manage tables)
 
 **Produces:** `tenancy.SetSearchIndexing(ctx, tx, rid, value bool, version int32) (from bool, newVersion int32, err error)`; `settings.search_indexable` in the menu read.
 
-- [ ] Failing tests: Owner and Manager change it, Staff 403; the team without a request after onboarding refused, with one saved and told to the Owner; stale version 409; no publication and no render; read-only restaurant refused; one event, whose values are `on` and `off`; the Owner's notice names the setting and the value in words, in four languages.
-- [ ] Page test: a tick "Show this menu in search engines such as Google" with its own Save and saved line, in the pattern of the tax setting. Commit, push.
+- [x] Failing tests: Owner and Manager change it, Staff 403; the team without a request after onboarding refused, with one saved and told to the Owner; stale version 409; no publication and no render; read-only restaurant refused; one event, whose values are `on` and `off`; the Owner's notice names the setting and the value in words, in four languages.
+- [x] Page test: a tick "Show this menu in search engines such as Google" with its own Save and saved line, in the pattern of the tax setting. Commit, push.
 
 ### Task 4: The first page comes from the server
 
@@ -256,3 +257,4 @@ Scan the test restaurant's code with an Android phone and an iPhone and switch t
 
 - Task 1: the new tests failed first (no column, no page), then passed. The design change in `TestCodeSurvivesChanges` is a changed name, address and status: the code is a column that no design step writes. Migration 00062 follows 00060; 00061 stays free for a fix, and goose refuses it once 00062 is on a server, so a later migration takes 00063 or higher.
 - Task 2: the Go tests and the five screen tests failed first. `qrsvg.Write` also takes the width, because the table codes stay 1024 pixels. The admin test fixture gained the new request.
+- Task 3: `app_public` reads a generated `listed_in_search` (setting on, real restaurant) and not `kind`, so its column rights stay as narrow as before. `TestEveryWriterPublishes` lists the two new routes as changing no menu. Migration 00062 has a Down step, which the up and down test needs.

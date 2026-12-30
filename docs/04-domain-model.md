@@ -286,7 +286,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Change prices and availability; after onboarding with proof (D-144) | ✓ | ✓ | ✗ | ✓ |
 | Record the restaurant's request for a change, with proof (D-144) | ✓ | ✓ | ✗ | ✓ |
 | Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
-| Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106) | ✓ | ✓ | ✗ | ✗ |
+| Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display, showing the menu in search engines (D-34, D-44, D-101, D-106) | ✓ | ✓ | ✗ | ✗ |
 | Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Record an Owner's or Manager's dietary or allergen confirmation given by phone or WhatsApp (D-117) | ✓ | ✓ | ✗ | ✗ |
 | Set the menu languages: at onboarding, later with proof (D-101 (c), D-144) | ✓ | ✓ | ✗ | ✗ |
@@ -314,7 +314,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Mark dishes sold out (update availability) | ✓ | ✓ | ✓ (switch) |
 | Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ (switch) |
 | Change prices (price entries and price on request) | ✓ | ✓ | ✓ (switch, D-41) |
-| Tax display setting and the restaurant's unavailable default (fast update, D-44, D-107) | ✓ | ✓ | ✗ |
+| Tax display setting, the restaurant's unavailable default and showing the menu in search engines (fast update, D-34, D-44, D-107) | ✓ | ✓ | ✗ |
 | Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94) | ✓ | ✓ | ✗ (**[C]** categories D-106, items D-94) |
 | Reorder items/categories, manage categories | ✓ | ✓ | ✗ |
 | Create items (structure) | ✓ | ✓ | ✗ |

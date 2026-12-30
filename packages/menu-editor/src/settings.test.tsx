@@ -69,6 +69,29 @@ describe("menu settings", () => {
     ]);
   });
 
+  it("turns showing the menu in search engines off with its own Save", async () => {
+    const seen = settings({
+      [`GET ${base}/menu`]: { body: menu() },
+      [`PUT ${base}/menu-settings/search-indexing`]: { body: { version: 2 } },
+    });
+    const tick = await screen.findByRole("checkbox", {
+      name: "Show this menu in search engines such as Google",
+    });
+    expect(tick).toHaveProperty("checked", true);
+    fireEvent.click(tick);
+    fireEvent.click(screen.getByRole("button", { name: "Save search setting" }));
+    expect(await screen.findByText("Search setting saved.")).toBeDefined();
+    expect(seen.filter((s) => s.method === "PUT").map((s) => s.body)).toEqual([
+      { search_indexable: false, version: 1 },
+    ]);
+  });
+
+  it("shows the search setting as text to Staff", async () => {
+    settings({ [`GET ${base}/menu`]: { body: menu() } }, STAFF_CAPS);
+    expect(await screen.findByText("Shown in search engines")).toBeDefined();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
   it("Staff read both settings as text and change neither", async () => {
     settings({ [`GET ${base}/menu`]: { body: menu() } }, STAFF_CAPS);
     // The restaurant-wide default is held with the tax display (Owner and Manager); Staff
@@ -103,7 +126,12 @@ describe("menu settings", () => {
         reads += 1;
         const m = menu();
         if (reads > 1)
-          m.settings = { tax_display: "exclusive", unavailable_default: "hide", version: 4 };
+          m.settings = {
+            tax_display: "exclusive",
+            unavailable_default: "hide",
+            search_indexable: true,
+            version: 4,
+          };
         return { body: m };
       },
       [`PUT ${base}/menu-settings/tax-display`]: problem(409, "version_conflict"),

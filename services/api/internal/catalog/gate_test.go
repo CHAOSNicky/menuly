@@ -240,6 +240,11 @@ func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 			return at("/menu-settings/unavailable-default"),
 				map[string]any{"unavailable_default": "show_as_unavailable", "version": e.restaurantVersion(restA)}
 		}},
+		"PUT " + rid + "/menu-settings/search-indexing": {"settings", http.StatusOK, func(e *env) (string, any) {
+			e.exec(`UPDATE restaurants SET search_indexable = true WHERE id = $1`, restA)
+			return at("/menu-settings/search-indexing"),
+				map[string]any{"search_indexable": false, "version": e.restaurantVersion(restA)}
+		}},
 		"PUT " + rid + "/branding": {"branding", http.StatusOK, func(e *env) (string, any) {
 			// A slogan that differs from the last one, so there is something to save.
 			var replaces any

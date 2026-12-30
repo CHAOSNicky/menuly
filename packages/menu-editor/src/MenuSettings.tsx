@@ -15,10 +15,13 @@ const TAX: TaxDisplay[] = ["inclusive", "exclusive", "not_specified"];
 const RULES: UnavailableRule[] = ["hide", "show_as_unavailable"];
 
 type Notice = { kind: "saved" } | { kind: "error"; key: MessageKey } | null;
+type Tell = { tax: Notice; rule: Notice; search: Notice };
+const NONE: Tell = { tax: null, rule: null, search: null };
 
-// The restaurant's two menu settings (FR-4.5, D-44): how prices show tax, and what an
-// unavailable item does unless it has its own rule. Each is saved on its own, guarded by the
-// restaurant's version; a control appears only for the person who holds its capability.
+// The restaurant's menu settings (FR-4.5, D-34, D-44): how prices show tax, what an
+// unavailable item does unless it has its own rule, and whether search engines may list the
+// menu. Each is saved on its own, guarded by the restaurant's version; a control appears only
+// for the person who holds its capability.
 export function MenuSettings({ rid, api }: { rid: string; api: MenuApiKind }) {
   const t = useT();
   const { load, reload, retry } = useMenu(api, rid);
@@ -69,15 +72,17 @@ function SettingsForm({
   const [ruleChoice, setRule] = useState<UnavailableRule | null>(null);
   const tax = taxChoice ?? settings.tax_display;
   const rule = ruleChoice ?? settings.unavailable_default;
-  const [tell, setTell] = useState<{ tax: Notice; rule: Notice }>({ tax: null, rule: null });
+  const [searchChoice, setSearch] = useState<boolean | null>(null);
+  const search = searchChoice ?? settings.search_indexable;
+  const [tell, setTell] = useState<Tell>(NONE);
   const [busy, setBusy] = useState(false);
-  // The restaurant's version guards both settings: a save raises it, and the next save must
+  // The restaurant's version guards the settings: a save raises it, and the next save must
   // carry the raised one even before the menu is read again. Versions only grow.
   const [known, setKnown] = useState(0);
   const version = Math.max(known, settings.version);
 
   async function save(
-    which: "tax" | "rule",
+    which: keyof Tell,
     change: () => Promise<{
       ok: boolean;
       status: number;
@@ -86,12 +91,12 @@ function SettingsForm({
     }>,
   ) {
     setBusy(true);
-    setTell({ tax: null, rule: null });
+    setTell(NONE);
     try {
       const result = await change();
       if (result.ok) {
         if (result.data) setKnown(result.data.version);
-        setTell({ tax: null, rule: null, [which]: { kind: "saved" } });
+        setTell({ ...NONE, [which]: { kind: "saved" } });
         reload();
       } else {
         const refusal = CONFLICT_MESSAGE[result.code ?? ""];
@@ -102,16 +107,17 @@ function SettingsForm({
             : result.status === 403
               ? "quick.error.forbidden"
               : "auth.error.generic";
-        setTell({ tax: null, rule: null, [which]: { kind: "error", key } });
+        setTell({ ...NONE, [which]: { kind: "error", key } });
         if (result.status === 409) {
           // The other editor's values replace what was chosen.
           setTax(null);
           setRule(null);
+          setSearch(null);
           reload();
         }
       }
     } catch {
-      setTell({ tax: null, rule: null, [which]: { kind: "error", key: "auth.error.generic" } });
+      setTell({ ...NONE, [which]: { kind: "error", key: "auth.error.generic" } });
     } finally {
       setBusy(false);
     }
@@ -188,6 +194,30 @@ function SettingsForm({
         <dl className="menu-readonly">
           <dt>{t("settings.default.legend")}</dt>
           <dd>{t(`rule.${settings.unavailable_default}` as MessageKey)}</dd>
+        </dl>
+      )}
+      {/* Held like the tax display. */}
+      {can("tax") ? (
+        <fieldset className="menu-prices">
+          <legend>{t("settings.search.legend")}</legend>
+          <label className="menu-choice">
+            <input type="checkbox" checked={search} onChange={(e) => setSearch(e.target.checked)} />
+            {t("settings.search.label")}
+          </label>
+          {notice(tell.search, "settings.search.saved")}
+          <button
+            type="button"
+            className="auth-primary"
+            disabled={busy || request.locked}
+            onClick={() => void save("search", () => calls.setSearchIndexing(search, version))}
+          >
+            {t("settings.search.save")}
+          </button>
+        </fieldset>
+      ) : (
+        <dl className="menu-readonly">
+          <dt>{t("settings.search.legend")}</dt>
+          <dd>{t(settings.search_indexable ? "settings.search.on" : "settings.search.off")}</dd>
         </dl>
       )}
     </div>

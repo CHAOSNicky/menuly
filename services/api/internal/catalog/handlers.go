@@ -183,7 +183,7 @@ func (h *Handlers) Menu(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"settings": map[string]any{"tax_display": m.Settings.TaxDisplay, "unavailable_default": m.Settings.UnavailableDefault,
-			"version": m.Settings.Version},
+			"search_indexable": m.Settings.SearchIndexable, "version": m.Settings.Version},
 		"categories": cats,
 		"onboarding": m.Onboarding,
 		"live_state": m.LiveState,
@@ -616,6 +616,30 @@ func versionRequest(w http.ResponseWriter, r *http.Request, field string) (value
 		return nil, 0, false
 	}
 	return value, version, true
+}
+
+// SetSearchIndexing is PUT …/menu-settings/search-indexing.
+func (h *Handlers) SetSearchIndexing() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rid, a, ok := actor(w, r)
+		if !ok {
+			return
+		}
+		var body struct {
+			SearchIndexable *bool  `json:"search_indexable"`
+			Version         *int32 `json:"version"`
+		}
+		if err := httpx.DecodeJSON(w, r, &body); err != nil || body.SearchIndexable == nil || body.Version == nil {
+			httpx.BadRequest(w, r)
+			return
+		}
+		v, err := h.Service.SetSearchIndexing(r.Context(), rid, a, *body.SearchIndexable, *body.Version)
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"version": v})
+	}
 }
 
 // setItemField serves the item routes that set one string field with a version.

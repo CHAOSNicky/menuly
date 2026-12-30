@@ -143,6 +143,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `item.structure_updated` | A | `changes` (category, order, visibility; per D-44) | ME-3 |
 | `restaurant.tax_display_changed` | A | `from`, `to` | D-14 |
 | `restaurant.unavailable_default_changed` | A | `from`, `to` (`hide`, `show_as_unavailable`) | |
+| `restaurant.search_indexing_changed` | A | `from`, `to` (`on`, `off`) | D-34 |
 | `item.archived` | A | — | |
 | `item.restored` | A | — (an archived item came back with an earlier version, D-197) | PB-8 |
 | `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` (the dish details `cook_minutes`, `spice_level`, `serves_min`, `serves_max`, `calories_kcal`, `highlight` and `pairs_with` are fields too) | ME-4, ME-5 |

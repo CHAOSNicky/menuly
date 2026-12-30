@@ -42,6 +42,7 @@ export const notices = {
   "notices.field.ordering": "Ordering at tables",
   "notices.field.order_route": "Where orders go",
   "notices.field.tables": "Tables and QR codes",
+  "notices.field.search_indexable": "Show in search engines",
   "notices.value.on": "On",
   "notices.value.off": "Off",
   "notices.value.staff_first": "Staff confirm first",

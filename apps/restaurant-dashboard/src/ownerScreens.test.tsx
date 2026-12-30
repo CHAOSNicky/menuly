@@ -68,7 +68,12 @@ const notice = {
 
 const menu = (onboarding: string): Reply => ({
   body: {
-    settings: { tax_display: "inclusive", unavailable_default: "hide", version: 1 },
+    settings: {
+      tax_display: "inclusive",
+      unavailable_default: "hide",
+      search_indexable: true,
+      version: 1,
+    },
     categories: [],
     onboarding,
   },

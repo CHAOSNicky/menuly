@@ -37,6 +37,7 @@ const FIELDS = new Set([
   "order_route",
   "kitchen_locale",
   "tables",
+  "search_indexable",
 ]);
 
 type Load =
