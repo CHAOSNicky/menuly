@@ -9,18 +9,18 @@
 ## Now
 
 - **Phase:** Plan, waiting for the founder's approval.
-- **Next action:** the founder approves the plan and answers the three points under "For the founder"; then Task 1 (Sonnet 5.6, `high`).
+- **Next action:** the founder approves the plan and answers the two open points under "For the founder"; then Task 1 (Sonnet 5.6, `high`).
 - **Checks:** not run (no code yet).
 
 ## For the founder
 
 | Point | Recommendation |
 | --- | --- |
-| Contact address on the main website and in the privacy notice (D-54). It is public, and the mailbox must exist before the deploy | `hello@menuly.co.in`, a free group of the Workspace, no phone number |
+| Contact address on the main website and in the privacy notice (D-54). It is public, and the mailbox must exist before the deploy | Answered: `nicky@menuly.co.in` |
 | An address that no restaurant has, such as a typing mistake: FR-10.1 promises a "menu not found" page, but such an address gets no certificate, so the browser shows its own error | Accept it and correct FR-10.1. Codes and links are never typed wrong by Menuly |
 | Do the menu's fixed interface words ("Price on request", "Sold out") need a Platform Owner's approval in the dashboard, like the diet and allergen words (D-114)? | No: they stay in the code like every other text, and the native speakers check them before launch (D-139). Diet, allergen and price-label words keep their approval |
 
-Task 6 needs the first answer. The answer about the words becomes a line in the register and corrects FR-8.6 and the task's row in doc 06.
+Task 6 uses the contact address. The answer about the words becomes a line in the register and corrects FR-8.6 and the task's row in doc 06.
 
 ## Global Constraints
 
@@ -134,7 +134,7 @@ Two CSP headers both apply, and the API puts `default-src 'none'` on all it send
 > **When you read a menu** you need no account, and we store nothing on your phone: no cookies and no tracking. Our server notes which page was opened, when, and the type of phone and browser. It does not store your network address (IP address). We use these notes to keep the service running and to count visits. They are deleted after 180 days.
 > **If you work for a restaurant that uses Menuly,** we keep your name, your email address or phone number, and a record of your logins and changes, network address included, to run and protect the account.
 > **Where:** on servers in Mumbai, India. We do not sell data and show no advertising.
-> **Questions, or to have your data corrected or deleted:** {contact address}.
+> **Questions, or to have your data corrected or deleted:** nicky@menuly.co.in.
 
 It claims no legal compliance (D-96). Task 6 checks each sentence against doc 09 §8 and §9 before it is published.
 
@@ -231,7 +231,7 @@ The guard in `check.sh` accepts one more shape: a `reverse_proxy` whose rewrite 
 
 ### Task 6: The main website
 
-**Model:** Sonnet 5.6, `medium`. **Needs:** the founder's contact address. **Files:** `static/site/{index.html,privacy/index.html,404.html,site.css,favicon.svg}`; `infra/instance/Caddyfile`, `dev/Caddyfile`; `scripts/{check-error-pages.mjs,list-texts.mjs}`; docs 00, 03 §4.
+**Model:** Sonnet 5.6, `medium`. **Contact address:** `nicky@menuly.co.in`. **Files:** `static/site/{index.html,privacy/index.html,404.html,site.css,favicon.svg}`; `infra/instance/Caddyfile`, `dev/Caddyfile`; `scripts/{check-error-pages.mjs,list-texts.mjs}`; docs 00, 03 §4.
 
 - [ ] Failing check first: `pnpm error-pages:check` also reads the site's pages: four language sections with the same number of texts, no script, no outside resource, one `h1` per section.
 - [ ] Start page: what Menuly is in two sentences, the contact address, the privacy link; no price, plan or customer claim (D-39, D-138). Privacy page as above, with `#en`, `#kn`, `#hi`, `#ta`.
