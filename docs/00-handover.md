@@ -21,6 +21,7 @@ The first release is a pilot with 5–10 restaurants, each on a 30-day free tria
 | Application | Address | Who uses it |
 |---|---|---|
 | Public menu | `{slug}.menuly.co.in`; the QR opens `menuly.co.in/q/{code}` | Customers, without an account |
+| Main website | `menuly.co.in`; the privacy notice at `/privacy/` | Anyone |
 | Restaurant dashboard | `app.menuly.co.in` | Owner, Managers, Staff |
 | Admin dashboard | `admin.menuly.co.in` | The Menuly team: Platform Owner, Menuly Admin, Photographer, Support |
 

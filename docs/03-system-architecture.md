@@ -53,7 +53,7 @@ All boxes labelled Caddy are one Caddy process on the same EC2 instance (D-95).
 | `apps/public-menu` | React + TS, Vite | Files on the instance, served by Caddy | Strict size budget; SPA with pre-rendered fallback page (**[C]** D-32) |
 | `apps/restaurant-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Mobile-first for price/availability and approvals; UI in English, Kannada, Hindi and Tamil (**[C]** D-139) |
 | `apps/admin-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Work queues, publishing, dish photos; UI in English, Kannada, Hindi and Tamil (**[C]** D-139) |
-| Main website | Static placeholder page | Files on the instance, served by Caddy | **[C]** D-54 |
+| Main website | Static start page, privacy notice (`/privacy/`, four languages) and 404 page | Files on the instance, served by Caddy | **[C]** D-54 |
 | Static error pages (`static/error-pages/`) | Self-contained HTML, no scripts; each page says its message in English, Kannada, Hindi and Tamil (D-139) | Served by Caddy when the API does not answer (502/503/504) | **[C]** D-85 (English wording confirmed; a native speaker checks the other languages before launch) |
 
 The API and worker are one binary with two modes. Every deploy ships one release package (`menuly-<sha>.tar.zst`: the binary, the web apps, the error pages, Caddy and the instance files) through S3 (doc 10 §4.1). There is no public-menu fallback copy: while the instance is down the menu is unavailable (D-95).
@@ -62,7 +62,7 @@ The API and worker are one binary with two modes. Every deploy ships one release
 
 | Host | Purpose | Caddy routing (`infra/instance/Caddyfile`) |
 |---|---|---|
-| `menuly.co.in` | Main website and permanent QR links | `/q/*` → API (no caching); `/*` → static site |
+| `menuly.co.in` | Main website and permanent QR links | `/q/*` → API (no caching); `/*` → static site (start page, `/privacy/`, its own 404 page) |
 | `app.menuly.co.in` | Restaurant dashboard | `/api/*` → API; `/*` → dashboard bundle |
 | `admin.menuly.co.in` | Internal dashboard | `/api/*` → API; `/*` → admin bundle; AWS WAF deferred (D-95) |
 | `{slug}.menuly.co.in` | Public menus, and the page behind a table's QR code (`/t/{code}`) | `/api/public/*` → API; `/media/*` → published renditions on the instance disk; `/` → the first page, written by the API (§7.3); `/*` → public-menu bundle after a host check by the API (retired slugs get a `301`, D-02) |

@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan.
-- **Next action:** Task 6 (Sonnet 5.6, `medium`).
-- **Checks:** Tasks 1 to 5: their Go tests, `pnpm check` and `make infra-check` passed; all journeys passed in Chromium (phone and desktop). The QR screen's browser look is in Task 7's journey.
+- **Next action:** Task 7 (Sonnet 5.6, `high`).
+- **Checks:** Tasks 1 to 6: their Go tests, `pnpm check` and `make infra-check` passed; all journeys passed in Chromium (phone and desktop). The QR screen's browser look is in Task 7's journey.
 
 ## For the founder
 
@@ -234,10 +234,10 @@ The guard in `check.sh` accepts one more shape: a `reverse_proxy` whose rewrite 
 
 **Model:** Sonnet 5.6, `medium`. **Contact address:** `nicky@menuly.co.in`. **Files:** `static/site/{index.html,privacy/index.html,404.html,site.css,favicon.svg}`; `infra/instance/Caddyfile`, `dev/Caddyfile`; `scripts/{check-error-pages.mjs,list-texts.mjs}`; docs 00, 03 §4.
 
-- [ ] Failing check first: `pnpm error-pages:check` also reads the site's pages: four language sections with the same number of texts, no script, no outside resource, one `h1` per section.
-- [ ] Start page: what Menuly is in two sentences, the contact address, the privacy link; no price, plan or customer claim (D-39, D-138). Privacy page as above, with `#en`, `#kn`, `#hi`, `#ta`.
-- [ ] `list-texts.mjs` also lists the site, `words.json`, the unknown-code page, `packages/menu-render/src/strings.ts` and the table page's texts.
-- [ ] Browser check at 360 px and desktop with axe. Commit, push.
+- [x] Failing check first: `pnpm error-pages:check` also reads the site's pages: four language sections with the same number of texts, no script, no outside resource, one `h1` per section.
+- [x] Start page: what Menuly is in two sentences, the contact address, the privacy link; no price, plan or customer claim (D-39, D-138). Privacy page as above, with `#en`, `#kn`, `#hi`, `#ta`.
+- [x] `list-texts.mjs` also lists the site, `words.json`, the unknown-code page, `packages/menu-render/src/strings.ts` and the table page's texts.
+- [x] Browser check at 360 px and desktop with axe. Commit, push.
 
 ### Task 7: Budgets and journeys
 
@@ -261,3 +261,4 @@ Scan the test restaurant's code with an Android phone and an iPhone and switch t
 - Task 4: the preload and the app ask the menu without `locale` in English and with `?locale=` otherwise. The API builds a restaurant's address from a function, as the codes do. The Chromium journeys wait for Task 5, which takes the plain menu away once the design is drawn.
 - Task 5: the designs draw the foot's two links and the source line themselves (`parts/Powered.tsx`, `MenuProps.siteUrl`), so there is no `Footer.tsx`; the site is the restaurant's address without its first label. The app's mount stands before the plain menu in `index.html`, so a line above it can say what is going on. A menu without any dish says so in the plain menu too. Looked at in Chromium at 360, 768 and 1280 px in both designs and the four languages, with axe and no sideways scroll: paused, not found, failed, and failed over the plain menu included; the phone's Back kept the place and the focus.
 - Task 5: the journeys found the app's page and the server's plain menu on screen together for one frame; the plain menu now leaves before the app's page is painted (`useLayoutEffect`, also in `Menu`'s `onDrawn`), and `App.test.tsx` watches for it.
+- Task 6: looked at at 360, 768 and 1280 px with axe. **The privacy notice's "Where" differs from the plan's text**, checked against doc 09 §9.2 point 9: the service's data is in Mumbai, and Menuly's notes of talking with restaurants are kept in Google Workspace, so the notice says both. The founder is told.

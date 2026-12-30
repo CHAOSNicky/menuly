@@ -75,6 +75,12 @@ menuly.localhost:8443 {
 		root * {$MENULY_DEV_ROOT}/static/site
 		file_server
 	}
+	handle_errors 404 {
+		import csp
+		root * {$MENULY_DEV_ROOT}/static/site
+		rewrite * /404.html
+		file_server
+	}
 }
 
 app.menuly.localhost:8443 {

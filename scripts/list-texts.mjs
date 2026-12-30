@@ -1,5 +1,5 @@
 // Writes texts-for-review.csv for the native speakers (D-139): every screen text,
-// email and static error page, with the four languages side by side. The file is
+// email, public page and error page, with the four languages side by side. The file is
 // not committed; `make texts-list` makes it again from the code.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -46,6 +46,30 @@ for (const key of Object.keys(menuPage.strings.en)) {
   );
 }
 
+// The other public texts in code: the menu itself, the page behind a table's code and
+// the fixed words of the plain menu.
+for (const [name, file] of [
+  ["menu", "packages/menu-render/src/strings.ts"],
+  ["table page", "apps/public-menu/src/test-table/strings.ts"],
+]) {
+  const { strings } = await import(pathToFileURL(resolve(file)).href);
+  for (const key of Object.keys(strings.en)) {
+    add(
+      name,
+      key,
+      languages.map((language) => strings[language][key]),
+    );
+  }
+}
+const words = JSON.parse(readFileSync("services/api/internal/publicmenu/words.json", "utf8"));
+for (const key of Object.keys(words.en)) {
+  add(
+    "plain menu",
+    key,
+    languages.map((language) => words[language][key]),
+  );
+}
+
 // Emails: one template file per email and language, shown whole (subject on the
 // first line) without its {{/* comments */}}.
 const emails = readdirSync(templates)
@@ -64,21 +88,34 @@ for (const email of emails) {
   );
 }
 
-// Error pages: the headings and paragraphs of each language's section, in order.
-for (const page of readdirSync(errorPages)
-  .filter((f) => f.endsWith(".html"))
-  .sort()) {
-  const html = readFileSync(join(errorPages, page), "utf8");
+// Pages written as HTML (the error pages, the unknown-code page and the main site):
+// the headings and paragraphs of each language's section, in order.
+const pages = [
+  ...readdirSync(errorPages)
+    .filter((f) => f.endsWith(".html"))
+    .sort()
+    .map((f) => ["error page", basename(f, ".html"), join(errorPages, f)]),
+  ["error page", "unknown code", "services/api/internal/qr/notfound.html"],
+  ["main site", "start", "static/site/index.html"],
+  ["main site", "privacy", "static/site/privacy/index.html"],
+  ["main site", "not found", "static/site/404.html"],
+];
+for (const [name, key, path] of pages) {
+  const html = readFileSync(path, "utf8");
   const sections = languages.map((language) => {
-    const section = html.split(`<section lang="${language}">`)[1]?.split("</section>")[0] ?? "";
+    const section =
+      html.split(new RegExp(`<section lang="${language}"[^>]*>`))[1]?.split("</section>")[0] ?? "";
     return [...section.matchAll(/<(h1|p)>([\s\S]*?)<\/\1>/g)].map((m) =>
-      m[2].replace(/\s+/g, " ").trim(),
+      m[2]
+        .replace(/<[^>]+>/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
     );
   });
   for (let i = 0; i < sections[0].length; i++) {
     add(
-      "error page",
-      `${basename(page, ".html")} ${i + 1}`,
+      name,
+      `${key} ${i + 1}`,
       sections.map((s) => s[i]),
     );
   }

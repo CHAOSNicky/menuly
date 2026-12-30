@@ -106,6 +106,12 @@ __DOMAIN__ {
 		root * /opt/menuly/current/web/site
 		file_server
 	}
+	handle_errors 404 {
+		import csp
+		root * /opt/menuly/current/web/site
+		rewrite * /404.html
+		file_server
+	}
 	handle_errors 502 503 504 {
 		root * /opt/menuly/current/static/error-pages
 		rewrite * /service-unavailable.html
