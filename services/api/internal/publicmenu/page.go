@@ -240,6 +240,9 @@ func (h *Page) load(ctx context.Context, slug, lang string) (pageData, int, erro
 		}
 		data.Categories = append(data.Categories, out)
 	}
+	if len(data.Categories) == 0 {
+		data.Lines = []string{w["noDishes"]}
+	}
 	switch doc.TaxDisplay {
 	case "inclusive":
 		data.Notes = append(data.Notes, w["taxInclusive"])

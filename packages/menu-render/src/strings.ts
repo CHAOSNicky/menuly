@@ -51,6 +51,9 @@ const en = {
   taxExclusive: "Prices exclude tax",
   allergenNote: "Please tell the staff about any allergy before you order.",
   poweredBy: "Powered by Menuly",
+  privacy: "Privacy",
+  allergenSource: "Diet and allergen details come from the restaurant.",
+  noDishes: "There are no dishes to show right now. Please ask the staff.",
 };
 
 export type Key = keyof typeof en;
@@ -106,6 +109,9 @@ export const strings: Record<Locale, Record<Key, string>> = {
     taxExclusive: "ಬೆಲೆಗಳಲ್ಲಿ ತೆರಿಗೆ ಸೇರಿಲ್ಲ",
     allergenNote: "ಆರ್ಡರ್ ಮಾಡುವ ಮೊದಲು ಯಾವುದೇ ಅಲರ್ಜಿ ಇದ್ದರೆ ಸಿಬ್ಬಂದಿಗೆ ತಿಳಿಸಿ.",
     poweredBy: "Menuly ಒದಗಿಸಿದೆ",
+    privacy: "ಗೌಪ್ಯತೆ",
+    allergenSource: "ಆಹಾರದ ಪ್ರಕಾರ ಮತ್ತು ಅಲರ್ಜಿ ವಿವರಗಳನ್ನು ರೆಸ್ಟೋರೆಂಟ್ ನೀಡಿದೆ.",
+    noDishes: "ಸದ್ಯಕ್ಕೆ ತೋರಿಸಲು ಯಾವುದೇ ಖಾದ್ಯಗಳಿಲ್ಲ. ದಯವಿಟ್ಟು ಸಿಬ್ಬಂದಿಯನ್ನು ಕೇಳಿ.",
   },
   hi: {
     menu: "मेनू",
@@ -156,6 +162,9 @@ export const strings: Record<Locale, Record<Key, string>> = {
     taxExclusive: "दामों में कर शामिल नहीं है",
     allergenNote: "ऑर्डर देने से पहले किसी भी एलर्जी के बारे में कर्मचारियों को बताएँ।",
     poweredBy: "Menuly द्वारा संचालित",
+    privacy: "गोपनीयता",
+    allergenSource: "आहार के प्रकार और एलर्जी की जानकारी रेस्तराँ की दी हुई है।",
+    noDishes: "अभी दिखाने के लिए कोई व्यंजन नहीं है। कृपया कर्मचारियों से पूछें।",
   },
   ta: {
     menu: "மெனு",
@@ -206,6 +215,9 @@ export const strings: Record<Locale, Record<Key, string>> = {
     taxExclusive: "விலைகளில் வரி அடங்காது",
     allergenNote: "ஆர்டர் செய்வதற்கு முன் ஏதேனும் ஒவ்வாமை இருந்தால் பணியாளர்களிடம் தெரிவிக்கவும்.",
     poweredBy: "Menuly வழங்குகிறது",
+    privacy: "தனியுரிமை",
+    allergenSource: "உணவு வகை மற்றும் ஒவ்வாமை விவரங்களை உணவகம் அளிக்கிறது.",
+    noDishes: "தற்போது காட்ட எந்த உணவும் இல்லை. பணியாளர்களிடம் கேட்கவும்.",
   },
 };
 

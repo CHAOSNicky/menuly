@@ -291,6 +291,16 @@ func TestUnconfirmedDietIsNotProvided(t *testing.T) {
 	lacks(t, "unconfirmed", body, "Vegetarian", "Non-veg")
 }
 
+func TestPageWithNoDishes(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	doc := e.doc
+	doc.Categories = nil
+	e.publish(restA, doc)
+	contains(t, "empty", e.page("alpha", "").Body.String(),
+		"There are no dishes to show right now. Please ask the staff.")
+}
+
 // The plain menu uses the same words as the app that replaces it.
 func TestWordsMatchTheApp(t *testing.T) {
 	t.Parallel()

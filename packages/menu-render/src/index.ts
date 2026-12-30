@@ -4,6 +4,8 @@ export type { ApiDish } from "./apiDish";
 export { palette, contrast, mainColourReads } from "./colours";
 export { fixture } from "./fixture";
 export { fromDocument } from "./fromDocument";
+export { languageNames } from "./parts/LanguagePicker";
+export { say } from "./view";
 export type { PublicMenu } from "./fromDocument";
 export type {
   CategoryView,

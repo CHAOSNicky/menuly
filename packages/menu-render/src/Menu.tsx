@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useLayoutEffect } from "react";
 import { palette } from "./colours";
 import "./parts/parts.css";
 import type { MenuProps } from "./types";
@@ -9,9 +9,10 @@ const DESIGNS = {
   blossom: lazy(() => import("./blossom/Blossom")),
 };
 
-// Inside the design's boundary, so it runs only once the design is on the screen.
+// Inside the design's boundary, so it runs only once the design is there, and before it
+// is painted: what it replaces can leave without ever standing beside it.
 function Drawn({ onDrawn }: { onDrawn: () => void }) {
-  useEffect(() => onDrawn(), [onDrawn]);
+  useLayoutEffect(() => onDrawn(), [onDrawn]);
   return null;
 }
 

@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan.
-- **Next action:** Task 5 (Sonnet 5.6, `medium`).
-- **Checks:** Tasks 1 to 4: their Go tests, `pnpm check` and `make infra-check` passed. The browser journeys run after Task 5; the QR screen's browser look is in Task 7's journey.
+- **Next action:** Task 6 (Sonnet 5.6, `medium`).
+- **Checks:** Tasks 1 to 5: their Go tests, `pnpm check` and `make infra-check` passed; all journeys passed in Chromium (phone and desktop). The QR screen's browser look is in Task 7's journey.
 
 ## For the founder
 
@@ -222,13 +222,13 @@ The guard in `check.sh` accepts one more shape: a `reverse_proxy` whose rewrite 
 
 **Produces:** `MenuProps.phoneBack?: boolean` (only the diner's page sets it; previews in the dashboards leave the browser's history alone).
 
-- [ ] Failing tests, language: the picker offers the menu's languages; a choice reads `?locale=`, keeps the old menu on screen until the answer is there, sets `?lang=` and `<html lang>`; a failed read keeps the old language and says so; the last of two quick choices wins; a language already read is not read again; nothing is written to cookies or storage.
-- [ ] Failing tests, first page: `#plain` leaves when the design is drawn; `keeps the plain menu` when the answer or the design fails, with "The full menu did not load" and "Try again" above it; paused and not-found replace it.
-- [ ] Failing tests, dish page: phone's Back and "Back to menu" return to the list with the focus and place kept; a paired dish needs one Back; a reload with a dish open shows the list; Escape works.
-- [ ] Failing tests, the rest: share sheet, cancelled share is silent, copy with "Address copied"; footer with the privacy link in the diner's language, the allergen source line and "Powered by Menuly" linking to the main site (D-38); a menu whose dishes are all hidden says "There are no dishes to show right now. Please ask the staff." instead of the search text.
-- [ ] `sizes` for each picture place, measured in the browser at 360 px, so a phone takes the small file.
-- [ ] Paused and not-found pages in the design's calm look, in the four languages with the language names as switches (the paused answer does not say the languages, so all four are offered).
-- [ ] Look at both designs at 360 px, tablet and desktop in four languages; update the locked pictures only where the footer or header changed. axe. Commit, push.
+- [x] Failing tests, language: the picker offers the menu's languages; a choice reads `?locale=`, keeps the old menu on screen until the answer is there, sets `?lang=` and `<html lang>`; a failed read keeps the old language and says so; the last of two quick choices wins; a language already read is not read again; nothing is written to cookies or storage.
+- [x] Failing tests, first page: `#plain` leaves when the design is drawn; `keeps the plain menu` when the answer or the design fails, with "The full menu did not load" and "Try again" above it; paused and not-found replace it.
+- [x] Failing tests, dish page: phone's Back and "Back to menu" return to the list with the focus and place kept; a paired dish needs one Back; a reload with a dish open shows the list; Escape works.
+- [x] Failing tests, the rest: share sheet, cancelled share is silent, copy with "Address copied"; footer with the privacy link in the diner's language, the allergen source line and "Powered by Menuly" linking to the main site (D-38); a menu whose dishes are all hidden says "There are no dishes to show right now. Please ask the staff." instead of the search text.
+- [x] `sizes` for each picture place, measured in the browser at 360 px, so a phone takes the small file.
+- [x] Paused and not-found pages in the design's calm look, in the four languages with the language names as switches (the paused answer does not say the languages, so all four are offered).
+- [x] Look at both designs at 360 px, tablet and desktop in four languages; update the locked pictures only where the footer or header changed. axe. Commit, push.
 
 ### Task 6: The main website
 
@@ -259,3 +259,5 @@ Scan the test restaurant's code with an Android phone and an iPhone and switch t
 - Task 2: the Go tests and the five screen tests failed first. `qrsvg.Write` also takes the width, because the table codes stay 1024 pixels. The admin test fixture gained the new request.
 - Task 3: `app_public` reads a generated `listed_in_search` (setting on, real restaurant) and not `kind`, so its column rights stay as narrow as before. `TestEveryWriterPublishes` lists the two new routes as changing no menu. Migration 00062 has a Down step, which the up and down test needs.
 - Task 4: the preload and the app ask the menu without `locale` in English and with `?locale=` otherwise. The API builds a restaurant's address from a function, as the codes do. The Chromium journeys wait for Task 5, which takes the plain menu away once the design is drawn.
+- Task 5: the designs draw the foot's two links and the source line themselves (`parts/Powered.tsx`, `MenuProps.siteUrl`), so there is no `Footer.tsx`; the site is the restaurant's address without its first label. The app's mount stands before the plain menu in `index.html`, so a line above it can say what is going on. A menu without any dish says so in the plain menu too. Looked at in Chromium at 360, 768 and 1280 px in both designs and the four languages, with axe and no sideways scroll: paused, not found, failed, and failed over the plain menu included; the phone's Back kept the place and the focus.
+- Task 5: the journeys found the app's page and the server's plain menu on screen together for one frame; the plain menu now leaves before the app's page is painted (`useLayoutEffect`, also in `Menu`'s `onDrawn`), and `App.test.tsx` watches for it.

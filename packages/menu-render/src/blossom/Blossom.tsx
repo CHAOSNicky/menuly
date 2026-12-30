@@ -4,10 +4,11 @@ import type { CardProps } from "../parts/dish";
 import { DietMark } from "../parts/DietMark";
 import { DishPage } from "../parts/DishPage";
 import { Facts } from "../parts/Facts";
-import { Star, MenulyMark } from "../parts/icons";
+import { Star } from "../parts/icons";
 import { LanguagePicker } from "../parts/LanguagePicker";
-import { Picture } from "../parts/Picture";
+import { Picture, WIDE } from "../parts/Picture";
 import { Placeholder } from "../parts/Placeholder";
+import { Powered } from "../parts/Powered";
 import { Search } from "../parts/Search";
 import { Slides } from "../parts/Slides";
 import { t } from "../strings";
@@ -21,9 +22,9 @@ import "./blossom.css";
 import "./fonts";
 
 // The second design: ivory, with a blossom branch and the slides in a glass house.
-export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
+export default function Blossom({ view, locale, onLocale, slots, phoneBack, siteUrl }: MenuProps) {
   const menu = useMenu(view, locale);
-  const open = useOpenDish(view);
+  const open = useOpenDish(view, phoneBack);
   const card = { view, locale, slots, onOpen: open.show };
   const name = say(view.name, locale);
   const words = name.text.split(" ");
@@ -62,7 +63,7 @@ export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
         <div className="mr-topbar">
           {view.logo ? (
             <span className="mr-logo">
-              <Picture picture={view.logo} alt="" eager />
+              <Picture picture={view.logo} alt="" eager sizes="48px" />
             </span>
           ) : (
             <span className="mr-wordmark" lang={name.lang} aria-hidden="true">
@@ -116,7 +117,7 @@ export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
         ) : view.cover ? (
           <div className="mr-house mr-cover">
             <div className="mr-arch">
-              <Picture picture={view.cover} alt="" eager />
+              <Picture picture={view.cover} alt="" eager sizes={WIDE} />
               <HouseLines />
             </div>
             <p className="mr-slab" lang={name.lang}>
@@ -132,7 +133,11 @@ export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
               {menu.offers.map((dish) => (
                 <li key={dish.id} className="mr-offer">
                   <div className="mr-thumb">
-                    {dish.photo ? <Picture picture={dish.photo} alt="" /> : <Placeholder />}
+                    {dish.photo ? (
+                      <Picture picture={dish.photo} alt="" sizes="56px" />
+                    ) : (
+                      <Placeholder />
+                    )}
                   </div>
                   <div className="mr-info">
                     <h3>
@@ -172,7 +177,7 @@ export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
                 >
                   {photo ? (
                     <span className="mr-thumb">
-                      <Picture picture={photo} alt="" />
+                      <Picture picture={photo} alt="" sizes="32px" />
                     </span>
                   ) : null}
                   <span lang={label?.lang}>{label ? label.text : t(locale, "all")}</span>
@@ -184,7 +189,11 @@ export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
 
         <section className="mr-dishes" aria-labelledby={listTitle}>
           <h2 id={listTitle}>{t(locale, "menu")}</h2>
-          {menu.listed.length === 0 ? <p className="mr-empty">{t(locale, "noMatch")}</p> : null}
+          {menu.listed.length === 0 ? (
+            <p className="mr-empty">
+              {t(locale, view.categories.some((c) => c.dishes.length > 0) ? "noMatch" : "noDishes")}
+            </p>
+          ) : null}
           {menu.listed.map((c) => {
             const label = say(c.name, locale);
             return (
@@ -209,11 +218,9 @@ export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
             <p>{t(locale, view.taxDisplay === "inclusive" ? "taxInclusive" : "taxExclusive")}</p>
           )}
           <p>{t(locale, "allergenNote")}</p>
+          <p>{t(locale, "allergenSource")}</p>
           {slots?.footer}
-          <p className="mr-powered">
-            <MenulyMark />
-            {t(locale, "poweredBy")}
-          </p>
+          <Powered locale={locale} siteUrl={siteUrl} />
         </footer>
         {slots?.bar}
       </div>
@@ -234,7 +241,7 @@ function House({ view, locale, slots, onOpen, dish, eager }: CardProps & { eager
   return (
     <article className="mr-house">
       <div className="mr-arch">
-        {dish.photo ? <Picture picture={dish.photo} alt="" eager={eager} /> : null}
+        {dish.photo ? <Picture picture={dish.photo} alt="" eager={eager} sizes={WIDE} /> : null}
         <HouseLines />
         <span className="mr-steam" aria-hidden="true">
           <i />
@@ -275,7 +282,7 @@ function Card({ view, locale, slots, onOpen, dish }: CardProps) {
   return (
     <li className="mr-card">
       <div className="mr-thumb">
-        {dish.photo ? <Picture picture={dish.photo} alt="" /> : <Placeholder />}
+        {dish.photo ? <Picture picture={dish.photo} alt="" sizes="104px" /> : <Placeholder />}
         <Ribbon dish={dish} locale={locale} />
       </div>
       <div className="mr-info">

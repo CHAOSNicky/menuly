@@ -1,5 +1,8 @@
 import type { Picture as View } from "../types";
 
+// The width of a picture as wide as the menu, which is at most 30rem.
+export const WIDE = "(max-width: 30rem) 90vw, 27.5rem";
+
 // WebP where there is one, with the picture every browser shows (D-30).
 export function Picture({
   picture,

@@ -85,6 +85,11 @@ export interface MenuProps {
   locale: Locale;
   onLocale: (locale: Locale) => void;
   slots?: Slots;
+  // The diner's own page: the phone's Back closes a dish. A preview inside a dashboard
+  // leaves the browser's history alone.
+  phoneBack?: boolean;
+  // Menuly's main site, without a final slash. Where given, the foot links to it.
+  siteUrl?: string;
   // Inside a dashboard, not the diner's own page.
   preview?: boolean;
   // Shown until the design's code has arrived.

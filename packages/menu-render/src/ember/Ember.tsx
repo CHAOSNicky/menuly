@@ -1,13 +1,14 @@
 import { useId, useRef } from "react";
 import { DietMark } from "../parts/DietMark";
 import { Facts } from "../parts/Facts";
-import { Flame, Left, Right, Star, MenulyMark } from "../parts/icons";
+import { Flame, Left, Right, Star } from "../parts/icons";
 import { LanguagePicker } from "../parts/LanguagePicker";
-import { Picture } from "../parts/Picture";
+import { Picture, WIDE } from "../parts/Picture";
 import { Placeholder } from "../parts/Placeholder";
 import { categoryOf, From, Name, Ribbon, SoldOut } from "../parts/dish";
 import type { CardProps } from "../parts/dish";
 import { DishPage } from "../parts/DishPage";
+import { Powered } from "../parts/Powered";
 import { Price } from "../parts/Price";
 import { Search } from "../parts/Search";
 import { Slides } from "../parts/Slides";
@@ -20,9 +21,9 @@ import "./ember.css";
 import "./fonts";
 
 // The first design: dark, with arched pictures and glowing embers.
-export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
+export default function Ember({ view, locale, onLocale, slots, phoneBack, siteUrl }: MenuProps) {
   const menu = useMenu(view, locale);
-  const open = useOpenDish(view);
+  const open = useOpenDish(view, phoneBack);
   const card = { view, locale, slots, onOpen: open.show };
   const name = say(view.name, locale);
   const words = name.text.split(" ");
@@ -55,7 +56,7 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
         <header className="mr-head">
           {view.logo ? (
             <span className="mr-logo">
-              <Picture picture={view.logo} alt="" eager />
+              <Picture picture={view.logo} alt="" eager sizes="48px" />
             </span>
           ) : (
             <span className="mr-badge">
@@ -103,7 +104,7 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
           />
         ) : view.cover ? (
           <div className="mr-arch mr-cover">
-            <Picture picture={view.cover} alt="" eager />
+            <Picture picture={view.cover} alt="" eager sizes={WIDE} />
           </div>
         ) : null}
 
@@ -122,7 +123,7 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
                   onClick={() => menu.setCategory(c.id)}
                 >
                   <span className="mr-thumb">
-                    {photo ? <Picture picture={photo} alt="" /> : <Placeholder />}
+                    {photo ? <Picture picture={photo} alt="" sizes="102px" /> : <Placeholder />}
                   </span>
                   <span className="mr-category-name" lang={label?.lang}>
                     {label ? label.text : t(locale, "all")}
@@ -160,7 +161,11 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
 
         <section className="mr-dishes" aria-labelledby={listTitle}>
           <h2 id={listTitle}>{t(locale, "menu")}</h2>
-          {menu.listed.length === 0 ? <p className="mr-empty">{t(locale, "noMatch")}</p> : null}
+          {menu.listed.length === 0 ? (
+            <p className="mr-empty">
+              {t(locale, view.categories.some((c) => c.dishes.length > 0) ? "noMatch" : "noDishes")}
+            </p>
+          ) : null}
           {menu.listed.map((c) => {
             const label = say(c.name, locale);
             return (
@@ -181,11 +186,9 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
             <p>{t(locale, view.taxDisplay === "inclusive" ? "taxInclusive" : "taxExclusive")}</p>
           )}
           <p>{t(locale, "allergenNote")}</p>
+          <p>{t(locale, "allergenSource")}</p>
           {slots?.footer}
-          <p className="mr-powered">
-            <MenulyMark />
-            {t(locale, "poweredBy")}
-          </p>
+          <Powered locale={locale} siteUrl={siteUrl} />
         </footer>
         {slots?.bar}
       </div>
@@ -198,7 +201,7 @@ function Card({ view, locale, slots, onOpen, dish }: CardProps) {
   return (
     <li className="mr-card">
       <div className="mr-thumb">
-        {dish.photo ? <Picture picture={dish.photo} alt="" /> : <Placeholder />}
+        {dish.photo ? <Picture picture={dish.photo} alt="" sizes="102px" /> : <Placeholder />}
         <Ribbon dish={dish} locale={locale} />
       </div>
       <div className="mr-info">
@@ -242,7 +245,7 @@ function Hero({
         {tag}
       </span>
       <article className="mr-arch mr-hero">
-        {dish.photo ? <Picture picture={dish.photo} alt="" eager={eager} /> : null}
+        {dish.photo ? <Picture picture={dish.photo} alt="" eager={eager} sizes={WIDE} /> : null}
         <span className="mr-shade" />
         <span className="mr-embers" aria-hidden="true">
           {Array.from({ length: 12 }, (_, i) => (
@@ -309,7 +312,7 @@ function Rail({
         {dishes.map((dish) => (
           <li key={dish.id} className="mr-rail-card">
             <div className="mr-thumb">
-              {dish.photo ? <Picture picture={dish.photo} alt="" /> : <Placeholder />}
+              {dish.photo ? <Picture picture={dish.photo} alt="" sizes="194px" /> : <Placeholder />}
               <Ribbon dish={dish} locale={locale} />
             </div>
             <h3>
@@ -342,7 +345,7 @@ function Ticket({
   return (
     <li className="mr-ticket">
       <div className="mr-thumb">
-        {dish.photo ? <Picture picture={dish.photo} alt="" /> : <Placeholder />}
+        {dish.photo ? <Picture picture={dish.photo} alt="" sizes="64px" /> : <Placeholder />}
       </div>
       <div className="mr-info">
         <h3>
