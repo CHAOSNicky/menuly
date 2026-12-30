@@ -9,16 +9,16 @@
 ## Now
 
 - **Phase:** Plan, waiting for the founder's approval.
-- **Next action:** the founder approves the plan and answers the two open points under "For the founder"; then Task 1 (Sonnet 5.6, `high`).
+- **Next action:** the founder decides on the certificate (second point under "For the founder") and approves the plan; then Task 1 (Sonnet 5.6, `high`).
 - **Checks:** not run (no code yet).
 
 ## For the founder
 
 | Point | Recommendation |
 | --- | --- |
-| Contact address on the main website and in the privacy notice (D-54). It is public, and the mailbox must exist before the deploy | Answered: `nicky@menuly.co.in` |
-| An address that no restaurant has, such as a typing mistake: FR-10.1 promises a "menu not found" page, but such an address gets no certificate, so the browser shows its own error | Accept it and correct FR-10.1. Codes and links are never typed wrong by Menuly |
-| Do the menu's fixed interface words ("Price on request", "Sold out") need a Platform Owner's approval in the dashboard, like the diet and allergen words (D-114)? | No: they stay in the code like every other text, and the native speakers check them before launch (D-139). Diet, allergen and price-label words keep their approval |
+| Contact address on the main website and in the privacy notice (D-54). It is public, and the mailbox must exist before the deploy | Answered: `nicky@menuly.co.in`; the mailbox is created |
+| An address that no restaurant has, such as a typing mistake: FR-10.1 promises a "menu not found" page, but such an address gets no certificate, so the browser shows its own error | Answered: show the \"menu not found\" page. It needs one certificate for all restaurant addresses (a DNS check instead of the HTTP one, a change to D-95 and to the server): waiting for the founder |
+| Do the menu's fixed interface words ("Price on request", "Sold out") need a Platform Owner's approval in the dashboard, like the diet and allergen words (D-114)? | Answered: no approval in the dashboard |
 
 Task 6 uses the contact address. The answer about the words becomes a line in the register and corrects FR-8.6 and the task's row in doc 06.
 
@@ -66,7 +66,7 @@ Task 6 uses the contact address. The answer about the words becomes a line in th
 8. **The dashboards** get a page "QR code" for every role (`qr.download`), and the team a section on the restaurant's page. The code works before the menu is live; the page then says that diners see "no menu yet".
 9. **Privacy notice** at `menuly.co.in/privacy/`, one page with the four languages, linked from the menu's footer to the diner's language. Each later task that collects something (orders, phone numbers) adds its line.
 10. **Strict content rules (CSP)** on restaurant hosts and the main site. The two dashboards get theirs with the launch gate "CSP on all hosts" (doc 12); that stays open.
-11. **A restaurant address nobody holds** gets no certificate, so the browser shows its own error (doc 03 §4). The not-found page is for restaurants without a live menu. FR-10.1 says the page shows for an unknown address too; Task 7 corrects that line once the founder approves this plan.
+11. **A restaurant address nobody holds** gets no certificate today, so the browser shows its own error (doc 03 §4). The founder wants the "menu not found" page there too (FR-10.1); how is open ("For the founder"). The page itself is built in Tasks 4 and 5 either way.
 12. **Not built:** social links (no design shows them), a printable poster (FR-11.4: later), structured data for search engines.
 
 ### Data: migration 00062
