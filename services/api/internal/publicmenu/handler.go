@@ -31,9 +31,10 @@ const cacheControl = "public, max-age=30"
 
 // The states of an answer; a restaurant's status of the same names.
 const (
-	stateLive    = "live"
-	statePaused  = "paused"
-	statusActive = "active"
+	stateLive     = "live"
+	statePaused   = "paused"
+	statusActive  = "active"
+	statusChurned = "churned"
 )
 
 // The same problem as the PublicMenu rule's, so that no refusal says more than
@@ -86,13 +87,13 @@ func cacheHeaders(w http.ResponseWriter, etag string) {
 
 // etagOf is the ETag of the answer: it covers the document, the language asked
 // for and whether the menu is shown or paused. A language the product does not
-// have is English. Only an active restaurant shows its menu and only a paused
-// one says so; any other is not found.
+// have is English. Only an active restaurant shows its menu; a paused one, and
+// one that left (D-31), says it is paused; any other is not found.
 func etagOf(status, locale string, sha []byte) (string, error) {
 	state := stateLive
 	switch status {
 	case statusActive:
-	case statePaused:
+	case statePaused, statusChurned:
 		state = statePaused
 	default:
 		return "", errNotFound
@@ -136,7 +137,7 @@ func (h *Handler) read(ctx context.Context, slug, locale string) ([]byte, string
 	}
 	doc = doc.In(locale)
 	answer := any(doc)
-	if row.Status == statePaused {
+	if row.Status != statusActive {
 		answer = paused{State: statePaused, Name: doc.Name}
 	}
 	body, err := json.Marshal(answer)

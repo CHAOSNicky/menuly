@@ -54,12 +54,18 @@ const (
 	// status, so nothing filters the restaurant here. It needs a Reason and a
 	// table of NewDinerRoutes.
 	PublicMenu
+	// PublicPage is anyone opening the first page of a restaurant host: no
+	// sign-in, only GET, and the restaurant is that of the host alone. The
+	// handler reads through app_public only and decides by the restaurant's
+	// status. It needs a Reason.
+	PublicPage
 )
 
 var accessNames = map[Access]string{
 	Public: "Public", PreMFA: "PreMFA", Session: "Session", Restaurant: "Restaurant",
 	Internal: "Internal", InternalRestaurant: "InternalRestaurant", Loopback: "Loopback", HostCheck: "HostCheck", Diner: "Diner",
 	PublicMenu: "PublicMenu",
+	PublicPage: "PublicPage",
 }
 
 func (a Access) String() string {
@@ -138,14 +144,17 @@ func (rs *Routes) Handle(method, pattern string, rule Rule, h http.Handler) {
 func (rs *Routes) check(method string, rule Rule, pattern string) error {
 	var scope string
 	var app identity.App
-	if (rule.Access == Diner || rule.Access == PublicMenu) != (rs.diner != nil) {
+	if (rule.Access == Diner || rule.Access == PublicMenu || rule.Access == PublicPage) != (rs.diner != nil) {
 		return fmt.Errorf("a %v rule does not belong to this table", rule.Access)
 	}
 	if rule.WhileReadOnly && (rule.Access != Restaurant || !unsafeMethod(method)) {
 		return errors.New("WhileReadOnly is for an unsafe Restaurant route")
 	}
 	switch rule.Access {
-	case Public, PreMFA, Session, Loopback, HostCheck, Diner, PublicMenu:
+	case Public, PreMFA, Session, Loopback, HostCheck, Diner, PublicMenu, PublicPage:
+		if rule.Access == PublicPage && method != http.MethodGet {
+			return fmt.Errorf("a %v rule is for a GET", rule.Access)
+		}
 		if rule.Access == PublicMenu && (method != http.MethodGet || !strings.Contains(pattern, "{slug}")) {
 			return fmt.Errorf("a %v rule is for a GET with {slug} in the pattern", rule.Access)
 		}
@@ -162,7 +171,7 @@ func (rs *Routes) check(method string, rule Rule, pattern string) error {
 	default:
 		return fmt.Errorf("unknown access type %v", rule.Access)
 	}
-	if rs.m == nil && rule.Access != Public && rule.Access != Loopback && rule.Access != HostCheck && rule.Access != Diner && rule.Access != PublicMenu {
+	if rs.m == nil && rule.Access != Public && rule.Access != Loopback && rule.Access != HostCheck && rule.Access != Diner && rule.Access != PublicMenu && rule.Access != PublicPage {
 		return fmt.Errorf("a %v rule needs a group's access middleware", rule.Access)
 	}
 	if scope == "" {

@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan.
-- **Next action:** Task 4 (Sonnet 5.6, `high`).
-- **Checks:** Tasks 1 to 3: their Go tests and `pnpm check` passed. The browser look at the QR screen (360 px, desktop, axe) is in Task 7's journey.
+- **Next action:** Task 5 (Sonnet 5.6, `medium`).
+- **Checks:** Tasks 1 to 4: their Go tests, `pnpm check` and `make infra-check` passed. The browser journeys run after Task 5; the QR screen's browser look is in Task 7's journey.
 
 ## For the founder
 
@@ -210,11 +210,11 @@ handle / {
 
 The guard in `check.sh` accepts one more shape: a `reverse_proxy` whose rewrite is exactly `/api/public/page`. Its own test gets a second bad file (the same with `/internal/tls/allowed`), which must be refused.
 
-- [ ] Failing tests: `TestPageOfALiveMenu` (golden file; names, prices, offer, sold out, the preload address equal to what the app asks for); `TestPageLanguage` (`?lang=kn`; a language not picked gives English); `TestPageCSP` (exactly one CSP, equal to the one in the Caddyfile); `TestRobots` (live and on → indexable; off, paused, no live menu, churned, `kind` other than `pilot` → `noindex` in tag and header); `TestPageEscapes`; `TestPagePaused` (name only, nothing of the menu; the same for a restaurant that left, also in the menu's answer: the test in `handler_test.go` that expects 404 there changes to D-31); `TestPageNotFound` (404 without a live menu); `TestPageOfItsOwnHostOnly`; `TestPageWithoutDatabase` (503); `TestServeNeedsThePageFile`; `TestPageOverTheLimit`; `TestPageMarksExist` (the source `index.html` has each mark once); `TestUnconfirmedDietIsNotProvided` for the plain menu.
-- [ ] `robots.txt` allows everything: `noindex` works only on a page a search engine may read. All other paths of the app stay `noindex` from the file.
-- [ ] Through Caddy, in `make infra-check` with a stand-in for the API: a 503 of the host check and of the page both show `menu-unavailable.html`; a retired address still answers 301.
-- [ ] CSP header in the three Caddyfiles; `check.sh` compares instance and dev. `dev/Caddyfile` also compresses like production, so that weights can be measured.
-- [ ] `make infra-check`; the existing Chromium journeys that open a restaurant host. Commit, push.
+- [x] Failing tests: `TestPageOfALiveMenu` (golden file; names, prices, offer, sold out, the preload address equal to what the app asks for); `TestPageLanguage` (`?lang=kn`; a language not picked gives English); `TestPageCSP` (exactly one CSP, equal to the one in the Caddyfile); `TestRobots` (live and on → indexable; off, paused, no live menu, churned, `kind` other than `pilot` → `noindex` in tag and header); `TestPageEscapes`; `TestPagePaused` (name only, nothing of the menu; the same for a restaurant that left, also in the menu's answer: the test in `handler_test.go` that expects 404 there changes to D-31); `TestPageNotFound` (404 without a live menu); `TestPageOfItsOwnHostOnly`; `TestPageWithoutDatabase` (503); `TestServeNeedsThePageFile`; `TestPageOverTheLimit`; `TestPageMarksExist` (the source `index.html` has each mark once); `TestUnconfirmedDietIsNotProvided` for the plain menu.
+- [x] `robots.txt` allows everything: `noindex` works only on a page a search engine may read. All other paths of the app stay `noindex` from the file.
+- [x] Through Caddy, in `make infra-check` with a stand-in for the API: a 503 of the host check and of the page both show `menu-unavailable.html`; a retired address still answers 301.
+- [x] CSP header in the three Caddyfiles; `check.sh` compares instance and dev. `dev/Caddyfile` also compresses like production, so that weights can be measured.
+- [x] `make infra-check`; the existing Chromium journeys that open a restaurant host. Commit, push.
 
 ### Task 5: Reading the menu
 
@@ -258,3 +258,4 @@ Scan the test restaurant's code with an Android phone and an iPhone and switch t
 - Task 1: the new tests failed first (no column, no page), then passed. The design change in `TestCodeSurvivesChanges` is a changed name, address and status: the code is a column that no design step writes. Migration 00062 follows 00060; 00061 stays free for a fix, and goose refuses it once 00062 is on a server, so a later migration takes 00063 or higher.
 - Task 2: the Go tests and the five screen tests failed first. `qrsvg.Write` also takes the width, because the table codes stay 1024 pixels. The admin test fixture gained the new request.
 - Task 3: `app_public` reads a generated `listed_in_search` (setting on, real restaurant) and not `kind`, so its column rights stay as narrow as before. `TestEveryWriterPublishes` lists the two new routes as changing no menu. Migration 00062 has a Down step, which the up and down test needs.
+- Task 4: the preload and the app ask the menu without `locale` in English and with `?locale=` otherwise. The API builds a restaurant's address from a function, as the codes do. The Chromium journeys wait for Task 5, which takes the plain menu away once the design is drawn.

@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const publicMenuOfSlug = `-- name: PublicMenuOfSlug :one
@@ -51,5 +53,28 @@ func (q *Queries) PublicMenuStamp(ctx context.Context, slug string) (PublicMenuS
 	row := q.db.QueryRow(ctx, publicMenuStamp, slug)
 	var i PublicMenuStampRow
 	err := row.Scan(&i.Status, &i.Sha256)
+	return i, err
+}
+
+const publicPageOfSlug = `-- name: PublicPageOfSlug :one
+SELECT r.status, r.listed_in_search, s.document
+FROM restaurants r
+JOIN public_menus m ON m.restaurant_id = r.id
+JOIN public_snapshots s ON s.id = m.snapshot_id AND s.restaurant_id = m.restaurant_id
+WHERE r.slug = $1
+`
+
+type PublicPageOfSlugRow struct {
+	Status         string
+	ListedInSearch pgtype.Bool
+	Document       []byte
+}
+
+// What the first page of a restaurant host shows: PublicMenuOfSlug and whether
+// search engines may list the menu.
+func (q *Queries) PublicPageOfSlug(ctx context.Context, slug string) (PublicPageOfSlugRow, error) {
+	row := q.db.QueryRow(ctx, publicPageOfSlug, slug)
+	var i PublicPageOfSlugRow
+	err := row.Scan(&i.Status, &i.ListedInSearch, &i.Document)
 	return i, err
 }

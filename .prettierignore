@@ -10,3 +10,5 @@ static/site/upi-test/qrcode.js
 # Impeccable, as its installer writes it
 .claude/skills/impeccable/
 .claude/agents/impeccable-*.md
+# The exact page the API writes; its test compares bytes.
+services/api/internal/publicmenu/testdata/page.golden.html

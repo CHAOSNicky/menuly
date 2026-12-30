@@ -1,0 +1,50 @@
+{
+  "en": {
+    "menu": "Menu",
+    "soldOut": "Sold out",
+    "onRequest": "Price on request",
+    "taxInclusive": "Prices include tax",
+    "taxExclusive": "Prices exclude tax",
+    "allergenNote": "Please tell the staff about any allergy before you order.",
+    "dietUnknown": "Diet not provided",
+    "paused": "This menu is not available right now.",
+    "askStaff": "Please ask the staff for the menu.",
+    "notFound": "There is no menu at this address."
+  },
+  "kn": {
+    "menu": "ಮೆನು",
+    "soldOut": "ಮುಗಿದಿದೆ",
+    "onRequest": "ಬೆಲೆಯನ್ನು ಕೇಳಿ ತಿಳಿಯಿರಿ",
+    "taxInclusive": "ಬೆಲೆಗಳಲ್ಲಿ ತೆರಿಗೆ ಸೇರಿದೆ",
+    "taxExclusive": "ಬೆಲೆಗಳಲ್ಲಿ ತೆರಿಗೆ ಸೇರಿಲ್ಲ",
+    "allergenNote": "ಆರ್ಡರ್ ಮಾಡುವ ಮೊದಲು ಯಾವುದೇ ಅಲರ್ಜಿ ಇದ್ದರೆ ಸಿಬ್ಬಂದಿಗೆ ತಿಳಿಸಿ.",
+    "dietUnknown": "ಆಹಾರದ ಪ್ರಕಾರ ನೀಡಿಲ್ಲ",
+    "paused": "ಈ ಮೆನು ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ.",
+    "askStaff": "ಮೆನುಗಾಗಿ ದಯವಿಟ್ಟು ಸಿಬ್ಬಂದಿಯನ್ನು ಕೇಳಿ.",
+    "notFound": "ಈ ವಿಳಾಸದಲ್ಲಿ ಯಾವುದೇ ಮೆನು ಇಲ್ಲ."
+  },
+  "hi": {
+    "menu": "मेनू",
+    "soldOut": "खत्म हो गया",
+    "onRequest": "दाम पूछने पर",
+    "taxInclusive": "दामों में कर शामिल है",
+    "taxExclusive": "दामों में कर शामिल नहीं है",
+    "allergenNote": "ऑर्डर देने से पहले किसी भी एलर्जी के बारे में कर्मचारियों को बताएँ।",
+    "dietUnknown": "आहार का प्रकार नहीं दिया गया",
+    "paused": "यह मेनू अभी उपलब्ध नहीं है।",
+    "askStaff": "मेनू के लिए कृपया कर्मचारियों से पूछें।",
+    "notFound": "इस पते पर कोई मेनू नहीं है।"
+  },
+  "ta": {
+    "menu": "மெனு",
+    "soldOut": "தீர்ந்துவிட்டது",
+    "onRequest": "விலையைக் கேட்டு அறியலாம்",
+    "taxInclusive": "விலைகளில் வரி அடங்கும்",
+    "taxExclusive": "விலைகளில் வரி அடங்காது",
+    "allergenNote": "ஆர்டர் செய்வதற்கு முன் ஏதேனும் ஒவ்வாமை இருந்தால் பணியாளர்களிடம் தெரிவிக்கவும்.",
+    "dietUnknown": "உணவு வகை வழங்கப்படவில்லை",
+    "paused": "இந்த மெனு தற்போது கிடைக்கவில்லை.",
+    "askStaff": "மெனுவுக்குப் பணியாளர்களிடம் கேட்கவும்.",
+    "notFound": "இந்த முகவரியில் மெனு எதுவும் இல்லை."
+  }
+}

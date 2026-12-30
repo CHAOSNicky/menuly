@@ -49,6 +49,9 @@ type Config struct {
 	// MediaDir is the folder of the public pictures: the worker writes it and
 	// Caddy serves it at /media/. MENULY_MEDIA_DIR.
 	MediaDir string
+	// PublicMenuDir is the folder of the built public menu app, whose
+	// index.html the API fills as the first page. MENULY_PUBLIC_MENU_DIR.
+	PublicMenuDir string
 
 	// SarvamKey is the AI provider's key, given to the worker only. Without it
 	// reading a menu fails and everything else works.
@@ -95,6 +98,9 @@ const (
 const (
 	productionMediaDir = "/var/lib/menuly/media"
 	localMediaDir      = ".local/media"
+
+	productionPublicMenuDir = "/opt/menuly/current/web/public-menu"
+	localPublicMenuDir      = "apps/public-menu/dist"
 )
 
 // localDomain is the default MENULY_DOMAIN outside production.
@@ -160,10 +166,11 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 			}
 		}
 	}
-	mediaDir := localMediaDir
+	mediaDir, publicMenuDir := localMediaDir, localPublicMenuDir
 	if production {
-		mediaDir = productionMediaDir
+		mediaDir, publicMenuDir = productionMediaDir, productionPublicMenuDir
 	}
+	cfg.PublicMenuDir = valueOr(lookup, "MENULY_PUBLIC_MENU_DIR", publicMenuDir)
 	cfg.MediaDir = valueOr(lookup, "MENULY_MEDIA_DIR", mediaDir)
 	if !production {
 		if cfg.SessionKey == "" {

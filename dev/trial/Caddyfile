@@ -12,6 +12,23 @@
 	}
 }
 
+# The content rules of the restaurant hosts and the main site, as in production.
+(csp) {
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+}
+
+# The host check of a restaurant host, as in production.
+(host_check) {
+	forward_auth 127.0.0.1:8080 {
+		uri /internal/host-check
+		header_up X-Menuly-Original-URI {http.request.orig_uri}
+		@down status 502 503 504
+		handle_response @down {
+			error 503
+		}
+	}
+}
+
 # A table's QR code holds /q/{code}, which the API redirects to the restaurant's host.
 {$MENULY_DOMAIN}:8443 {
 	handle /q/* {
@@ -47,11 +64,19 @@ app.{$MENULY_DOMAIN}:8443 {
 		}
 		file_server
 	}
-	handle {
-		forward_auth 127.0.0.1:8080 {
-			uri /internal/host-check
-			header_up X-Menuly-Original-URI {http.request.orig_uri}
+	handle / {
+		import host_check
+		reverse_proxy 127.0.0.1:8080 {
+			rewrite /api/public/page
+			@down status 502 503 504
+			handle_response @down {
+				error 503
+			}
 		}
+	}
+	handle {
+		import host_check
+		import csp
 		root * /srv/public-menu
 		try_files {path} /index.html
 		file_server

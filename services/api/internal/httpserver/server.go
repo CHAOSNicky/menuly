@@ -110,6 +110,8 @@ type Deps struct {
 	// PublicMenuBucket limits the reads of a public menu per client IP; nil:
 	// PublicMenuReadRate with a burst of PublicMenuReadBurst.
 	PublicMenuBucket *identity.Bucket
+	// PublicPageBucket is the same for the first page of a restaurant host.
+	PublicPageBucket *identity.Bucket
 	// ReviewNotifier enqueues the emails of sent review requests and of changes
 	// requested; nil: the enqueuing queue on the tenant pool, or none without
 	// a database.
@@ -265,6 +267,13 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	routes.Restaurant.Handle(http.MethodGet, "/api/public/menus/{slug}", authz.Rule{Access: authz.PublicMenu,
 		Reason: "anyone reads the public menu of the restaurant host"}, reads.Limit(menus))
+	pages := d.PublicPageBucket
+	if pages == nil {
+		pages = identity.NewBucket(identity.PublicMenuReadRate, identity.PublicMenuReadBurst)
+	}
+	routes.Restaurant.Handle(http.MethodGet, "/api/public/page", authz.Rule{Access: authz.PublicPage,
+		Reason: "anyone opens the first page of the restaurant host"}, &publicmenu.Page{Public: menus.Public,
+		Dir: d.Config.PublicMenuDir, Bucket: pages, Logger: d.Logger, Origin: orders.Service.MenuOrigin})
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})

@@ -3,13 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Until Public menu and QR decides what search engines may show. -->
-    <meta name="robots" content="noindex" />
+    <!-- The API fills the marked places on a restaurant host's first page. Every other page
+         is as written here, which no search engine lists. -->
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!--page:head-->
+    <meta name="robots" content="noindex" />
     <title>Menuly menu</title>
+    <!--/page:head-->
   </head>
   <body>
+    <div id="plain"><!--page:body--></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

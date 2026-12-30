@@ -1,0 +1,4 @@
+# Every page may be read: a page that must not be listed says so itself, which a
+# search engine sees only on a page it may read.
+User-agent: *
+Allow: /

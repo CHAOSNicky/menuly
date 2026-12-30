@@ -4319,6 +4319,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The first page of a restaurant host
+         * @description The built public menu page, filled from the live menu of the restaurant of the host (D-32): its title and
+         *     preview tags, what search engines may do (D-34) and a plain menu that shows until the app has drawn. The web
+         *     server sends the restaurant host's `/` here. No sign-in.
+         */
+        get: operations["getPublicPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/menus/{slug}": {
         parameters: {
             query?: {
@@ -14868,6 +14890,47 @@ export interface operations {
                         /** @enum {unknown} */
                         code?: "not_staff" | "version_conflict";
                     };
+                };
+            };
+        };
+    };
+    getPublicPage: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page of a live or a paused menu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description The "no menu at this address" page, or, on a host that is no restaurant's, a problem. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The menu cannot be read; the web server shows its own page. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

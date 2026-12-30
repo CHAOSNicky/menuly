@@ -162,13 +162,16 @@ if command -v caddy >/dev/null; then
     { echo "Caddyfile: trusted_proxies must not be set" >&2; exit 1; }
 
   # /internal/* is never reachable from outside (doc 03 §4): a visitor's
-  # request may be proxied to the API only under /api/* or /q/*. The one other
-  # call is Caddy's own forward_auth subrequest to /internal/host-check on
-  # restaurant hosts (a GET rewritten to that path), which must exist in both files.
+  # request may be proxied to the API only under /api/* or /q/*. The two other
+  # calls are Caddy's own forward_auth subrequest to /internal/host-check on
+  # restaurant hosts (a GET rewritten to that path), which must exist in both
+  # files, and the first page of a restaurant host, rewritten to
+  # /api/public/page.
   echo "== /internal/* is not proxied (instance and dev Caddyfile)"
   MENULY_DEV_ROOT="$root" caddy adapt --config "$root/dev/Caddyfile" --adapter caddyfile 2>/dev/null >"$work/caddy-dev.json"
   # A reverse_proxy outside /api/* and /q/* is refused unless it is exactly
-  # the forward_auth subrequest: a GET rewritten to /internal/host-check.
+  # the forward_auth subrequest (a GET rewritten to /internal/host-check) or
+  # rewritten to /api/public/page.
   # shellcheck disable=SC2016 # $g is a jq variable, not a shell one
   not_proxied='
       def ungated(gated):
@@ -177,6 +180,7 @@ if command -v caddy >/dev/null; then
           ((if has("handle") and ((.match // []) | any(.[]; has("path") and (.path | all(.[]; startswith("/api/") or startswith("/q/"))))) then true else gated end) as $g
            | ((.handler? == "reverse_proxy")
               and ((.rewrite.uri? == "/internal/host-check" and .rewrite.method? == "GET") | not)
+              and (.rewrite.uri? != "/api/public/page")
               and ($g | not))
              or any(.[]; ungated($g)))
         else false end;
@@ -196,12 +200,97 @@ BAD
   caddy adapt --config "$work/Caddyfile.bad" --adapter caddyfile 2>/dev/null >"$work/caddy-bad.json"
   ! jq -e "$not_proxied" "$work/caddy-bad.json" >/dev/null ||
     { echo "check.sh: the /internal/* guard accepts a reverse_proxy with handle_response that is not forward_auth" >&2; exit 1; }
+  # And a rewrite to another path of the API's own.
+  cat >"$work/Caddyfile.bad" <<'BAD'
+*.menuly.test {
+	reverse_proxy 127.0.0.1:8080 {
+		rewrite /internal/tls/allowed
+	}
+}
+BAD
+  caddy adapt --config "$work/Caddyfile.bad" --adapter caddyfile 2>/dev/null >"$work/caddy-bad.json"
+  ! jq -e "$not_proxied" "$work/caddy-bad.json" >/dev/null ||
+    { echo "check.sh: the /internal/* guard accepts a rewrite to /internal/tls/allowed" >&2; exit 1; }
   for json in "$work/caddy.json" "$work/caddy-dev.json"; do
     jq -e "$not_proxied" "$json" >/dev/null ||
       { echo "Caddyfile: a reverse_proxy outside /api/* and /q/* would proxy /internal/* to the API (only forward_auth may)" >&2; exit 1; }
     jq -e '[.. | objects | select(.handler? == "reverse_proxy" and (.rewrite.uri? // "") == "/internal/host-check")] | length > 0' "$json" >/dev/null ||
       { echo "Caddyfile: restaurant hosts must call forward_auth on /internal/host-check (D-02)" >&2; exit 1; }
   done
+
+  # The content rules of the public pages: the dev server sends what production does.
+  csp() { grep -o 'Content-Security-Policy "default-src .none.; script-src[^"]*"' "$1" | sort -u; }
+  if [ -z "$(csp instance/Caddyfile)" ] || [ "$(csp instance/Caddyfile)" != "$(csp "$root/dev/Caddyfile")" ]; then
+    echo "Caddyfile: dev/Caddyfile does not send the content rules of production" >&2
+    exit 1
+  fi
+
+  # A restaurant host in a running caddy, with a stand-in for the API: when the
+  # host check or the first page answers 503 the "menu unavailable" page shows
+  # (D-85), and a retired address still redirects.
+  echo "== restaurant host when the API cannot answer"
+  front=${CHECK_FRONT_PORT:-18100}
+  stand=${CHECK_STAND_PORT:-18101}
+  python3 - "$work/Caddyfile.front" "$front" "$stand" "$root" <<'PY'
+import re, sys
+
+out, front, stand, root = sys.argv[1:]
+text = open("instance/Caddyfile", encoding="utf-8").read()
+blocks = dict((m.group(1), m.group(0)) for m in re.finditer(r"^(\S[^\n]*?) \{\n.*?^\}\n", text, re.M | re.S))
+snippets = "".join(body for name, body in blocks.items() if name.startswith("("))
+site = blocks["*.__DOMAIN__"]
+site = site.replace("*.__DOMAIN__ {", "http://127.0.0.1:%s {" % front, 1)
+site = re.sub(r"\ttls \{\n\t\ton_demand\n\t\}\n", "", site)
+site = (snippets + site).replace("127.0.0.1:8080", "127.0.0.1:" + stand)
+site = site.replace("/opt/menuly/current/static", root + "/static")
+api = """http://127.0.0.1:%s {
+	@check_down {
+		path /internal/host-check
+		header X-Case check-down
+	}
+	@retired {
+		path /internal/host-check
+		header X-Case retired
+	}
+	@page_down {
+		path /api/public/page
+		header X-Case page-down
+	}
+	route {
+		respond @check_down 503
+		redir @retired https://new.menuly.test/ 301
+		respond @page_down 503
+		respond /internal/host-check 200
+		respond /api/public/page "THE PAGE" 200
+		respond 404
+	}
+}
+""" % stand
+open(out, "w", encoding="utf-8").write("{\n\tadmin off\n\tauto_https off\n}\n" + site + api)
+PY
+  caddy run --config "$work/Caddyfile.front" --adapter caddyfile >"$work/front.log" 2>&1 &
+  front_pid=$!
+  ask() {
+    curl -s --noproxy '*' --retry 20 --retry-delay 1 --retry-connrefused -o "$work/front.body" \
+      -w '%{http_code} %header{location}' -H "X-Case: $1" "http://127.0.0.1:$front/" || true
+  }
+  fail_front() {
+    kill "$front_pid" 2>/dev/null || true
+    echo "Caddyfile: $1" >&2
+    cat "$work/front.log" >&2
+    exit 1
+  }
+  if [ "$(ask live)" != "200 " ] || ! grep -q 'THE PAGE' "$work/front.body"; then
+    fail_front "the first page did not reach the visitor"
+  fi
+  for case in check-down page-down; do
+    if [ "$(ask "$case")" != "503 " ] || ! grep -q 'This menu is temporarily unavailable' "$work/front.body"; then
+      fail_front "$case does not show the menu-unavailable page"
+    fi
+  done
+  [ "$(ask retired)" = "301 https://new.menuly.test/" ] || fail_front "a retired address is not redirected"
+  kill "$front_pid" 2>/dev/null || true
+  wait "$front_pid" || true
 fi
 
 echo "infra checks passed"

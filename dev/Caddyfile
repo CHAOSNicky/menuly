@@ -45,6 +45,23 @@
 	}
 }
 
+# The content rules of the restaurant hosts and the main site, as in production.
+(csp) {
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+}
+
+# The host check of a restaurant host, as in production.
+(host_check) {
+	forward_auth 127.0.0.1:8080 {
+		uri /internal/host-check
+		header_up X-Menuly-Original-URI {http.request.orig_uri}
+		@down status 502 503 504
+		handle_response @down {
+			error 503
+		}
+	}
+}
+
 # The main site (static/site), which in production has the bare domain. Only the
 # UPI test page is in it so far (doc 06 §1.2). A table's QR code holds
 # /q/{code}, which the API redirects to the restaurant's host (D-03).
@@ -52,6 +69,8 @@ menuly.localhost:8443 {
 	handle /q/* {
 		reverse_proxy 127.0.0.1:8080
 	}
+	@site not path /upi-test/*
+	header @site Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	handle {
 		root * {$MENULY_DEV_ROOT}/static/site
 		file_server
@@ -91,6 +110,8 @@ test-a.menuly.localhost:8443 {
 # redirect to the current host, D-02) or unknown (404). The explicit sites above
 # win over this wildcard.
 *.menuly.localhost:8443 {
+	# Compressed as in production, so that the journeys can weigh the pages (QR-4).
+	encode zstd gzip
 	@public path /api/public/*
 	handle @public {
 		reverse_proxy 127.0.0.1:8080 {
@@ -107,13 +128,28 @@ test-a.menuly.localhost:8443 {
 		}
 		file_server
 	}
-	handle {
-		forward_auth 127.0.0.1:8080 {
-			uri /internal/host-check
-			header_up X-Menuly-Original-URI {http.request.orig_uri}
+	handle / {
+		import host_check
+		reverse_proxy 127.0.0.1:8080 {
+			rewrite /api/public/page
+			import {$MENULY_DEV_ROOT}/dev/{$MENULY_E2E_PROXY:none}*.caddy
+			@down status 502 503 504
+			handle_response @down {
+				error 503
+			}
 		}
+	}
+	handle {
+		import host_check
+		import csp
 		root * {$MENULY_DEV_ROOT}/apps/public-menu/dist
 		try_files {path} /index.html
+		file_server
+	}
+	handle_errors 502 503 504 {
+		root * {$MENULY_DEV_ROOT}/static/error-pages
+		rewrite * /menu-unavailable.html
+		header Cache-Control "no-store"
 		file_server
 	}
 }

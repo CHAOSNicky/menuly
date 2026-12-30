@@ -182,6 +182,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       MENULY_SARVAM_URL: FAKE_SARVAM,
       MENULY_SARVAM_KEY: "CHANGE_ME_E2E_PROVIDER_KEY",
       MENULY_MEDIA_DIR: path.join(runDir, "media"),
+      // The built public menu page, which the API fills.
+      MENULY_PUBLIC_MENU_DIR: path.join(root, "apps/public-menu/dist"),
     };
     for (const args of [
       ["db", "roles"],

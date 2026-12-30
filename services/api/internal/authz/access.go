@@ -132,6 +132,8 @@ func (rs *Routes) wrap(rule Rule, h http.Handler) http.Handler {
 		return rs.diner.wrap(h)
 	case PublicMenu:
 		return rs.diner.publicMenu(h)
+	case PublicPage:
+		return rs.diner.publicPage(h)
 	case Loopback:
 		return httpx.LoopbackOnly(h)
 	case HostCheck:
