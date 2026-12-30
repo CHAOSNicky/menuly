@@ -2,6 +2,9 @@
 // Content-Security-Policy each one needs, and checks that the Caddyfile that
 // serves them (infra/instance/Caddyfile, D-85 amended by D-95) sends it.
 //
+// The API's page for a QR code that is not in use follows the same rules; the
+// API works out its Content-Security-Policy itself.
+//
 // Rules: self-contained (no <script>, no external or relative resource
 // references, no inline event handlers), noindex, lang set, one section per
 // language of D-139, at most 8 KB, exactly one <style> element.
@@ -14,8 +17,17 @@ const caddyfile = readFileSync("infra/instance/Caddyfile", "utf8");
 const maxBytes = 8 * 1024;
 const failures = [];
 
-for (const name of readdirSync(dir).filter((f) => f.endsWith(".html"))) {
-  const html = readFileSync(join(dir, name), "utf8");
+const pages = readdirSync(dir)
+  .filter((f) => f.endsWith(".html"))
+  .map((name) => ({ name, path: join(dir, name), servedByCaddy: true }));
+pages.push({
+  name: "qr/notfound.html",
+  path: "services/api/internal/qr/notfound.html",
+  servedByCaddy: false,
+});
+
+for (const { name, path, servedByCaddy } of pages) {
+  const html = readFileSync(path, "utf8");
   const fail = (msg) => failures.push(`${name}: ${msg}`);
 
   if (Buffer.byteLength(html) > maxBytes) fail(`larger than ${maxBytes} bytes`);
@@ -37,6 +49,7 @@ for (const name of readdirSync(dir).filter((f) => f.endsWith(".html"))) {
     fail("must contain exactly one <style> element");
     continue;
   }
+  if (!servedByCaddy) continue;
   const hash = createHash("sha256").update(styles[0][1], "utf8").digest("base64");
   const csp =
     `default-src 'none'; style-src 'sha256-${hash}'; ` +

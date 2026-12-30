@@ -392,7 +392,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 7. Every approved version records how it was allowed to go live, with person, time and hash: an Owner's or Manager's Save or Publish (D-116), their onboarding approval (D-143), or a team member's save with a change request that has who asked, how, when, and a screenshot or note (D-144). Dietary and allergen values are public only with an Owner's or Manager's confirmation of that exact version; one recorded by the team names who confirmed, how and when (D-117). AI never creates a confirmation (D-137).
 8. Published images are only renditions of photo versions referenced by some baseline. The small pictures made when a file is checked stay private until then.
 9. `first_published_at` is set once and never changes; trial end = `first_published_at` + 30 days; only a test restaurant's can be moved **[R]**.
-10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
+10. Every restaurant has exactly one QR code, from its creation on; it never changes and is never reassigned.
 11. Audit rows are never updated or deleted by the application.
 12. No capability check is written as a role-name comparison (lint rule).
 13. A slug is unique across current and retired slugs; a retired slug is never assigned again (D-02).

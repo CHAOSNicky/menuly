@@ -371,6 +371,22 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.8: class B, a printed code was scanned. Never the code: a
+		// table's code opens that table.
+		Name: "public.qr_redirected", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "restaurant_id", "restaurant_status", "status"],
+  "properties": {
+    "kind": {"enum": ["restaurant", "table"]},
+    "restaurant_id": ` + uuidSchema + `,
+    "restaurant_status": {"enum": ["onboarding", "active", "paused", "churned"]},
+    "status": {"type": "integer"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: a member's role changed; never the Owner's (D-41).
 		Name: "membership.role_changed", Class: ClassAudit, Version: 1,
 		Schema: `{

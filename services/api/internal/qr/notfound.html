@@ -1,0 +1,101 @@
+<!doctype html>
+<!--
+  The page of a QR code that is not in use (services/api/internal/qr). The API
+  sends it with its own Content-Security-Policy, worked out from the style
+  element below. `pnpm error-pages:check` checks it like the error pages.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>This QR code is not in use</title>
+    <style>
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          "Noto Sans",
+          "Noto Sans Kannada",
+          "Noto Sans Devanagari",
+          "Noto Sans Tamil",
+          sans-serif;
+        background: #fbfaf6;
+        color: #0b2e1f;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 32rem;
+        margin: 0 auto;
+        padding: 3rem 1.25rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+        line-height: 1.3;
+        margin: 0 0 1rem;
+      }
+      p {
+        margin: 0 0 1rem;
+        font-size: 1.0625rem;
+      }
+      .note {
+        color: #50625a;
+        font-size: 0.9375rem;
+      }
+      footer {
+        margin-top: 2rem;
+        color: #50625a;
+        font-size: 0.8125rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg
+        viewBox="0 0 64 64"
+        width="48"
+        height="48"
+        aria-hidden="true"
+        focusable="false"
+        fill="none"
+        stroke-linecap="round"
+      >
+        <path
+          d="M6 20V10a4 4 0 0 1 4-4h10M44 6h10a4 4 0 0 1 4 4v10M58 44v10a4 4 0 0 1-4 4H44M20 58H10a4 4 0 0 1-4-4V44"
+          stroke="#12B76A"
+          stroke-width="4.5"
+        />
+        <path
+          d="M17 46V20l15 13 15-13v26"
+          stroke="#0B2E1F"
+          stroke-width="7"
+          stroke-linejoin="round"
+        />
+        <circle cx="47" cy="46" r="4.6" fill="#FF7A1A" />
+      </svg>
+      <section lang="en">
+        <h1>This QR code is not in use</h1>
+        <p>Please ask the staff.</p>
+      </section>
+      <hr />
+      <section lang="kn">
+        <h1>ಈ QR ಕೋಡ್ ಬಳಕೆಯಲ್ಲಿಲ್ಲ</h1>
+        <p>ದಯವಿಟ್ಟು ಸಿಬ್ಬಂದಿಯನ್ನು ಕೇಳಿ.</p>
+      </section>
+      <hr />
+      <section lang="hi">
+        <h1>यह QR कोड उपयोग में नहीं है</h1>
+        <p>कृपया कर्मचारियों से पूछें।</p>
+      </section>
+      <hr />
+      <section lang="ta">
+        <h1>இந்த QR குறியீடு பயன்பாட்டில் இல்லை</h1>
+        <p>ஊழியர்களிடம் கேளுங்கள்.</p>
+      </section>
+      <footer>Menuly</footer>
+    </main>
+  </body>
+</html>

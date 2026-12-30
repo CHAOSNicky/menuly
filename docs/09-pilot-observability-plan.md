@@ -206,9 +206,8 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 
 | Measurement | Class | Fields | Feeds |
 |---|---|---|---|
-| `qr.created` / `qr.revoked` | A | `code` | QR-3 |
 | `qr.downloaded` | A | `format` (`png`, `svg`) | whether owners got their QR |
-| `public.qr_redirected` (API log for `menuly.co.in/q/{code}`) | B | `qr_code`, `restaurant_id`, `target_host`, `status`, `restaurant_status` | QR-8 (authoritative QR-open count, D-03) |
+| `public.qr_redirected` (API log for `menuly.co.in/q/{code}`) | B | `kind` (`restaurant`, `table`), `restaurant_id`, `restaurant_status`, `status`; never the code, because a table's code opens that table | QR-8 (authoritative QR-open count, D-03) |
 | `public.host_not_found` (API log) | B | `host_label` (truncated), `status` | BG-2 drill 6, mistyped slugs |
 | Menu loads per restaurant (access-log roll-up) | C | `day_ist`, `restaurant_id`, `menu_loads`, `qr_redirects`, `bot_requests_excluded`, `status_5xx`, `bytes`, `p50/p95 duration_ms` | QR-8, QR-9 |
 | API latency and errors per route | B (log fields `route`, `status`, `duration_ms`; the API 5xx rate is checked by `menuly-watch`, D-95) | `route`, `status_class`, `duration_ms` | QR-9 |

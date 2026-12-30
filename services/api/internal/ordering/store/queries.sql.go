@@ -2321,20 +2321,6 @@ func (q *Queries) SilentKitchen(ctx context.Context, arg SilentKitchenParams) (p
 	return seen_at, err
 }
 
-const slugOfTableCode = `-- name: SlugOfTableCode :one
-SELECT r.slug FROM dining_tables t JOIN restaurants r ON r.id = t.restaurant_id
-WHERE t.qr_code = $1 AND t.removed_at IS NULL
-`
-
-// The current address of the restaurant of a table code (app_public: only
-// these columns are granted).
-func (q *Queries) SlugOfTableCode(ctx context.Context, qrCode string) (string, error) {
-	row := q.db.QueryRow(ctx, slugOfTableCode, qrCode)
-	var slug string
-	err := row.Scan(&slug)
-	return slug, err
-}
-
 const stampCalls = `-- name: StampCalls :exec
 UPDATE waiter_calls SET change_no = $1 WHERE restaurant_id = $2 AND id = ANY($3::uuid[])
 `

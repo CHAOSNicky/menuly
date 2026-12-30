@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan.
-- **Next action:** Task 1 (Sonnet 5.6, `high`).
-- **Checks:** not run (no code yet).
+- **Next action:** Task 2 (Sonnet 5.6, `medium`).
+- **Checks:** Task 1: the Go tests of `qr`, `ordering`, `audit`, `httpserver` and Go lint passed.
 
 ## For the founder
 
@@ -161,9 +161,9 @@ under Tables.  (who may manage tables)
 
 **Produces:** `qr.Redirect{Public *pgxpool.Pool; Origin func(slug string) string; Logger *slog.Logger}`; `qr.URL(origin, code string) string`.
 
-- [ ] Failing tests: `TestEveryRestaurantHasACode` (rows from before the migration, and an insert that does not name the column: all different, all in the pattern); `TestNobodyChangesACode` (`app_tenant` and `app_public` have no right to, the trigger refuses `app_platform`); `TestRestaurantCodeRedirects` (302, `/`, `no-store`); `TestTableCodeStillRedirects`; `TestCodeSurvivesChanges` (slug change, pause, design change); `TestUnknownCodePage` (404, HTML in four languages, same bytes for a malformed, an unknown and a removed code); `TestRedirectIsLogged` (fields as above, the code nowhere in the log).
-- [ ] Migration, `make migrate`, `make rlscheck`, `sqlc`, code. The page's style hash goes into its own CSP header; `scripts/check-error-pages.mjs` checks the page like the others.
-- [ ] Quick checks, commit, push.
+- [x] Failing tests: `TestEveryRestaurantHasACode` (rows from before the migration, and an insert that does not name the column: all different, all in the pattern); `TestNobodyChangesACode` (`app_tenant` and `app_public` have no right to, the trigger refuses `app_platform`); `TestRestaurantCodeRedirects` (302, `/`, `no-store`); `TestTableCodeStillRedirects`; `TestCodeSurvivesChanges` (slug change, pause, design change); `TestUnknownCodePage` (404, HTML in four languages, same bytes for a malformed, an unknown and a removed code); `TestRedirectIsLogged` (fields as above, the code nowhere in the log).
+- [x] Migration, `make migrate`, `make rlscheck`, `sqlc`, code. The page's style hash goes into its own CSP header; `scripts/check-error-pages.mjs` checks the page like the others.
+- [x] Quick checks, commit, push.
 
 ### Task 2: Getting the code
 
@@ -254,4 +254,4 @@ Scan the test restaurant's code with an Android phone and an iPhone and switch t
 
 ## Evidence
 
-Nothing yet.
+- Task 1: the new tests failed first (no column, no page), then passed. The design change in `TestCodeSurvivesChanges` is a changed name, address and status: the code is a column that no design step writes. Migration 00062 follows 00060; 00061 stays free for a fix, and goose refuses it once 00062 is on a server, so a later migration takes 00063 or higher.

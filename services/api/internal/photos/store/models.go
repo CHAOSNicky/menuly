@@ -593,6 +593,8 @@ type Restaurant struct {
 	EnabledLocales             []string
 	ApprovedBrandingRevisionID uuid.NullUUID
 	MenulyPausedAt             pgtype.Timestamptz
+	QrCode                     string
+	SearchIndexable            bool
 }
 
 type RestaurantLanguageApprover struct {

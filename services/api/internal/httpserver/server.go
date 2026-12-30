@@ -38,6 +38,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/publicmenu"
 	"github.com/chaosnicky/menuly/services/api/internal/publishing"
+	"github.com/chaosnicky/menuly/services/api/internal/qr"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
@@ -240,12 +241,12 @@ func APIRoutes(d Deps) (Routes, error) {
 	orderingRoutes(routes.App, routes.Admin, orders)
 	subscriptionRoutes(routes.App, routes.Admin, &billing.Handlers{Pool: cfg.Pool, Now: live.Now})
 	routes.Apex = authz.NewRoutes(nil)
-	redirect := &ordering.Redirect{Service: orders.Service}
+	redirect := &qr.Redirect{Origin: orders.Service.MenuOrigin, Logger: d.Logger}
 	if d.Pools != nil {
 		redirect.Public = d.Pools.Public
 	}
 	routes.Apex.Handle(http.MethodGet, "/q/{code}", authz.Rule{Access: authz.Public,
-		Reason: "a table's printed QR code; it redirects to the restaurant's host"}, redirect)
+		Reason: "a printed QR code of a restaurant or a table; it redirects to the restaurant's host"}, redirect)
 	diners := authz.DinerConfig{Tenant: cfg.Pool, Domain: d.Config.Domain, OriginPort: d.Config.OriginPort}
 	if d.Pools != nil {
 		diners.Public = d.Pools.Public

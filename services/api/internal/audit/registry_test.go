@@ -56,6 +56,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"profile.updated":             ClassAudit,
 		// T6 Task 5 (doc 09 §4.8)
 		"public.host_not_found": ClassLog,
+		"public.qr_redirected":  ClassLog,
 		// T7 Task 3 (doc 09 §4.5)
 		"category.created":       ClassAudit,
 		"category.updated":       ClassAudit,
