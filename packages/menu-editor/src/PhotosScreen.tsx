@@ -3,10 +3,11 @@ import type { ChangeEvent, RefObject } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
-import { useLeaveGuard } from "@menuly/dashboard-shell";
+import { useLeaveGuard, useReadOnly } from "@menuly/dashboard-shell";
 import { menuApi } from "./menuApi";
 import type { Menu, MenuApiKind, MenuItem } from "./menuApi";
 import { useCan } from "./access";
+import { savedKey } from "./savedKey";
 import { useMenu } from "./useMenu";
 import { useChangeRequest } from "./useChangeRequest";
 import { LoadGate } from "./LoadGate";
@@ -29,6 +30,7 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
   const t = useT();
   const { client } = useAuth();
   const can = useCan(api, rid);
+  const readOnly = useReadOnly() && api === "restaurant";
   const { load, reload, retry } = useMenu(api, rid);
   const menu = load.status === "ready" ? load.menu : undefined;
   const request = useChangeRequest(api, rid, menu?.onboarding);
@@ -148,7 +150,9 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
         // A dish chosen before the menu is read again waits for it.
         setOutdated(current);
         setTicked(null);
-        setNotice(api === "restaurant" ? "save.not_live" : "photo.saved");
+        setNotice(
+          savedKey(current.live_state, api === "restaurant" ? "save.not_live" : "photo.saved"),
+        );
         setSaved((n) => n + 1);
         reload();
         return;
@@ -204,7 +208,7 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
       <h2>{t("photo.page.title")}</h2>
       <LoadGate load={load} retry={retry}>
         {(current) =>
-          !can("photo") ? (
+          readOnly ? null : !can("photo") ? (
             <p role="alert" className="auth-error">
               {t("item.error.forbidden")}
             </p>

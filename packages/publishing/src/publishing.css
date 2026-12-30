@@ -1,0 +1,46 @@
+.publishing-left-out {
+  padding-inline-start: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.publishing-versions {
+  list-style: none;
+  padding: 0;
+}
+
+.publishing-version {
+  border-top: 1px solid var(--ui-line);
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.publishing-version h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.publishing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.publishing-form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 24rem;
+  margin-block: 1rem;
+}
+
+.publishing-confirm {
+  border-inline-start: 3px solid var(--ui-line);
+  padding-inline-start: 0.75rem;
+}
+
+.publishing-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+}

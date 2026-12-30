@@ -37,10 +37,33 @@ export function snapshotSeed(): void {
 // Back to the seeded state: no sessions, tokens, factors, throttle counters, extra
 // users or restaurants; internal roles; seeded passwords, languages, slugs, kinds, assignees,
 // menu settings and contact details restored; the menus, categories, items, price entries and
-// revisions put back as seeded, without photos. The slug rules (triggers) are switched off while the
+// revisions put back as seeded, without photos and with no menu published. The slug rules (triggers) are switched off while the
 // slugs are put back: a restored slug was retired by the journey that renamed it.
 export function resetState(): void {
+  // The queued jobs go first, so that no worker starts one on what is deleted here. A render that
+  // was running already may still store its answer in between: then the reset is made once more.
+  psql(`DELETE FROM river.river_job;`);
+  try {
+    reset();
+  } catch (error) {
+    if (!String((error as { stderr?: unknown }).stderr).includes("foreign key constraint")) {
+      throw error;
+    }
+    reset();
+  }
+}
+
+// One transaction: it changes everything or nothing.
+function reset(): void {
   psql(`
+    DELETE FROM owner_notices;
+    DELETE FROM subscriptions;
+    DELETE FROM public_menus;
+    DELETE FROM public_snapshots;
+    DELETE FROM publication_items;
+    DELETE FROM publication_categories;
+    DELETE FROM publication_translations;
+    DELETE FROM publications;
     UPDATE menu_items SET approved_photo_version_id = NULL;
     DELETE FROM photo_versions;
     ALTER TABLE approvals DISABLE TRIGGER USER;
@@ -62,7 +85,6 @@ export function resetState(): void {
     DELETE FROM team_changes;
     DELETE FROM change_requests;
     DELETE FROM restaurant_role_switches;
-    DELETE FROM river.river_job;
     DELETE FROM translations;
     DELETE FROM restaurant_language_approvers;
     UPDATE vocab_labels l SET label = s.label, reviewed_by = s.reviewed_by, reviewed_at = s.reviewed_at
@@ -121,6 +143,8 @@ export function resetState(): void {
     UPDATE restaurants r SET slug = s.slug, kind = s.kind, assigned_to = s.assigned_to,
         tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version,
         status = s.status, enabled_locales = s.enabled_locales,
+        dashboard_access = 'full', dashboard_access_reason = NULL, menuly_paused_at = NULL,
+        churned_at = NULL, churn_reason = NULL,
         onboarding_approved_at = s.onboarding_approved_at,
         onboarding_approved_by = s.onboarding_approved_by, display_name = s.display_name
       FROM e2e_seed_restaurants s WHERE s.id = r.id;

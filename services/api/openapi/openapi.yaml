@@ -102,7 +102,441 @@ tags:
     description: "The kitchen screen: what is to make, and marking it (D-128, D-196). The kitchen's language is under tag tables."
   - name: "public-ordering"
     description: "What a guest at a table does, on the restaurant's host (test restaurants only)."
+  - name: "public-menu"
+    description: "The menu a restaurant has put live, read by anyone on the restaurant's host."
+  - name: publishing
+    description: |
+      Putting the menu live (D-42, D-116, D-143): the onboarding approval publishes it, or an Owner or a Manager does with
+      Publish. The team has no way to publish a menu that has not been live. Once a menu is live, the team can go back to
+      an earlier version of it on the restaurant's recorded request (D-197).
+  - name: subscriptions
+    description: |
+      The trial and subscription of a restaurant (D-04, D-05, D-31, D-93) and Menuly's own pause of a menu (D-198).
+      Dates are days of India. A menu is paused when Menuly paused it or when the trial or subscription ended.
 paths:
+  /api/restaurants/{rid}/publications/current:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getCurrentPublication
+      summary: Read where the live menu stands
+      description: |
+        Whether the menu is published, live or paused, whether a change is not live yet, whether a menu waits for approval,
+        and what a Publish would leave out: the dishes without an approved version, the dishes with a photo that waits and a
+        branding that waits. Publish sets those photos and that branding aside. Needs `dashboard.view`.
+      tags: [publishing]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationStanding"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/publications/preview:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getPublicationPreview
+      summary: Read the menu Publish would put live
+      description: |
+        The approved menu as its design draws it, as diners will see it, and `menu_sha256`, which Publish names. Drafts,
+        photos and branding that wait are not in it. Pictures are read as those of the branding preview. Needs
+        `content.approve`.
+      tags: [publishing]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationPreview"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/publications:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postPublication
+      summary: Publish the menu
+      description: |
+        Puts the approved menu live for the first time and ends onboarding. Dishes that are not finished stay out; text
+        drafts stay drafts, and photos and branding that still wait are set aside. The public menu follows within a minute.
+        409 `already_published`; 409 `approval_waiting` while the menu Menuly prepared waits for approval; 409
+        `content_changed` when the menu is not the one of `menu_sha256`; 422 `menu_empty` when a diner would see no dish:
+        none is approved, or every one is hidden, in a hidden category, or sold out and not shown. Needs `content.approve`.
+      tags: [publishing]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishRequest"
+      responses:
+        "202":
+          description: Published; the public menu is being made.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/PublishConflict"
+        "422":
+          $ref: "#/components/responses/PublishValidationFailed"
+  /api/admin/restaurants/{rid}/publications/current:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminCurrentPublication
+      summary: Read where a restaurant's live menu stands
+      description: As the restaurant's own read. Needs `publishing.rollback`.
+      tags: [publishing]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationStanding"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/publications:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminPublications
+      summary: List the versions of a restaurant's live menu
+      description: |
+        Newest first, 20 a page. `current` is the newest version, which a restore names as the one seen. Needs
+        `publishing.rollback`.
+      tags: [publishing]
+      security:
+        - adminSession: []
+      parameters:
+        - name: before
+          in: query
+          description: Only versions with a smaller number; `next_before` of the page before. Else 400.
+          schema: {type: integer, minimum: 1}
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationVersions"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/publications/{no}/preview:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/VersionNo"
+    get:
+      operationId: getAdminPublicationVersionPreview
+      summary: Read an earlier version as it would look today
+      description: |
+        The version's dishes, categories, translations and branding, with today's prices, sold-out marks, hidden dishes,
+        tax display and languages. Its pictures are read as those of the branding preview, also those that are not the
+        approved ones any more. Needs `publishing.rollback`.
+      tags: [publishing]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationVersionPreview"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/publications/{no}/restore:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/VersionNo"
+    post:
+      operationId: postAdminPublicationRestore
+      summary: Go back to an earlier version
+      description: |
+        Stores the content of the version again as new approved versions, on the restaurant's recorded request
+        (`X-Menuly-Change-Request`), and writes it as a new version of the live menu: dishes with their text, offers,
+        details and photos, categories with their names and order, translations and branding. Prices, sold-out marks,
+        hidden dishes, tax, languages and the address stay. A dish added since leaves the menu and a deleted one
+        returns. The Owner is told. `current` is the newest version that was seen. 409 `change_request_required` and
+        `change_request_invalid`; 409 `version_conflict` when the menu has a newer version than `current`; 409
+        `already_current` when the menu already reads as the version; 409 `in_open_review` when a request for the
+        restaurant's approval was sent meanwhile. Needs `publishing.rollback`.
+      tags: [publishing]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreRequest"
+      responses:
+        "202":
+          description: Restored; the public menu is being made.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/RestoreConflict"
+  /api/restaurants/{rid}/subscription:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getSubscription
+      summary: Read the trial or subscription
+      description: |
+        Where the trial or subscription stands and whether Menuly has paused the menu. Needs `billing.status.view`.
+      tags: [subscriptions]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/subscription:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminSubscription
+      summary: Read a restaurant's trial or subscription
+      description: |
+        As the restaurant's own read. Needs `billing.records.view`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putAdminSubscription
+      summary: Record the date paid until
+      description: |
+        Records that the restaurant is paid up to and including the day of `paid_until`, which opens a paused, closed or
+        churned restaurant again. It does not end Menuly's own pause. `from` is the date the team saw, `null` for none.
+        409 `not_published`; 409 `version_conflict` when the date changed; 422 `date_too_early` for a day before today or
+        before the trial's last day; 422 `date_too_late` for one over 400 days ahead. Needs `billing.records.manage`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaidUntilRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
+        "422":
+          $ref: "#/components/responses/PaidUntilInvalid"
+  /api/admin/restaurants/{rid}/subscription/trial-end:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putAdminTrialEnd
+      summary: Move the end of a test restaurant's trial
+      description: |
+        Moves the end of the trial of a test restaurant, so that the reminders and the pause can be tried in minutes.
+        409 `not_published`; 403 `test_restaurant_only` for any other restaurant. Needs `billing.records.manage`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrialEndRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/TrialEndForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
+  /api/admin/restaurants/{rid}/churn:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminChurn
+      summary: Record that a restaurant left Menuly
+      description: |
+        Closes the dashboard and takes the menu off the public address; data is kept (D-31). The sessions of members
+        without another open restaurant end. 409 `not_published`; 409 `already_churned`. Needs `billing.records.manage`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-pause:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminMenuPause
+      summary: Pause a menu
+      description: |
+        Diners see the paused page and cannot order by phone; the restaurant keeps its dashboard (D-198). The reason is
+        internal. 409 `not_published`; 409 `already_paused`; 409 `already_churned`. Needs `menu.pause`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-resume:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminMenuResume
+      summary: End Menuly's pause
+      description: |
+        Ends Menuly's own pause only: after the trial or subscription ended the menu stays paused. 409 `not_published`;
+        409 `not_paused`; 409 `already_churned`. Needs `menu.reactivate`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
   /health/live:
     get:
       operationId: getHealthLive
@@ -1806,12 +2240,17 @@ paths:
     put:
       operationId: putAdminRestaurantProfile
       summary: Replace a restaurant's contact details
-      description: As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin).
+      description: |
+        As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin). A
+        diner reads and orders by these details, so after onboarding the team's save needs the restaurant's recorded
+        request (`X-Menuly-Change-Request`, D-144) and the Owner is told; during onboarding it is free, and refused
+        while the menu waits for approval.
       tags: [restaurants]
       security:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -1834,7 +2273,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/VersionConflict"
+          $ref: "#/components/responses/ProfileConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/slug:
@@ -5398,12 +5837,14 @@ paths:
       summary: Approve the whole menu
       description: |
         Approves every waiting version, the English first and then the translations and the waiting photos, confirms the diet
-        details of the versions in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+        details of the versions in `dietary`, ends onboarding and publishes the menu (tag `publishing`), all or none. Details
+        that are not listed stay as they were.
         A menu with a waiting photo, or a waiting branding with a new logo or cover, needs `photos_confirmed` (422
         `validation`, `photos_confirmed` `required`), and `photos.approve` and `photos.rights.confirm`; a waiting branding
         needs `branding.approve` (403 `forbidden_capability`).
         409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
-        open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
+        open; 409 `onboarding_ended`; 409 `menu_empty` when a diner would see no dish. Ticking details needs
+        `content.dietary_attributes.set`.
         Needs `content.approve`.
       tags: [onboarding-approvals]
       security:
@@ -5481,7 +5922,8 @@ paths:
         and every waiting photo, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the
         restaurant's assignee.
         While it waits the team cannot change the menu (409 `onboarding_approval_open` elsewhere).
-        409 `changes_open` when a dish or its photo still has a comment, `onboarding_ended`, `menu_empty`.
+        409 `changes_open` when a dish or its photo still has a comment, `onboarding_ended`; 409 `menu_empty` when a diner
+        would see no dish: every one is hidden, in a hidden category, or sold out and not shown.
         Needs `review.request.send`.
       tags: [onboarding-approvals]
       security:
@@ -6463,6 +6905,53 @@ paths:
                   - properties:
                       code:
                         enum: ["not_staff", "version_conflict"]
+  /api/public/menus/{slug}:
+    parameters:
+      - name: "slug"
+        in: "path"
+        required: true
+        description: "The restaurant's current address. It must be that of the request's host."
+        schema:
+          type: "string"
+      - name: "locale"
+        in: "query"
+        required: false
+        description: "The language to read besides English. A language the menu does not show gives English only. It is the only query parameter."
+        schema:
+          type: "string"
+    get:
+      operationId: "getPublicMenu"
+      summary: "The public menu of the restaurant host"
+      description: "The live menu in English and one language, or the paused page's state and name. Another restaurant's address, an unknown one and a restaurant without a live menu are the same 404. The ETag covers the menu, the language asked for and whether it is paused. One address may read 600 times a minute (guests share the restaurant's Wi-Fi address)."
+      tags: ["public-menu"]
+      security: []
+      responses:
+        "200":
+          description: "The menu, or that it is paused."
+          headers:
+            ETag:
+              schema:
+                type: "string"
+            Cache-Control:
+              schema:
+                type: "string"
+                enum: ["public, max-age=30"]
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/PublicMenu"
+                  - $ref: "#/components/schemas/PublicMenuPaused"
+        "304":
+          description: "Unchanged since the ETag in If-None-Match."
+          headers:
+            ETag:
+              schema:
+                type: "string"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
   /api/public/tables/{code}:
     parameters:
       - name: "code"
@@ -8144,6 +8633,12 @@ components:
       description: The session's `csrf_token`; the exact `Origin` is also required.
       schema:
         type: string
+    VersionNo:
+      name: "no"
+      in: path
+      required: true
+      description: A version of the live menu; else 404.
+      schema: {type: string}
     PhotoVersionID:
       name: pid
       in: path
@@ -8167,6 +8662,48 @@ components:
         type: string
         format: uuid
   responses:
+    PublishConflict:
+      description: |
+        `already_published`: the menu was published before; `approval_waiting`: the menu Menuly prepared waits for
+        approval; `content_changed`: the menu is not the one that was looked at.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    RestoreConflict:
+      description: |
+        `change_request_required` or `change_request_invalid`: the restaurant's recorded request is missing or cannot be
+        used; `version_conflict`: the menu has a newer version than the one seen; `already_current`: the menu already
+        reads as this version; `in_open_review`: a request for approval was sent meanwhile.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    SubscriptionConflict:
+      description: |
+        `not_published`: the menu has never been live; `already_paused`, `not_paused`: Menuly's pause is already as asked
+        for; `already_churned`: the restaurant has left already; `version_conflict`: the date paid until changed since
+        it was seen.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PaidUntilInvalid:
+      description: |
+        `date_too_early`: the day is before today or before the last day of the trial; `date_too_late`: it is over 400
+        days ahead.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PublishValidationFailed:
+      description: |
+        `menu_empty`: a diner would see no dish: none is approved, or every one is hidden, in a hidden category, or sold out
+        and not shown.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     ReviewValidationFailed:
       description: |
         `validation`: `errors` names the fields. `title` (`title_required`,
@@ -8200,8 +8737,9 @@ components:
         target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
         (`TranslationConflict`); the other codes are those of a decision on a revision
         (`RevisionConflict`); `onboarding_ended`, `menu_empty`, `changes_open`: a
-        menu cannot be sent for approval. `draft_save_again`: a dish is saved
-        again before it is sent or approved.
+        menu cannot be sent for approval (`onboarding_ended` and `menu_empty`
+        also: it cannot be approved). `draft_save_again`: a dish is saved again
+        before it is sent or approved.
       content:
         application/problem+json:
           schema:
@@ -8284,6 +8822,18 @@ components:
               - properties:
                   code:
                     enum: [csrf, forbidden_capability, restaurant_access_closed, restaurant_read_only]
+    TrialEndForbidden:
+      description: |
+        `test_restaurant_only`: only a test restaurant's trial can be moved; `csrf` and `forbidden_capability` as under
+        Forbidden.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [csrf, forbidden_capability, test_restaurant_only]
     MemberForbidden:
       description: |
         `owner_protected`: the Owner's membership is never changed or removed
@@ -8349,6 +8899,19 @@ components:
               - properties:
                   code:
                     enum: [version_conflict]
+    ProfileConflict:
+      description: |
+        `version_conflict`: the details changed since they were read; `onboarding_approval_open`: the menu waits for the
+        restaurant's approval; `change_request_required` or `change_request_invalid`: the restaurant's recorded request is
+        missing or cannot be used.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict, onboarding_approval_open, change_request_required, change_request_invalid]
     CatalogConflict:
       description: |
         `version_conflict`: the row changed since it was read; `order_stale`:
@@ -9037,6 +9600,97 @@ components:
           type: "string"
         names:
           $ref: "#/components/schemas/Names"
+    PublicPicture:
+      type: "object"
+      additionalProperties: false
+      description: "The files {name}-{width}.webp and .jpg under /media/, for each of widths; width and height are those of the widest."
+      required: ["name", "widths", "width", "height"]
+      properties:
+        name: { type: "string" }
+        widths: { type: "array", items: { type: "integer" } }
+        width: { type: "integer" }
+        height: { type: "integer" }
+    PublicPrice:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "label", "amount_paise", "offer_paise"]
+      properties:
+        id: { type: "string", format: "uuid" }
+        label: { type: ["string", "null"] }
+        amount_paise: { type: "integer", format: "int64" }
+        offer_paise: { type: ["integer", "null"], format: "int64" }
+    PublicDish:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "descriptions", "portions", "ingredients", "photo", "available", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "prices", "cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"]
+      properties:
+        id: { type: "string", format: "uuid" }
+        names: { $ref: "#/components/schemas/MenuWords" }
+        descriptions: { $ref: "#/components/schemas/MenuWordsOrNull" }
+        portions: { $ref: "#/components/schemas/MenuWordsOrNull" }
+        ingredients: { type: "array", items: { $ref: "#/components/schemas/MenuWords" } }
+        photo: { oneOf: [{ $ref: "#/components/schemas/PublicPicture" }, { type: "null" }] }
+        available: { type: "boolean" }
+        dietary_class: { type: ["string", "null"], enum: ["veg", "non_veg", "egg", null] }
+        jain_friendly: { type: "boolean" }
+        vegan: { type: "boolean" }
+        allergen_state: { type: "string", enum: ["contains", "none_confirmed", "not_provided"] }
+        allergen_codes: { type: "array", items: { type: "string" } }
+        prices: { type: "array", items: { $ref: "#/components/schemas/PublicPrice" } }
+        cook_minutes: { type: ["integer", "null"] }
+        spice_level: { type: ["integer", "null"], minimum: 1 }
+        serves_min: { type: ["integer", "null"] }
+        serves_max: { type: ["integer", "null"] }
+        calories_kcal: { type: ["integer", "null"] }
+        highlight: { type: ["string", "null"], enum: ["bestseller", "top_pick", null] }
+        pairs_with: { type: "array", items: { type: "string", format: "uuid" } }
+    PublicCategory:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "dishes"]
+      properties:
+        id: { type: "string", format: "uuid" }
+        names: { $ref: "#/components/schemas/MenuWords" }
+        dishes: { type: "array", items: { $ref: "#/components/schemas/PublicDish" } }
+    PublicVocabulary:
+      type: "object"
+      additionalProperties: false
+      required: ["dietary", "dietary_attribute", "allergen"]
+      properties:
+        dietary: { type: "object", additionalProperties: { $ref: "#/components/schemas/MenuWords" } }
+        dietary_attribute: { type: "object", additionalProperties: { $ref: "#/components/schemas/MenuWords" } }
+        allergen: { type: "object", additionalProperties: { $ref: "#/components/schemas/MenuWords" } }
+    PublicMenu:
+      type: "object"
+      additionalProperties: false
+      required: ["state", "template", "main_colour", "accent_colour", "effects", "logo", "cover", "google_rating", "google_reviews", "name", "slogan", "description", "languages", "locality", "city", "tax_display", "categories", "price_labels", "words"]
+      properties:
+        state: { type: "string", enum: ["live"] }
+        template: { type: "string", enum: ["ember", "blossom"] }
+        main_colour: { type: "string" }
+        accent_colour: { type: "string" }
+        effects: { type: "boolean" }
+        logo: { oneOf: [{ $ref: "#/components/schemas/PublicPicture" }, { type: "null" }] }
+        cover: { oneOf: [{ $ref: "#/components/schemas/PublicPicture" }, { type: "null" }] }
+        google_rating: { type: "string" }
+        google_reviews: { type: "integer" }
+        name: { $ref: "#/components/schemas/MenuWords" }
+        slogan: { $ref: "#/components/schemas/MenuWordsOrNull" }
+        description: { $ref: "#/components/schemas/MenuWordsOrNull" }
+        languages: { type: "array", items: { type: "string", enum: ["en", "kn", "hi", "ta"] } }
+        locality: { type: ["string", "null"] }
+        city: { type: ["string", "null"] }
+        tax_display: { type: "string", enum: ["inclusive", "exclusive", "not_specified"] }
+        categories: { type: "array", items: { $ref: "#/components/schemas/PublicCategory" } }
+        price_labels: { type: "object", additionalProperties: { $ref: "#/components/schemas/MenuWords" } }
+        words: { $ref: "#/components/schemas/PublicVocabulary" }
+    PublicMenuPaused:
+      type: "object"
+      additionalProperties: false
+      required: ["state", "name"]
+      properties:
+        state: { type: "string", enum: ["paused"] }
+        name: { $ref: "#/components/schemas/MenuWords" }
     PublicTable:
       type: "object"
       additionalProperties: false
@@ -10681,8 +11335,14 @@ components:
     Menu:
       type: object
       additionalProperties: false
-      required: [settings, categories, onboarding]
+      required: [settings, categories, onboarding, live_state]
       properties:
+        live_state:
+          type: string
+          enum: [not_published, going_live, live, paused]
+          description: |
+            Where the live menu stands, as `state` of `…/publications/current`. A Save reaches diners when it is `live`;
+            when it is `paused` they see it once the menu is back.
         onboarding:
           type: string
           enum: [open, waiting, ended]
@@ -11323,6 +11983,155 @@ components:
           type: string
         translations:
           $ref: "#/components/schemas/OnboardingTranslations"
+    PublicationStanding:
+      type: object
+      additionalProperties: false
+      required: [state, published_at, behind, approval_waiting, left_out, left_out_photos, left_out_branding]
+      properties:
+        state:
+          type: string
+          enum: [not_published, going_live, live, paused]
+          description: "`going_live`: published, the public menu is not made yet. `paused`: the restaurant is paused or closed."
+        published_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the menu was first live; null until then.
+        behind:
+          type: boolean
+          description: >-
+            True while the newest version of the menu is not the live one, also while the first public menu is being made;
+            and after a render failed for good, at its last attempt, until one succeeds. That render may have been for a
+            price or a sold-out mark, which make no version.
+        approval_waiting: {type: boolean, description: A menu waits for the restaurant's approval.}
+        left_out:
+          type: array
+          description: The dishes without an approved version, in menu order.
+          items:
+            type: object
+            additionalProperties: false
+            required: [item_id, name]
+            properties:
+              item_id: {type: string, format: uuid}
+              name: {type: string}
+        left_out_photos: {type: integer, minimum: 0, description: Dishes with a photo that waits or was sent back.}
+        left_out_branding: {type: boolean, description: A branding waits or was sent back.}
+    PublicationPreview:
+      type: object
+      additionalProperties: false
+      required: [menu_sha256, menu]
+      properties:
+        menu_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        menu:
+          $ref: "#/components/schemas/MenuPreview"
+    PublicationVersions:
+      type: object
+      additionalProperties: false
+      required: [versions, current, next_before]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicationVersion"
+        current: {type: integer, minimum: 0, description: "The newest version; 0 for a menu that was never published."}
+        next_before:
+          type: [integer, "null"]
+          description: "`before` of the next page; null on the last one."
+    PublicationVersion:
+      type: object
+      additionalProperties: false
+      required: [version_no, kind, published_at, actor_name, by_team, on_request, restored_from, live, changes]
+      properties:
+        version_no: {type: integer, minimum: 1}
+        kind:
+          type: string
+          enum: [first, save, restore]
+        published_at: {type: string, format: date-time}
+        actor_name: {type: string}
+        by_team: {type: boolean, description: Made by the Menuly team.}
+        on_request: {type: boolean, description: Made on a recorded request of the restaurant.}
+        restored_from: {type: [integer, "null"], description: The version a restore went back to.}
+        live: {type: boolean, description: The version the public menu shows.}
+        changes:
+          type: object
+          additionalProperties: false
+          description: How much the version changed.
+          required: [items_added, items_changed, items_removed, photos_changed, categories_added, categories_changed,
+            categories_removed, branding_changed, translations_changed]
+          properties:
+            items_added: {type: integer, minimum: 0}
+            items_changed: {type: integer, minimum: 0}
+            items_removed: {type: integer, minimum: 0}
+            photos_changed: {type: integer, minimum: 0}
+            categories_added: {type: integer, minimum: 0}
+            categories_changed: {type: integer, minimum: 0}
+            categories_removed: {type: integer, minimum: 0}
+            branding_changed: {type: boolean}
+            translations_changed: {type: boolean}
+    PublicationVersionPreview:
+      type: object
+      additionalProperties: false
+      required: [version_no, menu]
+      properties:
+        version_no: {type: integer, minimum: 1}
+        menu:
+          $ref: "#/components/schemas/MenuPreview"
+    Subscription:
+      type: object
+      additionalProperties: false
+      required: [state, trial_ends_on, paid_until, pauses_on, access_ends_on, paused_by_menuly]
+      properties:
+        state:
+          type: string
+          enum: [not_started, trialing, trial_ended, active, grace, lapsed]
+          description: |
+            `not_started` before the first publication; `trialing` and `trial_ended` while nothing is paid; `active` up
+            to the day paid for, then `grace` for 7 days, then `lapsed`.
+        trial_ends_on: {type: [string, "null"], format: date}
+        paid_until: {type: [string, "null"], format: date, description: The last day paid for.}
+        pauses_on:
+          type: [string, "null"]
+          format: date
+          description: When the automatic pause comes, or came.
+        access_ends_on:
+          type: [string, "null"]
+          format: date
+          description: When the restaurant loses its dashboard, once the automatic pause took effect.
+        paused_by_menuly: {type: boolean}
+    PaidUntilRequest:
+      type: object
+      additionalProperties: false
+      required: [paid_until, from]
+      properties:
+        paid_until: {type: string, format: date}
+        from: {type: [string, "null"], format: date, description: The date paid until that was seen.}
+    TrialEndRequest:
+      type: object
+      additionalProperties: false
+      required: [ends_at]
+      properties:
+        ends_at: {type: string, format: date-time}
+    ReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500, description: Internal; the restaurant does not see it.}
+    RestoreRequest:
+      type: object
+      additionalProperties: false
+      required: [current]
+      properties:
+        current: {type: integer, minimum: 1, description: The newest version that was seen.}
+    PublishRequest:
+      type: object
+      additionalProperties: false
+      required: [menu_sha256]
+      properties:
+        menu_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
     OnboardingApproveRequest:
       type: object
       additionalProperties: false
@@ -11821,8 +12630,24 @@ components:
     PriceUpdateResult:
       type: object
       additionalProperties: false
-      required: [version, price_mode, prices]
+      required: [version, price_mode, prices, offers_off, offers_gone]
       properties:
+        offers_off:
+          type: array
+          description: >-
+            The dish, when an approved offer of it that has not ended is not below its price: the price is saved and the
+            offer is not shown to diners until the price rises. Otherwise empty.
+          items:
+            type: string
+            format: uuid
+        offers_gone:
+          type: array
+          description: >-
+            The dish, when the price an approved offer of it that has not ended is on is gone (removed, or price on
+            request): the offer is not shown to diners. Otherwise empty.
+          items:
+            type: string
+            format: uuid
         version:
           type: integer
         price_mode:
@@ -11897,7 +12722,7 @@ components:
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo, branding]
+          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo, branding, restored, contacts]
         subject_type:
           type: string
           enum: [item, category, menu, restaurant, translation]

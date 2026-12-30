@@ -23,28 +23,16 @@ import (
 
 // Job kinds of the review emails (doc 03 §9).
 const (
-	ReviewEmailKind           = "notify.review_email"
 	ChangesRequestedEmailKind = "notify.changes_requested_email"
 	// TranslationChangesEmailKind is the email to a translator after a decision
 	// requested changes.
 	TranslationChangesEmailKind = "notify.translation_changes_email"
 )
 
-// ReviewEmailArgs names the sent review request and the user to email, as the
-// previous release enqueued it. The restaurant is in the args of every email job
-// because the river_job policy tenant_isolation admits a tenant transaction only
-// the jobs of its restaurant.
-type ReviewEmailArgs struct {
-	RestaurantID    uuid.UUID `json:"restaurant_id"`
-	ReviewRequestID uuid.UUID `json:"review_request_id"`
-	UserID          uuid.UUID `json:"user_id"`
-}
-
-// Kind is the River job kind.
-func (ReviewEmailArgs) Kind() string { return ReviewEmailKind }
-
 // ChangesRequestedEmailArgs names the revision sent back and the editor to
-// email.
+// email. The restaurant is in the args of every email job because the river_job
+// policy tenant_isolation admits a tenant transaction only the jobs of its
+// restaurant.
 type ChangesRequestedEmailArgs struct {
 	RestaurantID uuid.UUID `json:"restaurant_id"`
 	RevisionID   uuid.UUID `json:"revision_id"`
@@ -160,22 +148,6 @@ func (m *ReviewMailer) run(ctx context.Context, kind string, user uuid.UUID, p p
 		return jobs.Coded("record_failed", err)
 	}
 	log.InfoContext(ctx, "review email sent", slog.String("template", template))
-	return nil
-}
-
-// ReviewEmailWorker runs notify.review_email, which the previous release
-// enqueued for a request sent to the restaurant. Nothing sends such a request
-// now, so a job still queued ends without an email. The kind stays registered
-// for one release (D-75); the next one removes it.
-type ReviewEmailWorker struct {
-	river.WorkerDefaults[ReviewEmailArgs]
-	ReviewMailer
-}
-
-// Work ends the job.
-func (w *ReviewEmailWorker) Work(ctx context.Context, job *river.Job[ReviewEmailArgs]) error {
-	w.Logger.InfoContext(ctx, "review email skipped", slog.String("kind", ReviewEmailKind),
-		slog.String("user_id", job.Args.UserID.String()), slog.String("reason", "no_longer_sent"))
 	return nil
 }
 

@@ -4,6 +4,338 @@
  */
 
 export interface paths {
+    "/api/restaurants/{rid}/publications/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read where the live menu stands
+         * @description Whether the menu is published, live or paused, whether a change is not live yet, whether a menu waits for approval,
+         *     and what a Publish would leave out: the dishes without an approved version, the dishes with a photo that waits and a
+         *     branding that waits. Publish sets those photos and that branding aside. Needs `dashboard.view`.
+         */
+        get: operations["getCurrentPublication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/publications/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the menu Publish would put live
+         * @description The approved menu as its design draws it, as diners will see it, and `menu_sha256`, which Publish names. Drafts,
+         *     photos and branding that wait are not in it. Pictures are read as those of the branding preview. Needs
+         *     `content.approve`.
+         */
+        get: operations["getPublicationPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the menu
+         * @description Puts the approved menu live for the first time and ends onboarding. Dishes that are not finished stay out; text
+         *     drafts stay drafts, and photos and branding that still wait are set aside. The public menu follows within a minute.
+         *     409 `already_published`; 409 `approval_waiting` while the menu Menuly prepared waits for approval; 409
+         *     `content_changed` when the menu is not the one of `menu_sha256`; 422 `menu_empty` when a diner would see no dish:
+         *     none is approved, or every one is hidden, in a hidden category, or sold out and not shown. Needs `content.approve`.
+         */
+        post: operations["postPublication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/publications/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read where a restaurant's live menu stands
+         * @description As the restaurant's own read. Needs `publishing.rollback`.
+         */
+        get: operations["getAdminCurrentPublication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the versions of a restaurant's live menu
+         * @description Newest first, 20 a page. `current` is the newest version, which a restore names as the one seen. Needs
+         *     `publishing.rollback`.
+         */
+        get: operations["getAdminPublications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/publications/{no}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description A version of the live menu; else 404. */
+                no: components["parameters"]["VersionNo"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read an earlier version as it would look today
+         * @description The version's dishes, categories, translations and branding, with today's prices, sold-out marks, hidden dishes,
+         *     tax display and languages. Its pictures are read as those of the branding preview, also those that are not the
+         *     approved ones any more. Needs `publishing.rollback`.
+         */
+        get: operations["getAdminPublicationVersionPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/publications/{no}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description A version of the live menu; else 404. */
+                no: components["parameters"]["VersionNo"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go back to an earlier version
+         * @description Stores the content of the version again as new approved versions, on the restaurant's recorded request
+         *     (`X-Menuly-Change-Request`), and writes it as a new version of the live menu: dishes with their text, offers,
+         *     details and photos, categories with their names and order, translations and branding. Prices, sold-out marks,
+         *     hidden dishes, tax, languages and the address stay. A dish added since leaves the menu and a deleted one
+         *     returns. The Owner is told. `current` is the newest version that was seen. 409 `change_request_required` and
+         *     `change_request_invalid`; 409 `version_conflict` when the menu has a newer version than `current`; 409
+         *     `already_current` when the menu already reads as the version; 409 `in_open_review` when a request for the
+         *     restaurant's approval was sent meanwhile. Needs `publishing.rollback`.
+         */
+        post: operations["postAdminPublicationRestore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the trial or subscription
+         * @description Where the trial or subscription stands and whether Menuly has paused the menu. Needs `billing.status.view`.
+         */
+        get: operations["getSubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a restaurant's trial or subscription
+         * @description As the restaurant's own read. Needs `billing.records.view`.
+         */
+        get: operations["getAdminSubscription"];
+        /**
+         * Record the date paid until
+         * @description Records that the restaurant is paid up to and including the day of `paid_until`, which opens a paused, closed or
+         *     churned restaurant again. It does not end Menuly's own pause. `from` is the date the team saw, `null` for none.
+         *     409 `not_published`; 409 `version_conflict` when the date changed; 422 `date_too_early` for a day before today or
+         *     before the trial's last day; 422 `date_too_late` for one over 400 days ahead. Needs `billing.records.manage`.
+         */
+        put: operations["putAdminSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/subscription/trial-end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move the end of a test restaurant's trial
+         * @description Moves the end of the trial of a test restaurant, so that the reminders and the pause can be tried in minutes.
+         *     409 `not_published`; 403 `test_restaurant_only` for any other restaurant. Needs `billing.records.manage`.
+         */
+        put: operations["putAdminTrialEnd"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/churn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that a restaurant left Menuly
+         * @description Closes the dashboard and takes the menu off the public address; data is kept (D-31). The sessions of members
+         *     without another open restaurant end. 409 `not_published`; 409 `already_churned`. Needs `billing.records.manage`.
+         */
+        post: operations["postAdminChurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a menu
+         * @description Diners see the paused page and cannot order by phone; the restaurant keeps its dashboard (D-198). The reason is
+         *     internal. 409 `not_published`; 409 `already_paused`; 409 `already_churned`. Needs `menu.pause`.
+         */
+        post: operations["postAdminMenuPause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Menuly's pause
+         * @description Ends Menuly's own pause only: after the trial or subscription ended the menu stays paused. 409 `not_published`;
+         *     409 `not_paused`; 409 `already_churned`. Needs `menu.reactivate`.
+         */
+        post: operations["postAdminMenuResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -922,7 +1254,10 @@ export interface paths {
         get: operations["getAdminRestaurantProfile"];
         /**
          * Replace a restaurant's contact details
-         * @description As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin).
+         * @description As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin). A
+         *     diner reads and orders by these details, so after onboarding the team's save needs the restaurant's recorded
+         *     request (`X-Menuly-Change-Request`, D-144) and the Owner is told; during onboarding it is free, and refused
+         *     while the menu waits for approval.
          */
         put: operations["putAdminRestaurantProfile"];
         post?: never;
@@ -3331,12 +3666,14 @@ export interface paths {
         /**
          * Approve the whole menu
          * @description Approves every waiting version, the English first and then the translations and the waiting photos, confirms the diet
-         *     details of the versions in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+         *     details of the versions in `dietary`, ends onboarding and publishes the menu (tag `publishing`), all or none. Details
+         *     that are not listed stay as they were.
          *     A menu with a waiting photo, or a waiting branding with a new logo or cover, needs `photos_confirmed` (422
          *     `validation`, `photos_confirmed` `required`), and `photos.approve` and `photos.rights.confirm`; a waiting branding
          *     needs `branding.approve` (403 `forbidden_capability`).
          *     409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
-         *     open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
+         *     open; 409 `onboarding_ended`; 409 `menu_empty` when a diner would see no dish. Ticking details needs
+         *     `content.dietary_attributes.set`.
          *     Needs `content.approve`.
          */
         post: operations["postOnboardingApprovalApprove"];
@@ -3393,7 +3730,8 @@ export interface paths {
          *     and every waiting photo, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the
          *     restaurant's assignee.
          *     While it waits the team cannot change the menu (409 `onboarding_approval_open` elsewhere).
-         *     409 `changes_open` when a dish or its photo still has a comment, `onboarding_ended`, `menu_empty`.
+         *     409 `changes_open` when a dish or its photo still has a comment, `onboarding_ended`; 409 `menu_empty` when a diner
+         *     would see no dish: every one is hidden, in a hidden category, or sold out and not shown.
          *     Needs `review.request.send`.
          */
         post: operations["postAdminOnboardingApproval"];
@@ -3834,6 +4172,32 @@ export interface paths {
          * @description `from` is what the caller saw.
          */
         put: operations["putCounterAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/menus/{slug}": {
+        parameters: {
+            query?: {
+                /** @description The language to read besides English. A language the menu does not show gives English only. It is the only query parameter. */
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant's current address. It must be that of the request's host. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The public menu of the restaurant host
+         * @description The live menu in English and one language, or the paused page's state and name. Another restaurant's address, an unknown one and a restaurant without a live menu are the same 404. The ETag covers the menu, the language asked for and whether it is paused. One address may read 600 times a minute (guests share the restaurant's Wi-Fi address).
+         */
+        get: operations["getPublicMenu"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5097,6 +5461,96 @@ export interface components {
             code: string;
             names: components["schemas"]["Names"];
         };
+        /** @description The files {name}-{width}.webp and .jpg under /media/, for each of widths; width and height are those of the widest. */
+        PublicPicture: {
+            name: string;
+            widths: number[];
+            width: number;
+            height: number;
+        };
+        PublicPrice: {
+            /** Format: uuid */
+            id: string;
+            label: string | null;
+            /** Format: int64 */
+            amount_paise: number;
+            /** Format: int64 */
+            offer_paise: number | null;
+        };
+        PublicDish: {
+            /** Format: uuid */
+            id: string;
+            names: components["schemas"]["MenuWords"];
+            descriptions: components["schemas"]["MenuWordsOrNull"];
+            portions: components["schemas"]["MenuWordsOrNull"];
+            ingredients: components["schemas"]["MenuWords"][];
+            photo: components["schemas"]["PublicPicture"] | null;
+            available: boolean;
+            /** @enum {string|null} */
+            dietary_class: "veg" | "non_veg" | "egg" | null;
+            jain_friendly: boolean;
+            vegan: boolean;
+            /** @enum {string} */
+            allergen_state: "contains" | "none_confirmed" | "not_provided";
+            allergen_codes: string[];
+            prices: components["schemas"]["PublicPrice"][];
+            cook_minutes: number | null;
+            spice_level: number | null;
+            serves_min: number | null;
+            serves_max: number | null;
+            calories_kcal: number | null;
+            /** @enum {string|null} */
+            highlight: "bestseller" | "top_pick" | null;
+            pairs_with: string[];
+        };
+        PublicCategory: {
+            /** Format: uuid */
+            id: string;
+            names: components["schemas"]["MenuWords"];
+            dishes: components["schemas"]["PublicDish"][];
+        };
+        PublicVocabulary: {
+            dietary: {
+                [key: string]: components["schemas"]["MenuWords"];
+            };
+            dietary_attribute: {
+                [key: string]: components["schemas"]["MenuWords"];
+            };
+            allergen: {
+                [key: string]: components["schemas"]["MenuWords"];
+            };
+        };
+        PublicMenu: {
+            /** @enum {string} */
+            state: "live";
+            /** @enum {string} */
+            template: "ember" | "blossom";
+            main_colour: string;
+            accent_colour: string;
+            effects: boolean;
+            logo: components["schemas"]["PublicPicture"] | null;
+            cover: components["schemas"]["PublicPicture"] | null;
+            google_rating: string;
+            google_reviews: number;
+            name: components["schemas"]["MenuWords"];
+            slogan: components["schemas"]["MenuWordsOrNull"];
+            description: components["schemas"]["MenuWordsOrNull"];
+            languages: ("en" | "kn" | "hi" | "ta")[];
+            locality: string | null;
+            city: string | null;
+            /** @enum {string} */
+            tax_display: "inclusive" | "exclusive" | "not_specified";
+            categories: components["schemas"]["PublicCategory"][];
+            price_labels: {
+                [key: string]: components["schemas"]["MenuWords"];
+            };
+            words: components["schemas"]["PublicVocabulary"];
+        };
+        PublicMenuPaused: {
+            /** @enum {string} */
+            state: "paused";
+            name: components["schemas"]["MenuWords"];
+        };
         PublicTable: {
             restaurant_name: string;
             table_label: string;
@@ -6011,6 +6465,12 @@ export interface components {
         };
         Menu: {
             /**
+             * @description Where the live menu stands, as `state` of `…/publications/current`. A Save reaches diners when it is `live`;
+             *     when it is `paused` they see it once the menu is back.
+             * @enum {string}
+             */
+            live_state: "not_published" | "going_live" | "live" | "paused";
+            /**
              * @description The team prepares the menu; it waits for the restaurant's approval; or onboarding has ended.
              * @enum {string}
              */
@@ -6374,6 +6834,125 @@ export interface components {
             label: string;
             translations: components["schemas"]["OnboardingTranslations"];
         };
+        PublicationStanding: {
+            /**
+             * @description `going_live`: published, the public menu is not made yet. `paused`: the restaurant is paused or closed.
+             * @enum {string}
+             */
+            state: "not_published" | "going_live" | "live" | "paused";
+            /**
+             * Format: date-time
+             * @description When the menu was first live; null until then.
+             */
+            published_at: string | null;
+            /** @description True while the newest version of the menu is not the live one, also while the first public menu is being made; and after a render failed for good, at its last attempt, until one succeeds. That render may have been for a price or a sold-out mark, which make no version. */
+            behind: boolean;
+            /** @description A menu waits for the restaurant's approval. */
+            approval_waiting: boolean;
+            /** @description The dishes without an approved version, in menu order. */
+            left_out: {
+                /** Format: uuid */
+                item_id: string;
+                name: string;
+            }[];
+            /** @description Dishes with a photo that waits or was sent back. */
+            left_out_photos: number;
+            /** @description A branding waits or was sent back. */
+            left_out_branding: boolean;
+        };
+        PublicationPreview: {
+            menu_sha256: string;
+            menu: components["schemas"]["MenuPreview"];
+        };
+        PublicationVersions: {
+            versions: components["schemas"]["PublicationVersion"][];
+            /** @description The newest version; 0 for a menu that was never published. */
+            current: number;
+            /** @description `before` of the next page; null on the last one. */
+            next_before: number | null;
+        };
+        PublicationVersion: {
+            version_no: number;
+            /** @enum {string} */
+            kind: "first" | "save" | "restore";
+            /** Format: date-time */
+            published_at: string;
+            actor_name: string;
+            /** @description Made by the Menuly team. */
+            by_team: boolean;
+            /** @description Made on a recorded request of the restaurant. */
+            on_request: boolean;
+            /** @description The version a restore went back to. */
+            restored_from: number | null;
+            /** @description The version the public menu shows. */
+            live: boolean;
+            /** @description How much the version changed. */
+            changes: {
+                items_added: number;
+                items_changed: number;
+                items_removed: number;
+                photos_changed: number;
+                categories_added: number;
+                categories_changed: number;
+                categories_removed: number;
+                branding_changed: boolean;
+                translations_changed: boolean;
+            };
+        };
+        PublicationVersionPreview: {
+            version_no: number;
+            menu: components["schemas"]["MenuPreview"];
+        };
+        Subscription: {
+            /**
+             * @description `not_started` before the first publication; `trialing` and `trial_ended` while nothing is paid; `active` up
+             *     to the day paid for, then `grace` for 7 days, then `lapsed`.
+             * @enum {string}
+             */
+            state: "not_started" | "trialing" | "trial_ended" | "active" | "grace" | "lapsed";
+            /** Format: date */
+            trial_ends_on: string | null;
+            /**
+             * Format: date
+             * @description The last day paid for.
+             */
+            paid_until: string | null;
+            /**
+             * Format: date
+             * @description When the automatic pause comes, or came.
+             */
+            pauses_on: string | null;
+            /**
+             * Format: date
+             * @description When the restaurant loses its dashboard, once the automatic pause took effect.
+             */
+            access_ends_on: string | null;
+            paused_by_menuly: boolean;
+        };
+        PaidUntilRequest: {
+            /** Format: date */
+            paid_until: string;
+            /**
+             * Format: date
+             * @description The date paid until that was seen.
+             */
+            from: string | null;
+        };
+        TrialEndRequest: {
+            /** Format: date-time */
+            ends_at: string;
+        };
+        ReasonRequest: {
+            /** @description Internal; the restaurant does not see it. */
+            reason: string;
+        };
+        RestoreRequest: {
+            /** @description The newest version that was seen. */
+            current: number;
+        };
+        PublishRequest: {
+            menu_sha256: string;
+        };
         OnboardingApproveRequest: {
             menu_sha256: string;
             dietary: components["schemas"]["SeenVersion"][];
@@ -6672,6 +7251,10 @@ export interface components {
             version: number;
         };
         PriceUpdateResult: {
+            /** @description The dish, when an approved offer of it that has not ended is not below its price: the price is saved and the offer is not shown to diners until the price rises. Otherwise empty. */
+            offers_off: string[];
+            /** @description The dish, when the price an approved offer of it that has not ended is on is gone (removed, or price on request): the offer is not shown to diners. Otherwise empty. */
+            offers_gone: string[];
             version: number;
             /** @enum {string} */
             price_mode: "listed" | "on_request";
@@ -6711,7 +7294,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo" | "branding";
+            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo" | "branding" | "restored" | "contacts";
             /** @enum {string} */
             subject_type: "item" | "category" | "menu" | "restaurant" | "translation";
             /** Format: uuid */
@@ -6846,6 +7429,68 @@ export interface components {
     };
     responses: {
         /**
+         * @description `already_published`: the menu was published before; `approval_waiting`: the menu Menuly prepared waits for
+         *     approval; `content_changed`: the menu is not the one that was looked at.
+         */
+        PublishConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description `change_request_required` or `change_request_invalid`: the restaurant's recorded request is missing or cannot be
+         *     used; `version_conflict`: the menu has a newer version than the one seen; `already_current`: the menu already
+         *     reads as this version; `in_open_review`: a request for approval was sent meanwhile.
+         */
+        RestoreConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description `not_published`: the menu has never been live; `already_paused`, `not_paused`: Menuly's pause is already as asked
+         *     for; `already_churned`: the restaurant has left already; `version_conflict`: the date paid until changed since
+         *     it was seen.
+         */
+        SubscriptionConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description `date_too_early`: the day is before today or before the last day of the trial; `date_too_late`: it is over 400
+         *     days ahead.
+         */
+        PaidUntilInvalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description `menu_empty`: a diner would see no dish: none is approved, or every one is hidden, in a hidden category, or sold out
+         *     and not shown.
+         */
+        PublishValidationFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
          * @description `validation`: `errors` names the fields. `title` (`title_required`,
          *     `title_invalid`), `assigned_to` (`assignee_invalid`), `revision_ids`
          *     (`revisions_required`, `too_many_revisions`), `revision_ids[i]`
@@ -6880,8 +7525,9 @@ export interface components {
          *     target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
          *     (`TranslationConflict`); the other codes are those of a decision on a revision
          *     (`RevisionConflict`); `onboarding_ended`, `menu_empty`, `changes_open`: a
-         *     menu cannot be sent for approval. `draft_save_again`: a dish is saved
-         *     again before it is sent or approved.
+         *     menu cannot be sent for approval (`onboarding_ended` and `menu_empty`
+         *     also: it cannot be approved). `draft_save_again`: a dish is saved again
+         *     before it is sent or approved.
          */
         ReviewConflict: {
             headers: {
@@ -6983,6 +7629,21 @@ export interface components {
             };
         };
         /**
+         * @description `test_restaurant_only`: only a test restaurant's trial can be moved; `csrf` and `forbidden_capability` as under
+         *     Forbidden.
+         */
+        TrialEndForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "csrf" | "forbidden_capability" | "test_restaurant_only";
+                };
+            };
+        };
+        /**
          * @description `owner_protected`: the Owner's membership is never changed or removed
          *     through this endpoint, by anyone; the other codes are those of
          *     `Forbidden`.
@@ -7056,6 +7717,22 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
                     code?: "version_conflict";
+                };
+            };
+        };
+        /**
+         * @description `version_conflict`: the details changed since they were read; `onboarding_approval_open`: the menu waits for the
+         *     restaurant's approval; `change_request_required` or `change_request_invalid`: the restaurant's recorded request is
+         *     missing or cannot be used.
+         */
+        ProfileConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "version_conflict" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid";
                 };
             };
         };
@@ -7231,6 +7908,8 @@ export interface components {
         PreSessionCSRF: "1";
         /** @description The session's `csrf_token`; the exact `Origin` is also required. */
         SessionCSRF: string;
+        /** @description A version of the live menu; else 404. */
+        VersionNo: string;
         /** @description The photo version ID, the `photo.id` of a dish. */
         PhotoVersionID: string;
         /**
@@ -7249,6 +7928,435 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getCurrentPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationStanding"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPublicationPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postPublication: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Published; the public menu is being made. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PublishConflict"];
+            422: components["responses"]["PublishValidationFailed"];
+        };
+    };
+    getAdminCurrentPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationStanding"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminPublications: {
+        parameters: {
+            query?: {
+                /** @description Only versions with a smaller number; `next_before` of the page before. Else 400. */
+                before?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationVersions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminPublicationVersionPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description A version of the live menu; else 404. */
+                no: components["parameters"]["VersionNo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationVersionPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminPublicationRestore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description A version of the live menu; else 404. */
+                no: components["parameters"]["VersionNo"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Restored; the public menu is being made. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RestoreConflict"];
+        };
+    };
+    getSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminSubscription: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaidUntilRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+            422: components["responses"]["PaidUntilInvalid"];
+        };
+    };
+    putAdminTrialEnd: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialEndRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TrialEndForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+        };
+    };
+    postAdminChurn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminMenuPause: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminMenuResume: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+        };
+    };
     getHealthLive: {
         parameters: {
             query?: never;
@@ -8737,6 +9845,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -8763,7 +9880,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["VersionConflict"];
+            409: components["responses"]["ProfileConflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -13406,6 +14523,44 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    getPublicMenu: {
+        parameters: {
+            query?: {
+                /** @description The language to read besides English. A language the menu does not show gives English only. It is the only query parameter. */
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant's current address. It must be that of the request's host. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The menu, or that it is paused. */
+            200: {
+                headers: {
+                    ETag?: string;
+                    "Cache-Control"?: "public, max-age=30";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicMenu"] | components["schemas"]["PublicMenuPaused"];
+                };
+            };
+            /** @description Unchanged since the ETag in If-None-Match. */
+            304: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["Throttled"];
         };
     };
     getPublicTable: {

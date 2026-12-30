@@ -10,10 +10,12 @@ export const restaurant = {
   "restaurant.load_failed": "The restaurant could not be loaded.",
   "restaurant.home.address": "Public menu address",
   "restaurant.home.status": "Status",
-  "restaurant.home.read_only":
-    "This restaurant's dashboard is read-only. You can look at everything but not change it.",
   "restaurant.status.onboarding": "Being set up",
   "restaurant.status.active": "Active",
   "restaurant.status.paused": "Paused",
   "restaurant.status.churned": "Closed",
+  "restaurant.read_only":
+    "Your menu is paused, and nothing can be changed. Tell Menuly to switch it on again.",
+  "restaurant.read_only_orders":
+    "Your menu is paused. You can finish open orders, but not take new ones. Tell Menuly to switch it on again.",
 };

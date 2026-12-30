@@ -82,6 +82,33 @@ func (q *Queries) CategoryForUpdate(ctx context.Context, arg CategoryForUpdatePa
 	return i, err
 }
 
+const categoryIDs = `-- name: CategoryIDs :many
+
+SELECT id FROM menu_categories WHERE restaurant_id = $1 ORDER BY id
+`
+
+// Going back to an earlier version of the live menu (D-197): every category and
+// dish of the restaurant, the archived ones included.
+func (q *Queries) CategoryIDs(ctx context.Context, restaurantID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, categoryIDs, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countCategoryItems = `-- name: CountCategoryItems :one
 SELECT count(*) FROM menu_items
 WHERE restaurant_id = $1 AND category_id = $2 AND archived_at IS NULL
@@ -279,7 +306,7 @@ const itemForUpdate = `-- name: ItemForUpdate :one
 SELECT id, category_id, sort_order, price_mode, availability, unavailable_display, visibility, approved_revision_id, version
 FROM menu_items
 WHERE restaurant_id = $1 AND id = $2 AND archived_at IS NULL
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type ItemForUpdateParams struct {
@@ -301,6 +328,7 @@ type ItemForUpdateRow struct {
 
 // An unarchived item of the restaurant, locked until the transaction ends. The
 // lock serializes the item's price, availability and draft writes.
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) ItemForUpdate(ctx context.Context, arg ItemForUpdateParams) (ItemForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, itemForUpdate, arg.RestaurantID, arg.ID)
 	var i ItemForUpdateRow
@@ -316,6 +344,30 @@ func (q *Queries) ItemForUpdate(ctx context.Context, arg ItemForUpdateParams) (I
 		&i.Version,
 	)
 	return i, err
+}
+
+const itemIDs = `-- name: ItemIDs :many
+SELECT id FROM menu_items WHERE restaurant_id = $1 ORDER BY id
+`
+
+func (q *Queries) ItemIDs(ctx context.Context, restaurantID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, itemIDs, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listItemPriceEntries = `-- name: ListItemPriceEntries :many
@@ -494,6 +546,90 @@ func (q *Queries) ListMenuPriceEntries(ctx context.Context, restaurantID uuid.UU
 	return items, nil
 }
 
+const lockAllCategories = `-- name: LockAllCategories :many
+SELECT id, name_en, sort_order, (archived_at IS NOT NULL)::bool AS archived
+FROM menu_categories
+WHERE restaurant_id = $1
+ORDER BY id
+FOR NO KEY UPDATE
+`
+
+type LockAllCategoriesRow struct {
+	ID        uuid.UUID
+	NameEn    string
+	SortOrder int32
+	Archived  bool
+}
+
+func (q *Queries) LockAllCategories(ctx context.Context, restaurantID uuid.UUID) ([]LockAllCategoriesRow, error) {
+	rows, err := q.db.Query(ctx, lockAllCategories, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockAllCategoriesRow
+	for rows.Next() {
+		var i LockAllCategoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NameEn,
+			&i.SortOrder,
+			&i.Archived,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockAllItems = `-- name: LockAllItems :many
+SELECT id, category_id, sort_order, (archived_at IS NOT NULL)::bool AS archived,
+       (approved_revision_id IS NOT NULL)::bool AS approved
+FROM menu_items
+WHERE restaurant_id = $1
+ORDER BY id
+FOR NO KEY UPDATE
+`
+
+type LockAllItemsRow struct {
+	ID         uuid.UUID
+	CategoryID uuid.UUID
+	SortOrder  int32
+	Archived   bool
+	Approved   bool
+}
+
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
+func (q *Queries) LockAllItems(ctx context.Context, restaurantID uuid.UUID) ([]LockAllItemsRow, error) {
+	rows, err := q.db.Query(ctx, lockAllItems, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockAllItemsRow
+	for rows.Next() {
+		var i LockAllItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CategoryID,
+			&i.SortOrder,
+			&i.Archived,
+			&i.Approved,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCategoryOrder = `-- name: LockCategoryOrder :many
 SELECT id, sort_order FROM menu_categories
 WHERE restaurant_id = $1 AND menu_id = $2 AND archived_at IS NULL
@@ -549,7 +685,7 @@ const lockItemOrder = `-- name: LockItemOrder :many
 SELECT id, sort_order FROM menu_items
 WHERE restaurant_id = $1 AND category_id = $2 AND archived_at IS NULL
 ORDER BY sort_order, id
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockItemOrderParams struct {
@@ -564,6 +700,7 @@ type LockItemOrderRow struct {
 
 // The unarchived items of a category in order, each locked until the
 // transaction ends.
+// NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 func (q *Queries) LockItemOrder(ctx context.Context, arg LockItemOrderParams) ([]LockItemOrderRow, error) {
 	rows, err := q.db.Query(ctx, lockItemOrder, arg.RestaurantID, arg.CategoryID)
 	if err != nil {
@@ -855,6 +992,56 @@ type SetItemVisibilityParams struct {
 func (q *Queries) SetItemVisibility(ctx context.Context, arg SetItemVisibilityParams) error {
 	_, err := q.db.Exec(ctx, setItemVisibility,
 		arg.Visibility,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const unarchiveCategory = `-- name: UnarchiveCategory :exec
+UPDATE menu_categories
+SET archived_at = NULL, name_en = $1, sort_order = $2, updated_at = $3, version = version + 1
+WHERE restaurant_id = $4 AND id = $5
+`
+
+type UnarchiveCategoryParams struct {
+	NameEn       string
+	SortOrder    int32
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) UnarchiveCategory(ctx context.Context, arg UnarchiveCategoryParams) error {
+	_, err := q.db.Exec(ctx, unarchiveCategory,
+		arg.NameEn,
+		arg.SortOrder,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const unarchiveItem = `-- name: UnarchiveItem :exec
+UPDATE menu_items
+SET archived_at = NULL, category_id = $1, sort_order = $2, updated_at = $3, version = version + 1
+WHERE restaurant_id = $4 AND id = $5
+`
+
+type UnarchiveItemParams struct {
+	CategoryID   uuid.UUID
+	SortOrder    int32
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) UnarchiveItem(ctx context.Context, arg UnarchiveItemParams) error {
+	_, err := q.db.Exec(ctx, unarchiveItem,
+		arg.CategoryID,
+		arg.SortOrder,
 		arg.Now,
 		arg.RestaurantID,
 		arg.ID,

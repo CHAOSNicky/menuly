@@ -776,6 +776,17 @@ func approveRow(ctx context.Context, tx pgx.Tx, row store.Translation, in Approv
 	if err := q.MarkApproved(ctx, store.MarkApprovedParams{RestaurantID: rid, ID: row.ID, Approver: nullID(&in.Approver), Now: stamp(now)}); err != nil {
 		return uuid.Nil, fmt.Errorf("approve the translation: %w", err)
 	}
+	id, err := recordApproval(ctx, tx, row, in, now)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, record(ctx, tx, "translation.state_changed", row, row.State, StateApproved)
+}
+
+// recordApproval inserts the approval of row and records approval.recorded. It
+// returns the approval's ID.
+func recordApproval(ctx context.Context, tx pgx.Tx, row store.Translation, in ApproveInput, now time.Time) (uuid.UUID, error) {
+	q, rid := store.New(tx), row.RestaurantID
 	target := targetType(row.SubjectType)
 	id := ids.New()
 	p := store.InsertTranslationApprovalParams{ID: id, RestaurantID: rid, TargetType: target, TargetID: row.ID, TargetContentSha256: row.ContentSha256,
@@ -810,7 +821,7 @@ func approveRow(ctx context.Context, tx pgx.Tx, row store.Translation, in Approv
 	if in.Event != nil {
 		*in.Event = event
 	}
-	return id, record(ctx, tx, "translation.state_changed", row, row.State, StateApproved)
+	return id, nil
 }
 
 // targetType is the type of an approval or review target of a translation.

@@ -2,6 +2,7 @@ import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library
 import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
+import { en } from "@menuly/i18n/en";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import { PriceEditor } from "./PriceEditor";
 import type { PriceValue } from "./PriceEditor";
@@ -16,8 +17,9 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-const ok: Outcome = { ok: true, status: 200, code: undefined, errors: undefined, data: undefined };
-const fail = (status: number, code?: string, errors?: Record<string, string>): Outcome => ({
+type Saved = Outcome<{ offers_off: string[]; offers_gone: string[] }>;
+const ok: Saved = { ok: true, status: 200, code: undefined, errors: undefined, data: undefined };
+const fail = (status: number, code?: string, errors?: Record<string, string>): Saved => ({
   ok: false,
   status,
   code,
@@ -30,13 +32,19 @@ const full = { id: "e2", label_code: "full", label_custom: null, amount_paise: 1
 
 function editor(
   value: PriceValue,
-  onSave: (body: unknown) => Promise<Outcome>,
+  onSave: (body: unknown) => Promise<Saved>,
   onConflict?: () => void,
 ) {
   const { client } = scripted({ "GET /api/auth/session": session(OWNER_CAPS) });
   return renderAt(
     <AuthGate app="restaurant" client={client}>
-      <PriceEditor value={value} onSave={onSave} {...(onConflict ? { onConflict } : {})} />
+      <PriceEditor
+        value={value}
+        dish="Filter Coffee"
+        liveState="not_published"
+        onSave={onSave}
+        {...(onConflict ? { onConflict } : {})}
+      />
     </AuthGate>,
     "/",
   );
@@ -48,6 +56,17 @@ const one: PriceValue = {
 };
 
 describe("price editor", () => {
+  it("says that a saved price removed an offer", async () => {
+    editor(one, () => Promise.resolve({ ...ok, data: { offers_off: [], offers_gone: ["e1"] } }));
+    fireEvent.change(await screen.findByLabelText("Amount in rupees for price 1"), {
+      target: { value: "20" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
+    expect(
+      await screen.findByText(en["save.offer_removed"].replace("{dish}", "Filter Coffee")),
+    ).toBeDefined();
+  });
+
   it("price editor enforces 1–6 entries and labels with two or more", async () => {
     const onSave = vi.fn(() => Promise.resolve(ok));
     editor(one, onSave);
@@ -170,7 +189,12 @@ describe("price editor", () => {
           <button type="button" onClick={() => setValue(stored)}>
             Reload
           </button>
-          <PriceEditor value={value} onSave={() => Promise.resolve(ok)} />
+          <PriceEditor
+            value={value}
+            dish="Filter Coffee"
+            liveState="not_published"
+            onSave={() => Promise.resolve(ok)}
+          />
         </>
       );
     }

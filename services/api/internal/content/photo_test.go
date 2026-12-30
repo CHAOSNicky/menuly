@@ -1239,12 +1239,12 @@ func TestApprovedPhotoRuleUnderConcurrentSupersede(t *testing.T) {
 }
 
 // TestPhotoTablesGrants: the API writes the photo versions and only reads the
-// small pictures; the worker writes the small pictures and has no part in the
-// versions.
+// small pictures; the worker writes the small pictures and only reads the
+// versions, to make the public menu (migration 00059).
 func TestPhotoTablesGrants(t *testing.T) {
 	f := newApFx(t)
 	for table, roles := range map[string]map[string]string{ // role -> privileges held, and no others
-		"photo_versions":   {"app_tenant": "SELECT INSERT UPDATE", "app_platform": "", "app_readonly": "SELECT", "app_public": ""},
+		"photo_versions":   {"app_tenant": "SELECT INSERT UPDATE", "app_platform": "SELECT", "app_readonly": "SELECT", "app_public": ""},
 		"media_renditions": {"app_tenant": "SELECT", "app_platform": "SELECT INSERT", "app_readonly": "SELECT", "app_public": ""},
 	} {
 		for role, held := range roles {

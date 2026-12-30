@@ -85,10 +85,11 @@ ORDER BY e.item_id, e.sort_order;
 -- name: ItemForUpdate :one
 -- An unarchived item of the restaurant, locked until the transaction ends. The
 -- lock serializes the item's price, availability and draft writes.
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT id, category_id, sort_order, price_mode, availability, unavailable_display, visibility, approved_revision_id, version
 FROM menu_items
 WHERE restaurant_id = @restaurant_id AND id = @id AND archived_at IS NULL
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: NextItemOrder :one
 SELECT (coalesce(max(sort_order), 0) + 1)::int AS sort_order
@@ -112,10 +113,11 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 -- name: LockItemOrder :many
 -- The unarchived items of a category in order, each locked until the
 -- transaction ends.
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT id, sort_order FROM menu_items
 WHERE restaurant_id = @restaurant_id AND category_id = @category_id AND archived_at IS NULL
 ORDER BY sort_order, id
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: SetItemOrder :exec
 -- A new position does not change the item's version: that version guards the
@@ -169,3 +171,38 @@ ORDER BY i.sort_order, i.id;
 -- name: PairableItems :many
 SELECT id, (archived_at IS NOT NULL)::boolean AS archived FROM menu_items
 WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- Going back to an earlier version of the live menu (D-197): every category and
+-- dish of the restaurant, the archived ones included.
+
+-- name: CategoryIDs :many
+SELECT id FROM menu_categories WHERE restaurant_id = @restaurant_id ORDER BY id;
+
+-- name: ItemIDs :many
+SELECT id FROM menu_items WHERE restaurant_id = @restaurant_id ORDER BY id;
+
+-- name: LockAllCategories :many
+SELECT id, name_en, sort_order, (archived_at IS NOT NULL)::bool AS archived
+FROM menu_categories
+WHERE restaurant_id = @restaurant_id
+ORDER BY id
+FOR NO KEY UPDATE;
+
+-- name: LockAllItems :many
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
+SELECT id, category_id, sort_order, (archived_at IS NOT NULL)::bool AS archived,
+       (approved_revision_id IS NOT NULL)::bool AS approved
+FROM menu_items
+WHERE restaurant_id = @restaurant_id
+ORDER BY id
+FOR NO KEY UPDATE;
+
+-- name: UnarchiveCategory :exec
+UPDATE menu_categories
+SET archived_at = NULL, name_en = @name_en, sort_order = @sort_order, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: UnarchiveItem :exec
+UPDATE menu_items
+SET archived_at = NULL, category_id = @category_id, sort_order = @sort_order, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;

@@ -115,6 +115,12 @@ func TestRoutesRefuseIncompleteRules(t *testing.T) {
 		{"internal rule in the app group", m, "GET", "/api/admin/x", authz.Rule{Access: authz.Internal, Capability: authz.AuditView}},
 		{"session without reason", m, "POST", "/api/auth/x", authz.Rule{Access: authz.Session}},
 		{"session rule without a middleware", nil, "GET", "/api/x", authz.Rule{Access: authz.Session, Reason: "x"}},
+		{"while read-only on a GET", m, "GET", "/api/restaurants/{rid}",
+			authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView, WhileReadOnly: true}},
+		{"while read-only on the team's route", admin, "POST", "/api/admin/restaurants/{rid}/x",
+			authz.Rule{Access: authz.InternalRestaurant, Capability: authz.MenuPause, WhileReadOnly: true}},
+		{"while read-only on a public rule", m, "POST", "/api/auth/x",
+			authz.Rule{Access: authz.Public, Reason: "x", WhileReadOnly: true}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			defer func() {
@@ -153,5 +159,31 @@ func TestRulesAreKeyedByMethodAndPattern(t *testing.T) {
 	}
 	if s := fmt.Sprint(authz.InternalRestaurant); !strings.Contains(strings.ToLower(s), "internal") {
 		t.Errorf("Access String = %q", s)
+	}
+}
+
+// The rule of a public menu takes a GET with {slug} in the pattern, on the
+// table of restaurant hosts only.
+func TestPublicMenuRuleRefusals(t *testing.T) {
+	rule := authz.Rule{Access: authz.PublicMenu, Reason: "a test"}
+	for _, c := range []struct {
+		name, method, pattern string
+		routes                *authz.Routes
+		rule                  authz.Rule
+	}{
+		{"an unsafe method", http.MethodPost, "/api/public/menus/{slug}", authz.NewDinerRoutes(authz.DinerConfig{}), rule},
+		{"no slug in the pattern", http.MethodGet, "/api/public/menus", authz.NewDinerRoutes(authz.DinerConfig{}), rule},
+		{"no reason", http.MethodGet, "/api/public/menus/{slug}", authz.NewDinerRoutes(authz.DinerConfig{}),
+			authz.Rule{Access: authz.PublicMenu}},
+		{"another table", http.MethodGet, "/api/public/menus/{slug}", authz.NewRoutes(nil), rule},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("declared")
+				}
+			}()
+			c.routes.Handle(c.method, c.pattern, c.rule, ok200)
+		})
 	}
 }

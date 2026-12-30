@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -45,7 +46,7 @@ func DinerFrom(ctx context.Context) (DinerCaller, bool) {
 }
 
 // NewDinerRoutes returns the route table of restaurant hosts; it takes Diner
-// rules only.
+// and PublicMenu rules only.
 func NewDinerRoutes(cfg DinerConfig) *Routes {
 	return &Routes{diner: &cfg, rules: map[string]Rule{}}
 }
@@ -75,6 +76,21 @@ func (c *DinerConfig) wrap(next http.Handler) http.Handler {
 		ctx = audit.WithActor(ctx, audit.Actor{Kind: "customer"})
 		ctx = audit.WithSource(ctx, "public")
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// publicMenu lets anyone read the public menu of the host's restaurant: the
+// slug of the path must be the host's, and every refusal is the same 404. The
+// handler sets the caching of what it answers.
+func (c *DinerConfig) publicMenu(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		slug, ok := httpx.RestaurantSlug(r.Host, c.Domain)
+		if !ok || slug != chi.URLParam(r, "slug") {
+			fail(w, r, errNotFound)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(audit.WithSource(r.Context(), "public")))
 	})
 }
 

@@ -44,6 +44,8 @@ const (
 	KindDietary      Kind = "dietary"
 	KindPhoto        Kind = "photo"
 	KindBranding     Kind = "branding"
+	KindRestored     Kind = "restored" // back to an earlier version of the live menu (D-197)
+	KindContacts     Kind = "contacts" // the address, phone numbers, email and maps link
 )
 
 // Actor is who makes a change of the menu.
@@ -81,6 +83,14 @@ type Pass struct {
 	Ended   bool       // onboarding has ended
 	Request *uuid.UUID // the request the change is made on
 	asked   *bool      // the email was asked for in this transaction; nil: ask each time
+	quiet   bool       // Tell records nothing
+}
+
+// Quiet is p for the writes of one larger change that is told as a whole: the
+// gate's answer stands, and Tell records nothing.
+func (p Pass) Quiet() Pass {
+	p.quiet = true
+	return p
 }
 
 var (
@@ -151,6 +161,16 @@ func Gate(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, op Op, now tim
 	return pass, nil
 }
 
+// Hold locks the restaurant row, as Gate does for a change that does not write
+// it, for a change that needs no gate: the restaurant comes first in the lock
+// order, and the publish lock last.
+func Hold(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
+	if _, err := store.New(tx).OnboardingStateShared(ctx, rid); err != nil {
+		return fmt.Errorf("lock restaurant: %w", err)
+	}
+	return nil
+}
+
 // Where the restaurant's onboarding stands, as the menu read gives it.
 const (
 	OnboardingOpen    = "open"    // the team prepares the menu
@@ -174,8 +194,9 @@ func State(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (string, error) {
 }
 
 // Ended reports whether onboarding has ended for rid: the menu was approved, or
-// the restaurant is past that status (doc 06 §1.1). Publishing replaces this
-// rule with the first publication.
+// the restaurant is past that status (doc 06 §1.1). Both ways to the first
+// publication set onboarding_approved_at: the approval of the whole menu and
+// the restaurant's own Publish.
 func Ended(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (bool, error) {
 	row, err := store.New(tx).OnboardingState(ctx, rid)
 	if err != nil {
@@ -208,7 +229,7 @@ type Detail struct {
 // Nothing is recorded for a restaurant actor, or before onboarding ended; a
 // diet confirmation the team recorded is told always (D-117).
 func (p Pass) Tell(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, c Change, now time.Time) error {
-	if !a.Internal || (!p.Ended && c.Kind != KindDietary) {
+	if p.quiet || !a.Internal || (!p.Ended && c.Kind != KindDietary) {
 		return nil
 	}
 	detail, err := json.Marshal(c.Detail)

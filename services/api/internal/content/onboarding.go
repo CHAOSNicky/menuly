@@ -28,6 +28,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/branding"
 	"github.com/chaosnicky/menuly/services/api/internal/content/store"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
@@ -47,7 +48,7 @@ const onboardingTitle = "Menu approval"
 
 var (
 	errOnboardingEnded = apperr.New(apperr.Conflict, "onboarding_ended", "The restaurant has already approved its menu.")
-	errMenuEmpty       = apperr.New(apperr.Conflict, "menu_empty", "The menu has no dish to approve.")
+	errMenuEmpty       = apperr.New(apperr.Conflict, "menu_empty", "A diner would see no dish on this menu.")
 	errChangesOpen     = apperr.New(apperr.Conflict, "changes_open", "A dish still has a comment from the restaurant. Correct it first.")
 )
 
@@ -435,7 +436,10 @@ func hashedTranslations(list []MenuTranslation) []hashedTranslation {
 // the categories, the dishes in order with prices, visibility, availability and
 // content, the restaurant's sold-out default and tax display, the picked
 // languages, the translations, the photos and the branding. An approval names
-// it, so it is never given to a menu the person did not see.
+// it, so it is never given to a menu the person did not see. It leaves out
+// whether a dish's diet and allergen details are confirmed, since the approval
+// shows them either way and takes the ticks itself. A Publish, whose preview
+// shows confirmed details only, names PublishHash.
 func MenuHash(m MenuForApproval) [32]byte {
 	cats := make([]hashedCategory, len(m.Categories))
 	for i, c := range m.Categories {
@@ -473,6 +477,24 @@ func MenuHash(m MenuForApproval) [32]byte {
 		panic(fmt.Sprintf("content: encode the menu: %v", err)) // strings, numbers and UUIDs always encode
 	}
 	return sha256.Sum256(b)
+}
+
+// PublishHash is the hash a Publish names: MenuHash and the dishes whose diet
+// and allergen details are confirmed, which decides what the preview shows.
+func PublishHash(m MenuForApproval) [32]byte {
+	menu := MenuHash(m)
+	h := sha256.New()
+	h.Write(menu[:])
+	for _, c := range m.Categories {
+		for _, d := range c.Dishes {
+			if d.Confirmation != nil {
+				h.Write(d.ID[:])
+			}
+		}
+	}
+	var out [32]byte
+	h.Sum(out[:0])
+	return out
 }
 
 // lockMenu locks the menu, the categories and the items of the restaurant.
@@ -563,7 +585,7 @@ func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, assignee 
 	if read.commented {
 		return none, errChangesOpen
 	}
-	if !slices.ContainsFunc(read.menu.Categories, func(c MenuCategory) bool { return len(c.Dishes) > 0 }) {
+	if NothingToShow(read.menu) {
 		return none, errMenuEmpty
 	}
 
@@ -781,9 +803,10 @@ func CurrentOnboarding(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*MenuForA
 // of onboarding, all or none. A menu that changed since is 409 content_changed.
 // Details that were not ticked stay as they were. A menu with waiting photos
 // needs the photo tick (photos; 422 photos_confirmed) from a person who may
-// approve photos and confirm their rights (D-183).
+// approve photos and confirm their rights (D-183). The approved menu goes live
+// through live, as the first publication.
 func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, menu [32]byte, dietary []Seen, photos bool,
-	now time.Time,
+	live livemenu.Hook, now time.Time,
 ) error {
 	d, err := lockDecision(ctx, tx, rid, id)
 	if err != nil {
@@ -791,6 +814,10 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 	}
 	if MenuHash(d.read.menu) != menu {
 		return errContentChanged
+	}
+	// Dishes can be hidden or sold out while the approval waits.
+	if NothingToShow(d.read.menu) {
+		return errMenuEmpty
 	}
 	hasDietary, err := tenancy.ActiveMemberWith(ctx, tx, rid, by, authz.ContentDietaryAttributesSet)
 	if err != nil {
@@ -882,9 +909,6 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 	if err := approveWaitingPhotos(ctx, tx, rid, id, by, pictured, now); err != nil {
 		return err
 	}
-	if err := removeLeftPhotos(ctx, tx, rid); err != nil {
-		return err
-	}
 	for chunk := range slices.Chunk(dietary, MaxConfirmations) {
 		if _, err := ConfirmDietary(ctx, tx, rid, chunk, Confirmation{By: by, At: now, Via: ViaApp}, now); err != nil {
 			return err
@@ -893,13 +917,18 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 	if err := d.close(ctx, tx, rid, now); err != nil {
 		return err
 	}
-	q := store.New(tx)
-	if err := q.EndOnboarding(ctx, store.EndOnboardingParams{ID: rid, Now: ts(now), ApprovedBy: uuid.NullUUID{UUID: by, Valid: true}}); err != nil {
-		return fmt.Errorf("end onboarding: %w", err)
+	if err := EndOnboarding(ctx, tx, rid, by, now); err != nil {
+		return err
 	}
-	return recordRequestEvent(ctx, tx, rid, id, "onboarding.approved", map[string]any{"revision_count": len(waiting),
-		"translation_count": len(translated), "dietary_confirmed_count": len(dietary), "seconds_since_sent": sinceSent(d.req.SentAt, now),
-		"photo_count": len(pictured), "branding_count": count(look)})
+	event, err := audit.Record(ctx, tx, audit.Event{Name: "onboarding.approved", RestaurantID: rid, TargetType: "review_request",
+		TargetID: id, Payload: map[string]any{"revision_count": len(waiting), "translation_count": len(translated),
+			"dietary_confirmed_count": len(dietary), "seconds_since_sent": sinceSent(d.req.SentAt, now),
+			"photo_count": len(pictured), "branding_count": count(look)}})
+	if err != nil {
+		return err
+	}
+	// The approval is the first publication (D-143): last, as it takes the publish lock.
+	return live.Changed(ctx, tx, rid, livemenu.Change{Kind: livemenu.KindFirst, Actor: teamchange.Actor{UserID: by}, EventID: event}, now)
 }
 
 func sinceSent(sent pgtype.Timestamptz, now time.Time) int64 {

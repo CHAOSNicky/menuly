@@ -1,6 +1,10 @@
 export { Menu } from "./Menu";
+export { dietWords, dishView } from "./apiDish";
+export type { ApiDish } from "./apiDish";
 export { palette, contrast, mainColourReads } from "./colours";
 export { fixture } from "./fixture";
+export { fromDocument } from "./fromDocument";
+export type { PublicMenu } from "./fromDocument";
 export type {
   CategoryView,
   DishView,

@@ -1,6 +1,7 @@
 import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
+import { ReadOnlyContext } from "@menuly/dashboard-shell";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { en } from "@menuly/i18n/en";
@@ -77,7 +78,12 @@ function uploads(prefix: string): Routes {
 
 function show(
   routes: Routes = {},
-  props: { caps?: string[]; api?: "restaurant" | "admin"; menuBody?: unknown } = {},
+  props: {
+    caps?: string[];
+    api?: "restaurant" | "admin";
+    menuBody?: unknown;
+    readOnly?: boolean;
+  } = {},
 ) {
   const api = props.api ?? "restaurant";
   const prefix = api === "admin" ? adminBase : base;
@@ -91,7 +97,9 @@ function show(
   renderAt(
     <AuthGate app={api === "admin" ? "admin" : "restaurant"} client={client}>
       <a href="/elsewhere">Elsewhere</a>
-      <PhotosScreen api={api} rid={rid} />
+      <ReadOnlyContext.Provider value={props.readOnly ?? false}>
+        <PhotosScreen api={api} rid={rid} />
+      </ReadOnlyContext.Provider>
     </AuthGate>,
     "/",
     "en",
@@ -119,6 +127,16 @@ const posted = (seen: { method: string; path: string; body: unknown }[], path: s
   seen.filter((r) => r.method === "POST" && r.path === path).map((r) => r.body);
 
 describe("the Photos page", () => {
+  it("a read-only restaurant gets no upload control and no refusal", async () => {
+    const seen = show({}, { readOnly: true });
+    await screen.findByRole("heading", { name: en["photo.page.title"] });
+    await waitFor(() => expect(seen.some((s) => s.path === `${base}/menu`)).toBe(true));
+    await waitFor(() => expect(screen.queryByText(en["common.loading"])).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(inputs()).toHaveLength(0);
+  });
+
   it("uploads ten files at most three at a time", async () => {
     const release: (() => void)[] = [];
     let now = 0;
@@ -237,6 +255,36 @@ describe("the Photos page", () => {
     fireEvent.change(single(), { target: { files: [file("cup.jpg")] } });
     expect(dishOf("cup.jpg").value).toBe(item.coffee);
     await waitFor(() => expect(document.activeElement).toBe(dishOf("cup.jpg")));
+  });
+
+  it("on a live menu says that diners see the photos within a minute", async () => {
+    show({
+      [`GET ${base}/menu`]: {
+        body: { ...withPhotos({}), onboarding: "ended", live_state: "live" },
+      },
+      [`POST ${base}/photos`]: { status: 204 },
+    });
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    tick();
+    fireEvent.click(save());
+    expect(await screen.findByText(en["save.live"])).toBeDefined();
+  });
+
+  it("on a paused restaurant says that diners see the photos when the menu is back", async () => {
+    show({
+      [`GET ${base}/menu`]: {
+        body: { ...withPhotos({}), onboarding: "ended", live_state: "paused" },
+      },
+      [`POST ${base}/photos`]: { status: 204 },
+    });
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    tick();
+    fireEvent.click(save());
+    expect(await screen.findByText("Saved. Diners see it when the menu is back.")).toBeDefined();
   });
 
   it("saves every photo at once, shows the new pictures and empties New", async () => {

@@ -6,6 +6,26 @@ import (
 	"slices"
 )
 
+// diffCountsSchema is the diff_counts of the publication events: how much of
+// the live menu a version changes, or would.
+const diffCountsSchema = `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items_added", "items_changed", "items_removed", "photos_changed", "categories_added",
+    "categories_changed", "categories_removed", "branding_changed", "translations_changed"],
+  "properties": {
+    "items_added": {"type": "integer", "minimum": 0},
+    "items_changed": {"type": "integer", "minimum": 0},
+    "items_removed": {"type": "integer", "minimum": 0},
+    "photos_changed": {"type": "integer", "minimum": 0},
+    "categories_added": {"type": "integer", "minimum": 0},
+    "categories_changed": {"type": "integer", "minimum": 0},
+    "categories_removed": {"type": "integer", "minimum": 0},
+    "branding_changed": {"type": "boolean"},
+    "translations_changed": {"type": "boolean"}
+  }
+}`
+
 // definitions lists every registered event. Schemas are closed objects:
 // a field that is not declared here cannot reach the audit log (doc 09 §4.1).
 var definitions = []Definition{
@@ -158,7 +178,7 @@ var definitions = []Definition{
   "required": ["template", "provider_message_id"],
   "properties": {
     "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested", "translation_changes_requested",
-      "menu_approval", "menu_sent_back", "team_changes"]},
+      "menu_approval", "menu_sent_back", "team_changes", "owner_notice"]},
     "provider_message_id": {"type": "string", "minLength": 1, "maxLength": 256}
   }
 }`,
@@ -516,6 +536,19 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// An archived category came back with an earlier version of the live menu
+		// (D-197).
+		Name: "category.restored", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {"type": "array", "maxItems": 0}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.5: the categories were put in a new order; moved_count is
 		// the number of categories whose position changed. The target is the menu.
 		Name: "category.reordered", Class: ClassAudit, Version: 1,
@@ -598,6 +631,12 @@ var definitions = []Definition{
 	{
 		// doc 09 §4.5: an item was archived (FR-4.13).
 		Name: "item.archived", Class: ClassAudit, Version: 1,
+		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
+	},
+	{
+		// An archived item came back with an earlier version of the live menu
+		// (D-197).
+		Name: "item.restored", Class: ClassAudit, Version: 1,
 		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
 	},
 	{
@@ -1260,12 +1299,164 @@ var definitions = []Definition{
 		"table_id": ` + uuidSchema + `, "line_count": {"type": "integer", "minimum": 1}, "total_paise": {"type": "integer", "minimum": 1}}}`},
 	ordered("table_phone.main_changed", `{"table_id": `+uuidSchema+`}`),
 	ordered("order_line.cancelled", `{"order_id": `+uuidSchema+`, "reason_code": {"enum": ["sold_out", "ordered_by_mistake", "changed_mind", "other", "no_pin", "refused", "turned_away", "ordering_off"]}}`),
+	{
+		// doc 09 §4.7: the menu a first publication would put live was looked at.
+		Name: "publication.preview_generated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["diff_counts"],
+  "properties": {
+    "diff_counts": ` + diffCountsSchema + `
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: a new version of the live menu. diff_counts counts what
+		// it changed; no text of the menu.
+		Name: "publication.activated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version_no", "kind", "published_by", "restored_from", "change_request_id", "items_in_baseline", "diff_counts"],
+  "properties": {
+    "version_no": {"type": "integer", "minimum": 1},
+    "kind": {"enum": ["first", "save", "restore"]},
+    "published_by": {"type": "string", "format": "uuid"},
+    "restored_from": {"type": ["integer", "null"], "minimum": 1},
+    "change_request_id": {"type": ["string", "null"], "format": "uuid"},
+    "items_in_baseline": {"type": "integer", "minimum": 0},
+    "diff_counts": ` + diffCountsSchema + `
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: the worker made a new public menu. lag_ms counts from the
+		// change that asked, source_event_id, whose row names the person (PB-8).
+		Name: "public_snapshot.rendered", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version_no", "trigger", "snapshot_sha256", "snapshot_bytes", "public_item_count", "build_ms", "lag_ms",
+    "source_event_id"],
+  "properties": {
+    "version_no": {"type": "integer", "minimum": 1},
+    "trigger": {"enum": ["publish", "change", "restore", "scheduled"]},
+    "snapshot_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "snapshot_bytes": {"type": "integer", "minimum": 1},
+    "public_item_count": {"type": "integer", "minimum": 0},
+    "build_ms": {"type": "integer", "minimum": 0},
+    "lag_ms": {"type": ["integer", "null"], "minimum": 0},
+    "source_event_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: the public menu would be the same as the live one.
+		Name: "public_snapshot.skipped_no_change", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["snapshot_sha256", "source_event_id"],
+  "properties": {
+    "snapshot_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "source_event_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: one attempt at a public menu failed; the live one stays.
+		// Also logged, with restaurant_id, for the menu-consistency alert.
+		Name: "publication.failed", Class: ClassAudit, AlsoLogged: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["stage", "error_code", "attempt"],
+  "properties": {
+    "version_no": {"type": ["integer", "null"], "minimum": 1},
+    "stage": {"enum": ["copy_images", "build", "validate", "write"]},
+    "error_code": {"type": "string", "maxLength": 100},
+    "attempt": {"type": "integer", "minimum": 1},
+    "restaurant_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: an offer of a dish of the live menu started or ended.
+		Name: "offer.window_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["item_id", "change"],
+  "properties": {
+    "item_id": ` + uuidSchema + `,
+    "change": {"enum": ["started", "expired"]}
+  }
+}`,
+	},
+	publicFiles("media.renditions_released"),
+	publicFiles("media.renditions_removed"),
+	{
+		// doc 09 §4.7: a pause began. by says which: Menuly's own, with its
+		// internal reason, or the end of the trial or subscription.
+		Name: "menu.paused", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["by"],
+  "properties": {
+    "by": {"enum": ["menuly", "trial", "subscription"]},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: that pause ended. The menu is live again only when no
+		// other one is left.
+		Name: "menu.resumed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["by"],
+  "properties": {"by": {"enum": ["menuly", "trial", "subscription"]}}
+}`,
+	},
+	ordered("trial.started", `{"first_published_at": {"type": "string", "format": "date-time"},
+		"trial_days": {"type": "integer", "minimum": 1}, "trial_ends_at": {"type": "string", "format": "date-time"}}`),
+	ordered("trial.end_moved", `{"ends_at": {"type": "string", "format": "date-time"}}`),
+	// doc 09 §4.7: the trial's end paused the menu.
+	ordered("trial.expired", `{"trial_ends_at": {"type": "string", "format": "date-time"},
+		"recovery_ends_at": {"type": "string", "format": "date-time"}}`),
+	ordered("trial.recovery_period_ended", `{"recovery_ends_at": {"type": "string", "format": "date-time"},
+		"subscription_state": {"enum": ["trialing", "trial_ended", "active", "grace", "lapsed"]},
+		"sessions_revoked": {"type": "integer", "minimum": 0}}`),
+	ordered("trial.reminder_sent", `{"days_before_end": {"enum": [7, 3, 1]}, "channel": {"const": "email"}}`),
+	ordered("subscription.grace_started", `{"grace_ends_at": {"type": "string", "format": "date-time"}}`),
+	ordered("subscription.grace_ended", `{"grace_ends_at": {"type": "string", "format": "date-time"}}`),
+	ordered("subscription.recorded", `{"paid_until": {"type": "string", "format": "date"}}`),
+	ordered("restaurant.churned", `{"reason": {"type": "string", "minLength": 1, "maxLength": 500}}`),
+	{
+		// doc 09 §4.7: a recorded payment brought back a restaurant that had left.
+		Name: "restaurant.reactivated", Class: ClassAudit, Version: 1,
+		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
+	},
+}
+
+// publicFiles is an event of doc 09 §4.7 about the public files of pictures: how
+// many were made or removed.
+func publicFiles(name string) Definition {
+	return Definition{Name: name, Class: ClassAudit, Version: 1, Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["count"],
+  "properties": {"count": {"type": "integer", "minimum": 1}}
+}`}
 }
 
 const uuidSchema = `{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}`
 
-// ordered is an audit event of the ordering module whose payload is a closed
-// object with every one of the properties.
+// ordered is an audit event whose payload is a closed object with every one of
+// the properties.
 func ordered(name, properties string) Definition {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(properties), &fields); err != nil {

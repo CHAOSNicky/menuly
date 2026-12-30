@@ -12,19 +12,23 @@ package httpserver
 import (
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/billing"
 	"github.com/chaosnicky/menuly/services/api/internal/branding"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
@@ -32,6 +36,8 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/photos"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/publicmenu"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
@@ -100,6 +106,9 @@ type Deps struct {
 	// PublicBucket limits what guests send to /api/public/* per client IP;
 	// nil: PublicRequestRate with a burst of PublicRequestBurst.
 	PublicBucket *identity.Bucket
+	// PublicMenuBucket limits the reads of a public menu per client IP; nil:
+	// PublicMenuReadRate with a burst of PublicMenuReadBurst.
+	PublicMenuBucket *identity.Bucket
 	// ReviewNotifier enqueues the emails of sent review requests and of changes
 	// requested; nil: the enqueuing queue on the tenant pool, or none without
 	// a database.
@@ -159,7 +168,14 @@ func APIRoutes(d Deps) (Routes, error) {
 	authRoutes(routes.App, cfg, enqueue)
 	members := &tenancy.MemberHandlers{Members: &tenancy.Members{Pool: cfg.Pool, EnqueueAuthEmail: enqueue}, Keys: d.Keys}
 	memberRoutes(routes.App, members)
-	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members},
+	// The live menu: what a change of the menu, an approval or a Publish puts
+	// out, and what the worker renders. It queues on the client of the uploads,
+	// set below.
+	live := &publishing.Service{Pool: cfg.Pool, Now: d.Now, Menu: catalog.Restorer{}}
+	if live.Now == nil {
+		live.Now = time.Now
+	}
+	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members, Live: live},
 		Members: members.Members, Keys: d.Keys, Domain: d.Config.Domain}
 	restaurantRoutes(routes.App, restaurants)
 	notifier := d.ReviewNotifier
@@ -169,11 +185,13 @@ func APIRoutes(d Deps) (Routes, error) {
 			return Routes{}, fmt.Errorf("review email queue: %w", err)
 		}
 	}
-	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}}
+	restaurants.Restaurants.Notifier = notifier // the Owner's email of the team's change of the contact details
+	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}}
 	catalogRoutes(routes.App, menu)
-	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
+	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}
 	contentRoutes(routes.App, revisions)
-	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
+	publicationRoutes(routes.App, &publishing.Handlers{Service: live})
+	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier, Live: live}
 	translationRoutes(routes.App, translations)
 	noticeRoutes(routes.App, &teamchange.NoticeHandlers{Pool: cfg.Pool})
 	uploads := &media.Handlers{Service: &media.Service{Pool: cfg.Pool, Storage: d.Storage}}
@@ -184,20 +202,29 @@ func APIRoutes(d Deps) (Routes, error) {
 			return Routes{}, fmt.Errorf("media queue: %w", err)
 		}
 		menuImports.Service.Queue = uploads.Service.Queue // the same insert-only client
+		live.Queue = uploads.Service.Queue
 	}
 	photoUploadRoutes(routes.App, uploads)
 	brandingUploadRoutes(routes.App, uploads)
-	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier}}
+	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier, Live: live}}
 	photoRoutes(routes.App, pictures)
 	brand := &branding.Handlers{Service: &branding.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier,
-		AfterSave: content.BrandingSaved}}
+		AfterSave: content.BrandingSaved, Live: live}}
 	brandingRoutes(routes.App, brand)
+	// menuimport takes the live menu of the menu service it writes with.
+	if err := requireLive(map[string]livemenu.Hook{
+		"catalog": menu.Service.Live, "content": revisions.Live, "translation": translations.Live, "photos": pictures.Service.Live,
+		"branding": brand.Service.Live, "tenancy": restaurants.Restaurants.Live,
+	}); err != nil {
+		return Routes{}, err
+	}
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
 	ownershipRoutes(routes.Admin, members)
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
+	adminPublicationRoutes(routes.Admin, &publishing.Handlers{Service: live, Notifier: notifier})
 	adminUploadRoutes(routes.Admin, uploads)
 	adminPhotoRoutes(routes.Admin, pictures)
 	adminBrandingRoutes(routes.Admin, brand)
@@ -211,6 +238,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	orders := &ordering.Handlers{Service: &ordering.Service{Pool: cfg.Pool, Keys: d.Keys, Domain: d.Config.Domain,
 		OriginPort: d.Config.OriginPort, Now: d.Now, Logger: d.Logger, Notifier: notifier}}
 	orderingRoutes(routes.App, routes.Admin, orders)
+	subscriptionRoutes(routes.App, routes.Admin, &billing.Handlers{Pool: cfg.Pool, Now: live.Now})
 	routes.Apex = authz.NewRoutes(nil)
 	redirect := &ordering.Redirect{Service: orders.Service}
 	if d.Pools != nil {
@@ -224,6 +252,16 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	routes.Restaurant = authz.NewDinerRoutes(diners)
 	dinerRoutes(routes.Restaurant, &ordering.DinerHandlers{Service: orders.Service})
+	menus := &publicmenu.Handler{}
+	if d.Pools != nil {
+		menus.Public = d.Pools.Public
+	}
+	reads := d.PublicMenuBucket
+	if reads == nil {
+		reads = identity.NewBucket(identity.PublicMenuReadRate, identity.PublicMenuReadBurst)
+	}
+	routes.Restaurant.Handle(http.MethodGet, "/api/public/menus/{slug}", authz.Rule{Access: authz.PublicMenu,
+		Reason: "anyone reads the public menu of the restaurant host"}, reads.Limit(menus))
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -232,6 +270,38 @@ func APIRoutes(d Deps) (Routes, error) {
 		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
+}
+
+// requireLive refuses a service that changes the menu and has no live menu to
+// take the change into: it fails at startup, not at a request.
+func requireLive(writers map[string]livemenu.Hook) error {
+	for _, name := range slices.Sorted(maps.Keys(writers)) {
+		if writers[name] == nil {
+			return fmt.Errorf("%s: no live menu to take its changes into", name)
+		}
+	}
+	return nil
+}
+
+// publicationRoutes declares the restaurant's own publication (D-42, D-116):
+// no route of the team publishes a menu that has not been live.
+func publicationRoutes(rs *authz.Routes, h *publishing.Handlers) {
+	view := authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView}
+	publish := authz.Rule{Access: authz.Restaurant, Capability: authz.ContentApprove}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/publications/current", view, http.HandlerFunc(h.Current))
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/publications/preview", publish, http.HandlerFunc(h.Preview))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/publications", publish, http.HandlerFunc(h.Publish))
+}
+
+// adminPublicationRoutes declares the team's versions of a restaurant's live
+// menu and going back to one (D-197).
+func adminPublicationRoutes(rs *authz.Routes, h *publishing.Handlers) {
+	rollback := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.PublishingRollback}
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/publications/current", rollback, http.HandlerFunc(h.Current))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/publications", rollback, http.HandlerFunc(h.Versions))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/publications/{no}/preview", rollback,
+		http.HandlerFunc(h.VersionPreview))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/publications/{no}/restore", rollback, http.HandlerFunc(h.Restore))
 }
 
 // orderingRoutes declares the tables and the ordering settings (D-121, D-122,
@@ -262,35 +332,58 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 	}
 	// Serving guests: the restaurant's own people, in its dashboard only.
 	handle := restaurant(authz.OrdersHandle)
+	// finish is a route that only ends what is open: a paused restaurant whose
+	// dashboard is read-only keeps it (D-04).
+	finish := handle
+	finish.WhileReadOnly = true
 	for path, fn := range map[string]http.HandlerFunc{
 		"/orders":                       h.PlaceOrder,
 		"/tables/{tid}/pin":             h.EnterPIN,
 		"/tables/{tid}/clear-waiting":   h.ClearWaiting(),
 		"/tables/{tid}/on-my-way":       h.OnMyWay(),
-		"/tables/{tid}/close":           h.CloseTable(),
 		"/tables/{tid}/remove-phones":   h.RemoveAllPhones(),
 		"/table-phones/{pid}/make-main": h.MakeMain(),
 		"/table-phones/{pid}/remove":    h.RemovePhone(),
 	} {
 		app.Handle(http.MethodPost, "/api/restaurants/{rid}"+path, handle, fn)
 	}
+	app.Handle(http.MethodPost, "/api/restaurants/{rid}/tables/{tid}/close", finish, h.CloseTable())
 	for _, r := range []struct {
 		method, path string
+		rule         authz.Rule
 		h            http.HandlerFunc
 	}{
-		{http.MethodGet, "/orders/live", h.Live},
-		{http.MethodGet, "/orders/menu", h.OrderMenu},
-		{http.MethodGet, "/kitchen/live", h.Kitchen},
-		{http.MethodPost, "/kitchen/orders/{oid}/mark", h.MarkDishes},
-		{http.MethodPost, "/kitchen/orders/{oid}/seen", h.SeenCancelled},
-		{http.MethodPost, "/orders/{oid}/confirm", h.Confirm()},
-		{http.MethodPut, "/orders/{oid}/served", h.SetServed},
-		{http.MethodPut, "/orders/{oid}/lines/{lid}/takeaway", h.SetTakeaway},
-		{http.MethodPost, "/orders/{oid}/lines/{lid}/cancel", h.CancelLine},
-		{http.MethodPost, "/waiter-calls/{cid}/on-my-way", h.AnswerCall()},
+		{http.MethodGet, "/orders/live", handle, h.Live},
+		{http.MethodGet, "/orders/menu", handle, h.OrderMenu},
+		{http.MethodGet, "/kitchen/live", handle, h.Kitchen},
+		{http.MethodPost, "/kitchen/orders/{oid}/mark", finish, h.MarkDishes},
+		{http.MethodPost, "/kitchen/orders/{oid}/seen", finish, h.SeenCancelled},
+		{http.MethodPost, "/orders/{oid}/confirm", finish, h.Confirm()},
+		{http.MethodPut, "/orders/{oid}/served", finish, h.SetServed},
+		{http.MethodPut, "/orders/{oid}/lines/{lid}/takeaway", handle, h.SetTakeaway},
+		{http.MethodPost, "/orders/{oid}/lines/{lid}/cancel", finish, h.CancelLine},
+		{http.MethodPost, "/waiter-calls/{cid}/on-my-way", finish, h.AnswerCall()},
 	} {
-		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, handle, r.h)
+		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, r.rule, r.h)
 	}
+}
+
+// subscriptionRoutes declares the trial and subscription of both dashboards, and
+// Menuly's pause (D-04, D-31, D-198).
+func subscriptionRoutes(app, admin *authz.Routes, h *billing.Handlers) {
+	app.Handle(http.MethodGet, "/api/restaurants/{rid}/subscription",
+		authz.Rule{Access: authz.Restaurant, Capability: authz.BillingStatusView}, http.HandlerFunc(h.Get))
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	const base = "/api/admin/restaurants/{rid}"
+	admin.Handle(http.MethodGet, base+"/subscription", rule(authz.BillingRecordsView), http.HandlerFunc(h.Get))
+	admin.Handle(http.MethodPut, base+"/subscription", rule(authz.BillingRecordsManage), http.HandlerFunc(h.PutPaidUntil))
+	admin.Handle(http.MethodPut, base+"/subscription/trial-end", rule(authz.BillingRecordsManage),
+		http.HandlerFunc(h.PutTrialEnd))
+	admin.Handle(http.MethodPost, base+"/churn", rule(authz.BillingRecordsManage), http.HandlerFunc(h.Churn))
+	admin.Handle(http.MethodPost, base+"/menu-pause", rule(authz.MenuPause), http.HandlerFunc(h.Pause))
+	admin.Handle(http.MethodPost, base+"/menu-resume", rule(authz.MenuReactivate), http.HandlerFunc(h.Resume))
 }
 
 // dinerRoutes declares what a guest at a table does on the restaurant's host

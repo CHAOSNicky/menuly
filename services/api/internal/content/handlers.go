@@ -25,6 +25,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/content/store"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 )
@@ -37,6 +38,7 @@ type Handlers struct {
 	Now      func() time.Time // nil: time.Now
 	Logger   *slog.Logger     // class B events (edit.conflict_detected, edit.validation_failed); nil: none
 	Notifier Notifier         // emails of sent requests and of changes requested (Task 6); nil: none
+	Live     livemenu.Hook    // takes what an onboarding approval and review decisions approve into the live menu; required
 }
 
 func (h *Handlers) now() time.Time {

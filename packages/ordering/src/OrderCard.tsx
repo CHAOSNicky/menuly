@@ -1,4 +1,5 @@
 import { formatRupees } from "@menuly/approvals";
+import { useReadOnly } from "@menuly/dashboard-shell";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { CancelDish } from "./CancelDish";
@@ -26,6 +27,7 @@ function Dish({
   const t = useT();
   const { locale } = useLocale();
   const name = dishName(line.names, locale);
+  const readOnly = useReadOnly();
   const cancelled = line.state === "cancelled";
   return (
     <li className={cancelled ? "ordering-dish ordering-cancelled" : "ordering-dish"}>
@@ -47,7 +49,7 @@ function Dish({
             })
           : t(`ordering.state.${line.state}`)}
       </span>
-      {api && !COOKING.has(line.state) ? (
+      {api && !readOnly && !COOKING.has(line.state) ? (
         <label className="ordering-pack">
           {t("ordering.to_pack")}
           <select

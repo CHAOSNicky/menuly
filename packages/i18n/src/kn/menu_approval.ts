@@ -9,13 +9,13 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.tick": "ಈ ವಿವರಗಳು ಸರಿಯಾಗಿವೆ: {name}",
   "menu_approval.unconfirmed":
     "ಆಹಾರ ಮತ್ತು ಅಲರ್ಜಿ ವಿವರಗಳು ದೃಢೀಕರಣವಾಗದೆ ಉಳಿಯುವ ತಿನಿಸುಗಳ ಸಂಖ್ಯೆ: {n}. ನಂತರ ದೃಢೀಕರಿಸಬಹುದು.",
-  "menu_approval.approve": "ಮೆನು ಅನುಮೋದಿಸಿ",
+  "menu_approval.approve": "ಅನುಮೋದಿಸಿ ಪ್ರಕಟಿಸಿ",
   "menu_approval.changes": "ಬದಲಾವಣೆ ಕೇಳಿ",
   "menu_approval.comment": "ಅಭಿಪ್ರಾಯ: {name}",
   "menu_approval.add_comment": "ಅಭಿಪ್ರಾಯ ಸೇರಿಸಿ: {name}",
   "menu_approval.comment_needed": "ಕನಿಷ್ಠ ಒಂದು ತಿನಿಸು, ಫೋಟೋ ಅಥವಾ ಅನುವಾದದ ಬಗ್ಗೆ ಅಭಿಪ್ರಾಯ ಬರೆಯಿರಿ.",
   "menu_approval.correct": "ನೀವೇ ಸರಿಪಡಿಸಿ: {name}",
-  "menu_approval.approved": "ಮೆನು ಅನುಮೋದಿಸಲಾಗಿದೆ. ಇದು ಇನ್ನೂ ಸಾರ್ವಜನಿಕವಾಗಿ ಕಾಣುವುದಿಲ್ಲ.",
+  "menu_approval.approved": "ಮೆನು ಅನುಮೋದಿಸಲಾಗಿದೆ.",
   "menu_approval.sent_back": "ನಿಮ್ಮ ಅಭಿಪ್ರಾಯ ಕಳುಹಿಸಲಾಗಿದೆ. Menuly ಮೆನು ಸರಿಪಡಿಸಿ ಮತ್ತೆ ಕಳುಹಿಸುತ್ತದೆ.",
   "menu_approval.changed": "ನೀವು ನೋಡುತ್ತಿರುವಾಗ ಮೆನು ಬದಲಾಗಿದೆ. ಮತ್ತೆ ತೋರಿಸಲಾಗಿದೆ; ಮತ್ತೊಮ್ಮೆ ಪರಿಶೀಲಿಸಿ.",
   "menu_approval.closed": "ಈ ಅನುಮೋದನೆ ಈಗ ತೆರೆದಿಲ್ಲ.",
@@ -31,6 +31,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick_needed": "ಮೆನು ಅನುಮೋದಿಸಲು ಇದನ್ನು ಟಿಕ್ ಮಾಡಿ.",
   "menu_approval.error.draft_save_again":
     "ಅನುಮೋದಿಸುವ ಮೊದಲು ಒಂದು ತಿನಿಸನ್ನು ಮತ್ತೆ ಸೇವ್ ಮಾಡಬೇಕು. ಮೆನುವನ್ನು ಮತ್ತೆ ಕಳುಹಿಸಲು Menuly ತಂಡವನ್ನು ಕೇಳಿ.",
+  "menu_approval.error.menu_empty":
+    "ಮೆನುವಿನಲ್ಲಿ ಯಾವ ತಿನಿಸೂ ಕಾಣಿಸುವುದಿಲ್ಲ, ಆದ್ದರಿಂದ ಅನುಮೋದಿಸಲಾಗದು. ಮರೆಮಾಡಿದ ತಿನಿಸು ಅಥವಾ ವರ್ಗವನ್ನು ತೋರಿಸಿ, ಅಥವಾ ಒಂದು ತಿನಿಸನ್ನು ಲಭ್ಯವೆಂದು ಗುರುತಿಸಿ.",
   "menu_approval.branding": "ಹೆಸರು, ಲೋಗೋ ಮತ್ತು ನೋಟ",
   "menu_approval.slogan": "ಘೋಷವಾಕ್ಯ: {text}",
   "menu_approval.design": "ವಿನ್ಯಾಸ: {name}",

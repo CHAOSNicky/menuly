@@ -32,7 +32,7 @@
 -- app_platform: BYPASSRLS, used only by the worker and the `menuly admin` commands (never by the API or the public read path;
 --               no peer mapping lets the API's operating-system user open it, D-75)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
---               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
+--               restaurants, restaurant_slug_history, qr_codes, public_menus and public_snapshots, with RLS policies (§3.8)
 --               and of dining_tables, for the link behind a table's QR code
 -- app_diner:    a guest at a table; NOLOGIN, the API switches to it with SET LOCAL ROLE inside the restaurant
 --               transaction; RLS enforced by diner_isolation policies; only the ordering tables and the menu
@@ -217,7 +217,7 @@ CREATE TABLE restaurants (
                   CHECK (status IN ('onboarding','active','paused','churned')),   -- paused: neutral page via QR, data kept (D-04); churned: manual, Menuly Admin (D-31)
   timezone        text NOT NULL DEFAULT 'Asia/Kolkata',
   enabled_locales text[] NOT NULL DEFAULT ARRAY['en'],   -- the languages the menu shows: English always, kn/hi/ta as picked (D-53, D-120); only approved translations are shown
-  onboarding_approved_at timestamptz,            -- set by the onboarding approval (D-143); with _by, both or neither
+  onboarding_approved_at timestamptz,            -- set by the onboarding approval or a first Publish (D-143); with _by, both or neither
   onboarding_approved_by uuid REFERENCES users(id),
   unavailable_default text NOT NULL DEFAULT 'show_as_unavailable'
                   CHECK (unavailable_default IN ('hide','show_as_unavailable')),
@@ -230,10 +230,8 @@ CREATE TABLE restaurants (
   dashboard_access_reason text CHECK (dashboard_access_reason IN ('trial_ended','paid_lapse','recovery_ended','churned')),
   churned_at      timestamptz,                   -- set only by a Menuly Admin (D-31)
   churn_reason    text CHECK (char_length(churn_reason) <= 500),
+  menuly_paused_at timestamptz,                  -- Menuly's own pause (D-198; §3.10)
   approved_branding_revision_id uuid,            -- latest approved branding (not necessarily published)
-  current_publication_id   uuid,                 -- active published baseline
-  current_public_snapshot_id uuid,               -- what customers receive
-  first_published_at timestamptz,                -- set once at first successful publication; starts trial (D-05)
   assigned_to     uuid REFERENCES users(id),     -- internal account owner (D-40 [C])
   created_by      uuid REFERENCES users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
@@ -243,16 +241,17 @@ CREATE TABLE restaurants (
   CHECK ((status = 'churned') = (churned_at IS NOT NULL AND churn_reason IS NOT NULL)),
   CHECK (status <> 'churned' OR dashboard_access = 'none')
 );
--- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
+-- Tenant root: RLS policy uses id = app_current_restaurant(). The live menu and the time of the first publication
+-- are in public_menus (§3.8).
 -- The built table holds id, slug, display_name, kind, status, created_at, updated_at and version, plus
--- dashboard_access, dashboard_access_reason, churned_at, churn_reason, assigned_to and created_by and the
+-- dashboard_access, dashboard_access_reason, churned_at, churn_reason, menuly_paused_at, assigned_to and created_by and the
 -- three table checks above, plus unavailable_default, tax_display, enabled_locales and the two onboarding
 -- columns; each other column is added by an expand migration in the step that first uses it.
 -- Policies for app_tenant: tenant_isolation (id = app_current_restaurant()), member_read and internal_read (§2).
 -- Grants for app_tenant: SELECT; INSERT on (id, slug, display_name, kind, assigned_to, created_by); UPDATE on
 -- (slug, kind, assigned_to, updated_at, version, unavailable_default, tax_display, enabled_locales,
--- onboarding_approved_at, onboarding_approved_by). Never status or dashboard_access: the trial and billing steps
--- change those; display_name goes live by the menu rules (D-116, D-143, D-144); its task adds the grant.
+-- onboarding_approved_at, onboarding_approved_by). Never status or dashboard_access: billing writes those, for the
+-- API through set_restaurant_standing (§3.10); display_name goes live by the menu rules (D-116, D-143, D-144); its task adds the grant.
 -- Trigger restaurants_slug_rules (BEFORE INSERT or UPDATE OF slug) rejects a slug in reserved_slugs
 -- ('slug_reserved') and a slug that is in restaurant_slug_history or held by another restaurant ('slug_taken').
 
@@ -331,7 +330,7 @@ CREATE TABLE menu_templates (                    -- platform data, no RLS; `embe
 -- Branding is governed content: it goes live by the menu rules (D-116, D-143, D-144). The states and the
 -- frozen content follow photo_versions. The API (app_tenant) changes restaurants.display_name or
 -- approved_branding_revision_id only to the name of an approved version (a deferred trigger). RLS:
--- tenant_isolation, migrator_all, readonly_read; app_tenant has SELECT, INSERT and UPDATE.
+-- tenant_isolation, migrator_all, readonly_read; app_tenant has SELECT, INSERT and UPDATE, app_platform SELECT.
 CREATE TABLE branding_revisions (
   id              uuid PRIMARY KEY,
   restaurant_id   uuid NOT NULL REFERENCES restaurants(id),
@@ -516,7 +515,7 @@ ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
 -- with the same id ([R]: keyed by entry id, not position, so a reorder or a removed entry can never move an
 -- offer to another price). Rendering [R]: an offer is shown only inside its validity window, only while its entry
 -- exists and only while the offer amount is below the entry's current amount; otherwise it is hidden and flagged
--- for review (reconciliation check offer_entry_valid). publishing.offer_window re-renders the public snapshot
+-- for review (reconciliation check offer_entry_valid). publishing.due re-renders the public snapshot
 -- when a window opens or closes.
 CREATE TABLE menu_item_revision_offers (
   restaurant_id      uuid NOT NULL,
@@ -757,7 +756,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
   change_request_id uuid,                        -- NULL for a change that needs none (a hide)
   event_id          uuid NOT NULL,               -- the audit event of the change
   kind              text NOT NULL CHECK (kind IN
-                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo','branding')),
+                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo','branding','restored','contacts')),
   subject_type      text NOT NULL,
   subject_id        uuid NOT NULL,
   detail            jsonb NOT NULL DEFAULT '{}', -- old and new value where short: a price in paise
@@ -821,7 +820,9 @@ CREATE TABLE media_renditions (                  -- small pictures of a dish pho
   byte_size     bigint NOT NULL,
   storage_key   text NOT NULL UNIQUE,            -- private
   created_at    timestamptz NOT NULL DEFAULT now(),
-  -- Publishing adds published_key and published_at, set when a picture is copied for the public menu.
+  published_name text UNIQUE,                    -- the public copy under media/published/: {32 hex}-{width}.webp or .jpg
+  published_at  timestamptz,                     -- when it was copied for the public menu
+  unused_since  timestamptz,                     -- since when no live menu has used it
   -- app_tenant reads; only the worker (app_platform) writes.
   FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id),
   UNIQUE (asset_id, format, width)
@@ -896,7 +897,7 @@ ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_photo_version_id
 -- approved version of the same item.
 ```
 
-`photo_versions` has RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`; `app_tenant` has `SELECT`, `INSERT` and `UPDATE`, `app_readonly` `SELECT`, `app_platform` nothing. On `media_renditions`, `app_platform` has `SELECT` and `INSERT`, `app_tenant` and `app_readonly` `SELECT`.
+`photo_versions` has RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`; `app_tenant` has `SELECT`, `INSERT` and `UPDATE`, `app_readonly` and `app_platform` `SELECT`. On `media_renditions`, `app_platform` has `SELECT`, `INSERT` and `UPDATE` of the three public-copy columns, `app_tenant` and `app_readonly` `SELECT`.
 
 ### 3.7 Menu import (AI menu reader, D-137)
 
@@ -1000,68 +1001,98 @@ CREATE TABLE menu_import_texts (
 ### 3.8 Publishing and QR (D-62, D-63, D-116, D-143, D-144, D-03)
 
 ```sql
--- Published baseline: created by the first publication, a published menu upload, a Save on a live menu, or a rollback
+-- Versions of the live menu (the published baseline, doc 03 §7). A version is written by the first
+-- publication, by each Save on a live menu and by going back to an earlier version. It never changes.
 CREATE TABLE publications (
-  id                 uuid PRIMARY KEY,
-  restaurant_id      uuid NOT NULL REFERENCES restaurants(id),
-  version_no         int NOT NULL,
-  state              text NOT NULL DEFAULT 'building' CHECK (state IN ('building','active','superseded','failed')),
-  branding_revision_id uuid NOT NULL,            -- approved branding frozen in this baseline
-  basic_fields       jsonb NOT NULL,             -- categories/order/contacts etc. per D-44, frozen
-  published_by       uuid NOT NULL REFERENCES users(id),   -- an Owner or Manager, or the team on request (D-116, D-143, D-144)
-  diff_summary       jsonb NOT NULL,             -- what the publisher confirmed
-  created_at         timestamptz NOT NULL DEFAULT now(),
-  activated_at       timestamptz,
-  UNIQUE (restaurant_id, version_no),
-  UNIQUE (restaurant_id, id),
+  restaurant_id        uuid NOT NULL REFERENCES restaurants(id),
+  version_no           int NOT NULL,
+  kind                 text NOT NULL CHECK (kind IN ('first','save','restore')),
+  actor_user_id        uuid NOT NULL REFERENCES users(id),   -- an Owner or Manager, or the team on request (D-116, D-143, D-144)
+  change_request_id    uuid,                     -- the restaurant's recorded request the team saved on
+  restored_from        int,                      -- the version gone back to; set exactly when kind = 'restore'
+  branding_revision_id uuid,                     -- the approved branding of this version
+  changes              jsonb NOT NULL,           -- IDs of dishes and categories added, changed and removed; no text
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (restaurant_id, version_no),
+  FOREIGN KEY (restaurant_id, change_request_id) REFERENCES change_requests (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, restored_from) REFERENCES publications (restaurant_id, version_no),
   FOREIGN KEY (restaurant_id, branding_revision_id) REFERENCES branding_revisions (restaurant_id, id)
 );
 
-CREATE TABLE publication_items (                 -- which approved content each item had at publish time
+-- What a version holds. A row holds from from_version up to to_version, the first version without it
+-- (NULL while the newest version has it), so a Save writes only what it changed. A partial unique index
+-- keeps one open row for each subject. A row is closed once (a trigger). Prices, sold-out marks and
+-- hidden dishes are not part of a version (D-63). from_version and to_version name versions.
+CREATE TABLE publication_items (
   restaurant_id    uuid NOT NULL,
-  publication_id   uuid NOT NULL,
   item_id          uuid NOT NULL,
-  revision_id      uuid NOT NULL,                -- must be an approved revision
+  from_version     int NOT NULL,
+  to_version       int,
+  revision_id      uuid NOT NULL,                -- an approved revision
   photo_version_id uuid,                         -- approved photo version, confirmed (D-183)
-  PRIMARY KEY (publication_id, item_id),
-  FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id),
+  category_id      uuid NOT NULL,                -- no foreign key: its check would lock a category that another Save
+                                                 -- holds while it waits for the publish lock; menu_items checks the ID
+  sort_order       int NOT NULL,
+  PRIMARY KEY (restaurant_id, item_id, from_version),
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
   FOREIGN KEY (restaurant_id, revision_id) REFERENCES menu_item_revisions (restaurant_id, id),
   FOREIGN KEY (restaurant_id, photo_version_id) REFERENCES photo_versions (restaurant_id, id)
 );
 
--- Approved translations frozen in a baseline (D-51, D-17). Absent row => English shown for that locale (D-18).
+CREATE TABLE publication_categories (
+  restaurant_id uuid NOT NULL,
+  category_id   uuid NOT NULL,
+  from_version  int NOT NULL,
+  to_version    int,
+  name_en       text NOT NULL,
+  sort_order    int NOT NULL,
+  PRIMARY KEY (restaurant_id, category_id, from_version),
+  FOREIGN KEY (restaurant_id, category_id) REFERENCES menu_categories (restaurant_id, id)
+);
+
+-- Approved translations of a version (D-51, D-17). Absent row => English shown for that locale (D-18).
+-- translation_id has no foreign key, for the reason category_id has none; rows of translations are
+-- never deleted, and the ID is copied from that table in the statement that writes the row.
 CREATE TABLE publication_translations (
-  restaurant_id    uuid NOT NULL,
-  publication_id   uuid NOT NULL,
-  locale           text NOT NULL CHECK (locale IN ('kn','hi','ta')),
-  subject_type     text NOT NULL CHECK (subject_type IN ('item','category_name','restaurant_description','price_label_custom')),
-  subject_key      text NOT NULL,                -- translations.subject_key: an item or category ID, or the label text
-  translation_id   uuid NOT NULL,                -- an 'approved' translation of the published English
-  PRIMARY KEY (publication_id, locale, subject_type, subject_key),
-  FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id)
+  restaurant_id  uuid NOT NULL,
+  translation_id uuid NOT NULL,                  -- an 'approved' translation of the published English
+  locale         text NOT NULL CHECK (locale IN ('kn','hi','ta')),
+  subject_type   text NOT NULL CHECK (subject_type IN ('item','category_name','price_label_custom','restaurant')),
+  subject_key    text NOT NULL,                  -- translations.subject_key: an ID, or the label text
+  from_version   int NOT NULL,
+  to_version     int,
+  PRIMARY KEY (restaurant_id, subject_type, subject_key, locale, from_version)
 );
 
--- What customers receive: always rendered from one baseline + current fast-update fields
+-- What customers receive: always rendered from one version + current fast-update fields
 CREATE TABLE public_snapshots (
-  id               uuid PRIMARY KEY,
-  restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
-  snapshot_no      int NOT NULL,
-  publication_id   uuid NOT NULL,                -- the baseline it was rendered from
-  trigger          text NOT NULL CHECK (trigger IN ('full_publish','fast_update','offer_window','rollback','pause','resume')),
-  schema_version   int NOT NULL,
-  snapshot         jsonb NOT NULL,               -- public-safe document only (allow-listed fields)
-  snapshot_sha256  bytea NOT NULL,
-  source_event_ids uuid[] NOT NULL DEFAULT '{}', -- domain events that caused this render
-  created_by       uuid REFERENCES users(id),    -- NULL for fast-update renders by the worker
-  created_at       timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (restaurant_id, snapshot_no),
+  id              uuid PRIMARY KEY,
+  restaurant_id   uuid NOT NULL REFERENCES restaurants(id),
+  version_no      int NOT NULL,                  -- the version it was rendered from
+  trigger         text NOT NULL CHECK (trigger IN ('publish','change','restore','scheduled')),
+  source_event_id uuid,                          -- the audit event of the change that caused it
+  schema_version  int NOT NULL,
+  document        jsonb NOT NULL,                -- public-safe document only (allow-listed fields)
+  sha256          bytea NOT NULL,
+  created_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
-  FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id)
+  FOREIGN KEY (restaurant_id, version_no) REFERENCES publications (restaurant_id, version_no)
 );
 
-ALTER TABLE restaurants ADD FOREIGN KEY (id, current_publication_id) REFERENCES publications (restaurant_id, id);
-ALTER TABLE restaurants ADD FOREIGN KEY (id, current_public_snapshot_id) REFERENCES public_snapshots (restaurant_id, id);
+-- The live menu of a restaurant and how its last render went. Only the worker writes it, so no Save
+-- holds it: restaurants carries no pointer to the live version.
+CREATE TABLE public_menus (
+  restaurant_id      uuid PRIMARY KEY REFERENCES restaurants(id),
+  snapshot_id        uuid,                       -- what customers receive
+  version_no         int,
+  first_published_at timestamptz,                -- set once (a trigger); starts the trial (D-05)
+  checked_at         timestamptz,
+  failed_at          timestamptz,
+  failed_code        text CHECK (char_length(failed_code) BETWEEN 1 AND 100),
+  FOREIGN KEY (restaurant_id, snapshot_id) REFERENCES public_snapshots (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, version_no) REFERENCES publications (restaurant_id, version_no)
+);
+
 ALTER TABLE restaurants ADD FOREIGN KEY (id, approved_branding_revision_id) REFERENCES branding_revisions (restaurant_id, id);
 
 CREATE TABLE qr_codes (
@@ -1074,9 +1105,15 @@ CREATE TABLE qr_codes (
 CREATE UNIQUE INDEX one_active_qr ON qr_codes (restaurant_id) WHERE revoked_at IS NULL;
 ```
 
-The public read path uses its own role `app_public` **[R]** and a read-only repository. It selects only `restaurants (id, slug, status, current_public_snapshot_id)`, `restaurant_slug_history`, `qr_codes` and `public_snapshots.snapshot`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its `id` equals its restaurant's `current_public_snapshot_id`; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
+The six publishing tables have RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`. `app_tenant` (the API) has `SELECT` and `INSERT` on the four `publication` tables, `UPDATE (to_version)` on the three row tables and `SELECT` on `public_menus`. `app_platform` (the worker) has `SELECT` on the `publication` tables and on what a render reads, `photo_versions` and `branding_revisions` included, and `SELECT, INSERT, UPDATE, DELETE` on `public_snapshots` and `public_menus`. `app_readonly` has `SELECT`; `app_diner` nothing.
 
-Retention **[R]**: publications and `full_publish`/`rollback` snapshots are kept for the life of the account (rollback history, D-62); `fast_update` and `offer_window` snapshots older than 90 days are pruned except the current one (each is reproducible from its baseline and the audit log).
+The render (doc 03 §7.2) takes `pg_advisory_xact_lock` on `render:{restaurant}`, one render at a time, never the publish lock. It names the restaurant in every statement. `public_menus.version_no` is the version the live answer was last built from, so "the newest version is live" reads `version_no` = the newest; a newer version whose answer is equal keeps the snapshot, whose own `version_no` stays the one it was made from. `checked_at` is the time taken before that version was read. `document` holds every language of the menu, and `sha256` is of it as compact JSON. A diner receives English plus one language of it, as compact JSON (not as the `jsonb` column prints it, with spaces); the size limits (QR-4) are of that answer.
+
+The public read path uses its own role `app_public` **[R]** and a read-only repository. It selects only `restaurants (id, slug, status)`, `restaurant_slug_history`, `qr_codes`, `public_menus (restaurant_id, snapshot_id)` and `public_snapshots (id, restaurant_id, sha256, document)`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its restaurant's `public_menus.snapshot_id` points to it; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
+
+Going back to an earlier version (D-197) is one transaction, in the lock order: the restaurant row (the change gate, so no other write of the menu runs), the open review requests, the menu, every category and dish, archived ones included (`FOR NO KEY UPDATE`, so that table orders, whose lines refer to dishes, go on), and the publish lock last. It unarchives the version's categories and dishes and archives what was added since; stores differing content as new approved rows (approvals with capacity `menuly_on_request` and the change request; a translation that returns is a copy, so approved rows never come back to life); and writes one `publications` row with `kind = 'restore'`. No old row changes its content.
+
+Retention **[R]**: versions and their rows are kept for the life of the account (rollback history, D-62). Snapshots over 90 days old that are neither live nor the last of their version are removed by `publishing.due` (each is reproducible from its version and the audit log).
 
 ### 3.9 Analytics
 
@@ -1085,6 +1122,52 @@ First pilot (D-23, confirmed): only restaurant-level QR opens and menu visits, a
 Later Phase 1 analytics (dish/category/language views, unique visitors) will add an event table only after legal review. Unique visitors use device-local first-visit flags (D-23, confirmed): the browser sends only a boolean "first visit today/this week"; no identifier is stored or sent. The design keeps events per restaurant origin, with no cross-restaurant identifier and no IP or user-agent storage.
 
 ### 3.10 Trial, billing and service records
+
+The trial and subscription as built (migration 00060):
+
+```sql
+ALTER TABLE restaurants ADD COLUMN menuly_paused_at timestamptz;   -- Menuly's own pause (D-198)
+
+CREATE TABLE subscriptions (                   -- one row for each restaurant that has been live
+  restaurant_id   uuid PRIMARY KEY REFERENCES restaurants(id),
+  state           text NOT NULL CHECK (state IN ('trialing','trial_ended','active','grace','lapsed')),
+  trial_starts_at timestamptz NOT NULL,        -- = public_menus.first_published_at; never reset (D-05)
+  trial_ends_at   timestamptz NOT NULL,        -- 30 days later; movable only on a test restaurant
+  paid_until      date,                        -- the last day paid for, India time
+  pauses_at       timestamptz,                 -- when the automatic pause comes or came
+  paused_at       timestamptz,                 -- set once it took effect
+  access_ends_at  timestamptz,                 -- 30 days after paused_at
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE owner_notices (                   -- notices to the Owner (D-198, D-199), each emailed by the worker
+  id            uuid PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
+  kind          text NOT NULL CHECK (kind IN ('trial_7','trial_3','trial_1','trial_paused','grace_started',
+                  'grace_last','lapse_paused','access_7','menuly_paused','menuly_resumed')),
+  due_on        date NOT NULL,
+  event_on      date NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  emailed_at    timestamptz,
+  skipped_at    timestamptz                    -- replaced or no longer true: not sent
+);
+-- A reminder is written once; Menuly's pause and its end are told each time.
+CREATE UNIQUE INDEX owner_notices_once ON owner_notices (restaurant_id, kind, event_on)
+  WHERE kind NOT IN ('menuly_paused','menuly_resumed');
+```
+
+**The rule** (`billing.Work`, no database). The trial ends 30 days after the first publication, a lapsed paid time has 7 more days, and at a restaurant that takes orders the automatic pause comes at 05:00 India time **[C]** D-04, D-31, D-198. How the rule works this out is **[R]**. A paid time runs to the end of the `paid_until` day in India; the later of the two counts, and gives the state and the cause of the pause: where a test restaurant's trial was moved past the paid time, it is the trial's. The pause comes then, or, at a restaurant that takes orders, at the next 05:00 India time; once it took effect it stays until something is paid. It never starts before the menu was really paused: when table orders are switched off before the planned 05:00, it starts when the standing is next worked out. No pause starts or ends while the restaurant has left; one taken before is kept.
+
+| Facts | `status` | `dashboard_access` |
+| --- | --- | --- |
+| Live, trial running or paid | `active` | `full` |
+| Paused by Menuly only | `paused` | `full` |
+| Trial ended, or 7 extra days over | `paused` | `read_only` for 30 days (`trial_ended` or `paid_lapse`), then `none` (`recovery_ended`) |
+| Left Menuly | `churned` | `none` |
+
+`app_tenant` reads `subscriptions` and writes a standing only through `set_restaurant_standing` (`SECURITY DEFINER`; the transaction's restaurant, by an active Platform Owner or Menuly Admin; never back to `onboarding`, and a trial's end changes only at a test restaurant); it may read and add `owner_notices`. `app_platform` writes both. `app_public` and `app_diner` have no access. `end_closed_restaurant_sessions` (`SECURITY DEFINER`) revokes the restaurant sessions of members of a closed restaurant who have no other open one; it holds those members' rows first, so two restaurants closing at once cannot both miss a session.
+
+Plans, prices and service records are not built yet (subscription price ₹1,000 per month, D-93; plans D-138):
 
 ```sql
 CREATE TABLE plans (
@@ -1096,36 +1179,7 @@ CREATE TABLE plans (
   active         boolean NOT NULL DEFAULT true,
   created_at     timestamptz NOT NULL DEFAULT now()
 );
-
-CREATE TABLE subscriptions (
-  id                   uuid PRIMARY KEY,
-  restaurant_id        uuid NOT NULL REFERENCES restaurants(id),
-  plan_id              uuid NOT NULL REFERENCES plans(id),
-  state                text NOT NULL DEFAULT 'not_started' CHECK (state IN
-                       ('not_started','trialing','trial_ended','active','grace','lapsed','cancelled')),
-                       -- D-04 [C]: trial_ended is set automatically at day 30, always, no extensions => menu paused
-                       -- (neutral page), dashboard read-only, data kept; 30-day recovery period. After recovery_ends_at
-                       -- the state stays trial_ended (menu paused) and restaurant users lose dashboard access (D-04);
-                       -- Menuly Admin can reactivate on subscription.
-                       -- Pilot terms (D-93): pilot restaurants use the standard trial; no 'pilot' plan.
-                       -- Paid lapse: active -> grace (7 days, menu live, notices) -> lapsed (paused, read-only).
-                       -- Status is recorded manually by internal users (D-39 [C]); no gateway in the pilot.
-  trial_days_snapshot  int,                      -- plan.trial_days copied at trial start
-  trial_starts_at      timestamptz,              -- = restaurants.first_published_at; never reset (D-05)
-  trial_ends_at        timestamptz,
-  recovery_ends_at     timestamptz,              -- trial_ends_at (or lapse pause) + 30 days (D-04)
-  grace_ends_at        timestamptz,              -- current_period_end + 7 days for a lapsed paid subscription (D-04)
-  paused_at            timestamptz,
-  current_period_start timestamptz,
-  current_period_end   timestamptz,
-  price_paise_snapshot bigint,
-  cancelled_at         timestamptz,
-  notes                text,
-  created_at           timestamptz NOT NULL DEFAULT now(),
-  updated_at           timestamptz NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX one_live_subscription ON subscriptions (restaurant_id)
-  WHERE state NOT IN ('cancelled');
+-- Subscription plans adds the plan and price of a subscription to the table above.
 
 -- Payment and usage-rights status of a service (D-22), with the photography package
 CREATE TABLE service_records (                 -- next phase, D-182: not built
@@ -1596,7 +1650,7 @@ CREATE TABLE restaurant_features (               -- one restaurant's exception t
 
 - Every tenant table: leading `restaurant_id` in its main access index.
 - Partial indexes exclude archived rows for the hot dashboard lists.
-- `publications (restaurant_id, version_no DESC)` and `public_snapshots (restaurant_id, snapshot_no DESC)` for history.
+- `publications (restaurant_id, version_no)` (its primary key) and `public_snapshots (restaurant_id, created_at DESC)` for history.
 - Work queues: `review_targets (decision)` for menus waiting for the onboarding approval — platform-scoped queries via `app_platform` in the worker and the `menuly admin` commands; the API reads them through `internal_read`-style RLS policies keyed on `app.user_id`, which each queue adds.
 
 ## 5. Size and growth estimate (pilot)

@@ -302,6 +302,11 @@ func (e *env) categoryTranslation(menu uuid.UUID, state string) (id uuid.UUID, c
 // each with the reason.
 var ungatedRoutes = map[string]string{
 	"POST /api/admin/restaurants/{rid}/members":                           "members are not the menu (design note 8)",
+	"POST /api/admin/restaurants/{rid}/menu-pause":                        "pausing needs no request (D-144)",
+	"POST /api/admin/restaurants/{rid}/menu-resume":                       "only Menuly ends its pause (D-198)",
+	"POST /api/admin/restaurants/{rid}/churn":                             "the subscription is not the menu",
+	"PUT /api/admin/restaurants/{rid}/subscription":                       "the subscription is not the menu",
+	"PUT /api/admin/restaurants/{rid}/subscription/trial-end":             "the subscription is not the menu",
 	"PATCH /api/admin/restaurants/{rid}/members/{mid}":                    "members are not the menu",
 	"DELETE /api/admin/restaurants/{rid}/members/{mid}":                   "members are not the menu",
 	"POST /api/admin/restaurants/{rid}/ownership-transfer":                "members are not the menu",
@@ -336,6 +341,13 @@ var ungatedRoutes = map[string]string{
 	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/rows":                "edits the draft; changes no menu",
 	"PATCH /api/admin/restaurants/{rid}/menu-imports/{mid}/rows/{row}":         "edits the draft; changes no menu",
 	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/translate":           "writes draft texts of the upload; changes no menu",
+}
+
+// heldElsewhere are the routes that need a request and work only on a published
+// menu, which these tests do not have; each names the test that holds it to the
+// request and to the Owner's notice.
+var heldElsewhere = map[string]string{
+	"POST /api/admin/restaurants/{rid}/publications/{no}/restore": "publishing: TestRestoreNeedsARequest, TestRestoreKeepsToday",
 }
 
 func (e *env) endOnboarding(rest uuid.UUID) {
@@ -401,6 +413,9 @@ func TestEveryAdminMenuRouteIsGated(t *testing.T) {
 		if _, ok := ungatedRoutes[key]; ok {
 			continue
 		}
+		if _, ok := heldElsewhere[key]; ok {
+			continue
+		}
 		route, ok := gated[key]
 		if !ok {
 			t.Errorf("%s changes a restaurant and is not listed: gate it, or give the reason it needs no request", key)
@@ -416,7 +431,8 @@ func TestEveryAdminMenuRouteIsGated(t *testing.T) {
 			t.Errorf("%s without a request changed the menu", key)
 		}
 	}
-	for _, key := range slices.Concat(slices.Collect(maps.Keys(gated)), slices.Collect(maps.Keys(ungatedRoutes))) {
+	for _, key := range slices.Concat(slices.Collect(maps.Keys(gated)), slices.Collect(maps.Keys(ungatedRoutes)),
+		slices.Collect(maps.Keys(heldElsewhere))) {
 		if _, ok := rules[key]; !ok {
 			t.Errorf("%s is listed but is not a route", key)
 		}

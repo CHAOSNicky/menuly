@@ -22,6 +22,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
@@ -172,7 +173,7 @@ func (f *rvFx) rename(item uuid.UUID, name string) error {
 	if err != nil {
 		return err
 	}
-	_, err = (&catalog.Service{Pool: f.d.Pools.Tenant}).SaveItem(ctx, f.a, item, catalog.Actor{UserID: f.owner},
+	_, err = (&catalog.Service{Pool: f.d.Pools.Tenant, Live: &publishing.Service{}}).SaveItem(ctx, f.a, item, catalog.Actor{UserID: f.owner},
 		catalog.DraftInput{ApprovedID: approved, Content: content.ItemContent{NameEN: name}, Confirmation: catalog.Confirmation{MayConfirm: true}})
 	return err
 }

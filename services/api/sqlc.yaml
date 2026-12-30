@@ -170,3 +170,45 @@ sql:
           - db_type: uuid
             nullable: true
             go_type: github.com/google/uuid.NullUUID
+  - engine: postgresql
+    schema: migrations
+    queries: internal/publishing/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/publishing/store
+        sql_package: pgx/v5
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: github.com/google/uuid.NullUUID
+  - engine: postgresql
+    schema: migrations
+    queries: internal/billing/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/billing/store
+        sql_package: pgx/v5
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: github.com/google/uuid.NullUUID
+  - engine: postgresql
+    schema: migrations
+    queries: internal/publicmenu/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/publicmenu/store
+        sql_package: pgx/v5
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: github.com/google/uuid.NullUUID

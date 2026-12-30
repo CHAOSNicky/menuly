@@ -2,11 +2,13 @@ import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useT } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
-import { ContactsForm, MembersPanel, RoleSwitches, useSession } from "@menuly/dashboard-shell";
+import { MembersPanel, RoleSwitches, useSession } from "@menuly/dashboard-shell";
 import { DietaryConfirm } from "@menuly/menu-editor";
+import { RestaurantStanding, VersionsSection } from "@menuly/publishing";
 import { getRestaurant } from "../adminApi";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
+import { ContactsSection } from "./ContactsSection";
 import { DetailsSection } from "./DetailsSection";
 import { OrderingSection } from "./OrderingSection";
 import { OwnerSection } from "./OwnerSection";
@@ -97,6 +99,17 @@ function OpenRestaurant({ rid }: { rid: string }) {
         </ul>
       </nav>
       {caps.includes("review.request.send") ? <SendMenu rid={restaurant.id} /> : null}
+      {caps.includes("billing.records.view") ? (
+        <RestaurantStanding
+          rid={restaurant.id}
+          name={restaurant.display_name}
+          test={restaurant.kind === "test"}
+          churned={restaurant.status === "churned"}
+          capabilities={caps}
+          onChanged={reload}
+        />
+      ) : null}
+      {caps.includes("publishing.rollback") ? <VersionsSection rid={restaurant.id} /> : null}
       {caps.includes("restaurants.dietary_attributes.set") ? (
         <section aria-labelledby="dietary-heading">
           <h2 id="dietary-heading">{t("dietary.title")}</h2>
@@ -121,14 +134,7 @@ function OpenRestaurant({ rid }: { rid: string }) {
         canChange={caps.includes("tenancy.slug.change")}
         onChanged={reload}
       />
-      <section aria-labelledby="contacts-heading">
-        <h2 id="contacts-heading">{t("contacts.title")}</h2>
-        <ContactsForm
-          rid={restaurant.id}
-          api="admin"
-          canEdit={caps.includes("restaurants.profile.edit")}
-        />
-      </section>
+      <ContactsSection rid={restaurant.id} canEdit={caps.includes("restaurants.profile.edit")} />
       {canManageMembers ? (
         <>
           <OwnerSection

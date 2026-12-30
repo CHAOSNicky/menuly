@@ -81,10 +81,10 @@ function databaseUrls(): { admin: string; e2e: string; name: string } {
 }
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
-  for (const host of ["app", "admin", "test-a", "e2e-cafe"]) {
+  for (const host of ["app", "admin", "test-a", "e2e-cafe", "e2e-bistro"]) {
     await lookup(`${host}.${DOMAIN}`).catch(() =>
       fail(
-        `${host}.${DOMAIN} does not resolve: add "127.0.0.1 ${DOMAIN} app.${DOMAIN} admin.${DOMAIN} test-a.${DOMAIN} e2e-cafe.${DOMAIN}" to /etc/hosts`,
+        `${host}.${DOMAIN} does not resolve: add "127.0.0.1 ${DOMAIN} app.${DOMAIN} admin.${DOMAIN} test-a.${DOMAIN} e2e-cafe.${DOMAIN} e2e-bistro.${DOMAIN}" to /etc/hosts`,
       ),
     );
   }
@@ -181,6 +181,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       // Never the real provider, and never a real key.
       MENULY_SARVAM_URL: FAKE_SARVAM,
       MENULY_SARVAM_KEY: "CHANGE_ME_E2E_PROVIDER_KEY",
+      MENULY_MEDIA_DIR: path.join(runDir, "media"),
     };
     for (const args of [
       ["db", "roles"],
@@ -213,6 +214,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       {
         ...process.env,
         MENULY_DEV_ROOT: root,
+        MENULY_MEDIA_DIR: path.join(runDir, "media"),
         // Only under make e2e: one client address per request (dev/Caddyfile).
         MENULY_E2E_PROXY: "e2e-client-ip",
         XDG_DATA_HOME: path.join(runDir, "caddy-data"),

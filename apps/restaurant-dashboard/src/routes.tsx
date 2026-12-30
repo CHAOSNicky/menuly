@@ -9,6 +9,7 @@ import { ContactsRoute } from "./ContactsRoute";
 import { LanguagesRoute } from "./LanguagesRoute";
 import { ItemRoute, MenuRoute, PhotosRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
 import { MembersRoute } from "./MembersRoute";
+import { PublishRoute } from "./PublishRoute";
 import { RestaurantHome } from "./RestaurantHome";
 import { RestaurantRoute } from "./RestaurantRoute";
 import { ReviewRoute, ReviewsRoute } from "./ReviewRoutes";
@@ -35,7 +36,7 @@ export const routes: ShellRoute[] = [
     icon: "orders",
     capability: "orders.handle",
     element: (
-      <RestaurantRoute>
+      <RestaurantRoute readOnlyLine="finish">
         <OrdersRoute />
       </RestaurantRoute>
     ),
@@ -47,7 +48,7 @@ export const routes: ShellRoute[] = [
     capability: "orders.handle",
     bare: true,
     element: (
-      <RestaurantRoute>
+      <RestaurantRoute readOnlyLine="none">
         <KitchenRoute />
       </RestaurantRoute>
     ),
@@ -56,7 +57,7 @@ export const routes: ShellRoute[] = [
     path: "/r/:rid/orders/new",
     capability: "orders.handle",
     element: (
-      <RestaurantRoute>
+      <RestaurantRoute readOnlyLine="finish">
         <TakeOrderRoute />
       </RestaurantRoute>
     ),
@@ -122,6 +123,15 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <ApprovalRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/publish",
+    capability: "content.approve",
+    element: (
+      <RestaurantRoute>
+        <PublishRoute />
       </RestaurantRoute>
     ),
   },

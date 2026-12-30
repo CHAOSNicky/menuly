@@ -132,6 +132,61 @@ func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRe
 	return i, err
 }
 
+const lockOwnerNotice = `-- name: LockOwnerNotice :one
+SELECT n.kind, n.event_on, n.emailed_at, n.skipped_at,
+       (n.kind IN ('menuly_paused', 'menuly_resumed') AND EXISTS (
+          SELECT 1 FROM owner_notices l
+          WHERE l.restaurant_id = n.restaurant_id AND l.kind = n.kind AND l.skipped_at IS NULL AND l.id > n.id
+        ))::boolean AS overtaken
+FROM owner_notices n
+WHERE n.restaurant_id = $1 AND n.id = $2
+FOR UPDATE OF n
+`
+
+type LockOwnerNoticeParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type LockOwnerNoticeRow struct {
+	Kind      string
+	EventOn   pgtype.Date
+	EmailedAt pgtype.Timestamptz
+	SkippedAt pgtype.Timestamptz
+	Overtaken bool
+}
+
+// Locked until the email is recorded, so two runs cannot both send it.
+// overtaken: Menuly paused or resumed again since, and only the newest of such
+// notices is sent. IDs are UUIDv7, so a later one is greater.
+func (q *Queries) LockOwnerNotice(ctx context.Context, arg LockOwnerNoticeParams) (LockOwnerNoticeRow, error) {
+	row := q.db.QueryRow(ctx, lockOwnerNotice, arg.RestaurantID, arg.ID)
+	var i LockOwnerNoticeRow
+	err := row.Scan(
+		&i.Kind,
+		&i.EventOn,
+		&i.EmailedAt,
+		&i.SkippedAt,
+		&i.Overtaken,
+	)
+	return i, err
+}
+
+const markOwnerNoticeEmailed = `-- name: MarkOwnerNoticeEmailed :exec
+UPDATE owner_notices SET emailed_at = $1 WHERE restaurant_id = $2 AND id = $3
+`
+
+type MarkOwnerNoticeEmailedParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) MarkOwnerNoticeEmailed(ctx context.Context, arg MarkOwnerNoticeEmailedParams) error {
+	_, err := q.db.Exec(ctx, markOwnerNoticeEmailed, arg.Now, arg.RestaurantID, arg.ID)
+	return err
+}
+
 const markTeamChangesEmailed = `-- name: MarkTeamChangesEmailed :exec
 UPDATE team_changes SET emailed_at = $1 WHERE restaurant_id = $2 AND id = ANY ($3::uuid[])
 `
@@ -234,6 +289,35 @@ func (q *Queries) MenuSentBackEmailTarget(ctx context.Context, arg MenuSentBackE
 	return i, err
 }
 
+const ownerEmailTarget = `-- name: OwnerEmailTarget :one
+SELECT r.display_name, u.id AS user_id, u.email, u.ui_locale
+FROM restaurants r
+JOIN restaurant_memberships m ON m.restaurant_id = r.id AND m.is_owner AND m.status = 'active'
+JOIN users u ON u.id = m.user_id AND u.status = 'active'
+WHERE r.id = $1
+`
+
+type OwnerEmailTargetRow struct {
+	DisplayName string
+	UserID      uuid.UUID
+	Email       string
+	UiLocale    string
+}
+
+// The restaurant's name and its active Owner, one at most, whom the emails of
+// the team's changes and of the trial and subscription go to.
+func (q *Queries) OwnerEmailTarget(ctx context.Context, restaurantID uuid.UUID) (OwnerEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, ownerEmailTarget, restaurantID)
+	var i OwnerEmailTargetRow
+	err := row.Scan(
+		&i.DisplayName,
+		&i.UserID,
+		&i.Email,
+		&i.UiLocale,
+	)
+	return i, err
+}
+
 const reviewEmailTarget = `-- name: ReviewEmailTarget :one
 SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status, u.ui_locale,
        EXISTS (
@@ -310,33 +394,19 @@ func (q *Queries) SetTokenHash(ctx context.Context, arg SetTokenHashParams) (int
 	return result.RowsAffected(), nil
 }
 
-const teamChangesEmailTarget = `-- name: TeamChangesEmailTarget :one
-SELECT r.display_name, u.id AS user_id, u.email, u.ui_locale
-FROM restaurants r
-JOIN restaurant_memberships m ON m.restaurant_id = r.id AND m.is_owner AND m.status = 'active'
-JOIN users u ON u.id = m.user_id AND u.status = 'active'
-WHERE r.id = $1
+const skipOwnerNotice = `-- name: SkipOwnerNotice :exec
+UPDATE owner_notices SET skipped_at = $1 WHERE restaurant_id = $2 AND id = $3
 `
 
-type TeamChangesEmailTargetRow struct {
-	DisplayName string
-	UserID      uuid.UUID
-	Email       string
-	UiLocale    string
+type SkipOwnerNoticeParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
 }
 
-// The restaurant's name and its active Owner, whom the email of the team's
-// changes goes to.
-func (q *Queries) TeamChangesEmailTarget(ctx context.Context, restaurantID uuid.UUID) (TeamChangesEmailTargetRow, error) {
-	row := q.db.QueryRow(ctx, teamChangesEmailTarget, restaurantID)
-	var i TeamChangesEmailTargetRow
-	err := row.Scan(
-		&i.DisplayName,
-		&i.UserID,
-		&i.Email,
-		&i.UiLocale,
-	)
-	return i, err
+func (q *Queries) SkipOwnerNotice(ctx context.Context, arg SkipOwnerNoticeParams) error {
+	_, err := q.db.Exec(ctx, skipOwnerNotice, arg.Now, arg.RestaurantID, arg.ID)
+	return err
 }
 
 const translationChangesEmailTarget = `-- name: TranslationChangesEmailTarget :one

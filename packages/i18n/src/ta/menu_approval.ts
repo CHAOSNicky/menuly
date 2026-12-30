@@ -10,13 +10,13 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.tick": "இந்த விவரங்கள் சரி: {name}",
   "menu_approval.unconfirmed":
     "உணவு வகை, ஒவ்வாமை விவரங்கள் உறுதி செய்யப்படாத உணவுகளின் எண்ணிக்கை: {n}. பின்னர் உறுதி செய்யலாம்.",
-  "menu_approval.approve": "மெனுவை ஒப்புக்கொள்",
+  "menu_approval.approve": "ஒப்புக்கொண்டு வெளியிடு",
   "menu_approval.changes": "மாற்றங்களைக் கேள்",
   "menu_approval.comment": "கருத்து: {name}",
   "menu_approval.add_comment": "கருத்தைச் சேர்: {name}",
   "menu_approval.comment_needed": "குறைந்தது ஓர் உணவு, படம் அல்லது மொழிபெயர்ப்பில் கருத்து எழுதவும்.",
   "menu_approval.correct": "நீங்களே திருத்துங்கள்: {name}",
-  "menu_approval.approved": "மெனு ஒப்புக்கொள்ளப்பட்டது. இன்னும் நேரலையில் இல்லை.",
+  "menu_approval.approved": "மெனு ஒப்புக்கொள்ளப்பட்டது.",
   "menu_approval.sent_back": "உங்கள் கருத்துகள் அனுப்பப்பட்டன. Menuly மெனுவைத் திருத்தி மீண்டும் அனுப்பும்.",
   "menu_approval.changed":
     "நீங்கள் பார்க்கும்போது மெனு மாறியது. மீண்டும் காட்டப்படுகிறது; மறுபடி சரிபார்க்கவும்.",
@@ -34,6 +34,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick_needed": "மெனுவை ஒப்புக்கொள்ள இதில் குறியிடவும்.",
   "menu_approval.error.draft_save_again":
     "அங்கீகரிக்கும் முன் ஓர் உணவை மீண்டும் சேமிக்க வேண்டும். மெனுவை மீண்டும் அனுப்ப Menuly குழுவிடம் கேளுங்கள்.",
+  "menu_approval.error.menu_empty":
+    "மெனுவில் எந்த உணவும் தெரியாது, எனவே அங்கீகரிக்க முடியாது. மறைக்கப்பட்ட உணவையோ பிரிவையோ காட்டவும், அல்லது ஓர் உணவை உள்ளது எனக் குறிக்கவும்.",
   "menu_approval.branding": "பெயர், லோகோ மற்றும் தோற்றம்",
   "menu_approval.slogan": "முழக்கம்: {text}",
   "menu_approval.design": "வடிவமைப்பு: {name}",

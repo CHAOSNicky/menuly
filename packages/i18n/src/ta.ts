@@ -40,6 +40,7 @@ import { kitchen } from "./ta/kitchen";
 import { tables } from "./ta/tables";
 import { photo } from "./ta/photo";
 import { upload } from "./ta/upload";
+import { publishing } from "./ta/publishing";
 
 export const ta: Record<keyof typeof en, string> = {
   ...language,
@@ -82,4 +83,5 @@ export const ta: Record<keyof typeof en, string> = {
   ...tables,
   ...photo,
   ...upload,
+  ...publishing,
 };

@@ -130,6 +130,8 @@ func (rs *Routes) wrap(rule Rule, h http.Handler) http.Handler {
 	switch rule.Access {
 	case Diner:
 		return rs.diner.wrap(h)
+	case PublicMenu:
+		return rs.diner.publicMenu(h)
 	case Loopback:
 		return httpx.LoopbackOnly(h)
 	case HostCheck:
@@ -256,7 +258,7 @@ func (m *Middleware) check(r *http.Request, rule Rule) (Principal, identity.Sess
 	p := Principal{UserID: sess.UserID, Kind: kind, App: m.cfg.App, SessionID: sess.ID, DeviceClass: sess.DeviceClass}
 	switch rule.Access {
 	case Restaurant:
-		err = m.restaurantAccess(ctx, r, &p, rule.Capability)
+		err = m.restaurantAccess(ctx, r, &p, rule)
 	case Internal:
 		err = m.internalAccess(ctx, &p, rule.Capability)
 	case InternalRestaurant:
@@ -278,11 +280,13 @@ func restaurantID(r *http.Request) (uuid.UUID, error) {
 // restaurantAccess resolves {rid} for a restaurant user: an active membership
 // (read through restaurant_memberships.self_read), the restaurant's dashboard
 // access not 'none', a read-only restaurant refusing unsafe methods (D-04:
-// every restaurant role is read-only then), then the capability from the
+// every restaurant role is read-only then) except on a route that only finishes
+// what was open (Rule.WhileReadOnly), then the capability from the
 // membership's role. The read-only check comes after the 404 check, so
 // another restaurant's ID is never told apart, and before the capability
 // check.
-func (m *Middleware) restaurantAccess(ctx context.Context, r *http.Request, p *Principal, c Capability) error {
+func (m *Middleware) restaurantAccess(ctx context.Context, r *http.Request, p *Principal, rule Rule) error {
+	c := rule.Capability
 	rid, err := restaurantID(r)
 	if err != nil {
 		return err
@@ -309,7 +313,7 @@ GROUP BY r.dashboard_access, ro.key`, p.UserID, rid).Scan(&access, &role, &caps)
 	if access == "none" {
 		return errAccessClosed
 	}
-	if access == "read_only" && unsafeMethod(r.Method) {
+	if access == "read_only" && unsafeMethod(r.Method) && !rule.WhileReadOnly {
 		return errReadOnly
 	}
 	p.RestaurantID = rid

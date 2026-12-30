@@ -9,13 +9,13 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.tick": "यह विवरण सही है: {name}",
   "menu_approval.unconfirmed":
     "{n} व्यंजनों के आहार और एलर्जी विवरण बिना पुष्टि के रहेंगे। आप बाद में पुष्टि कर सकते हैं।",
-  "menu_approval.approve": "मेनू मंज़ूर करें",
+  "menu_approval.approve": "मंज़ूर करके प्रकाशित करें",
   "menu_approval.changes": "बदलाव माँगें",
   "menu_approval.comment": "टिप्पणी: {name}",
   "menu_approval.add_comment": "टिप्पणी जोड़ें: {name}",
   "menu_approval.comment_needed": "कम से कम एक व्यंजन, फ़ोटो या अनुवाद पर टिप्पणी लिखें।",
   "menu_approval.correct": "खुद सुधारें: {name}",
-  "menu_approval.approved": "मेनू मंज़ूर हो गया। यह अभी लाइव नहीं है।",
+  "menu_approval.approved": "मेनू मंज़ूर हो गया।",
   "menu_approval.sent_back": "आपकी टिप्पणियाँ भेज दी गईं। Menuly मेनू सुधारकर फिर भेजेगा।",
   "menu_approval.changed": "आपके देखते समय मेनू बदल गया। इसे फिर दिखाया गया है; दोबारा जाँचें।",
   "menu_approval.closed": "यह मंज़ूरी अब खुली नहीं है।",
@@ -32,6 +32,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick_needed": "मेनू मंज़ूर करने के लिए इस पर निशान लगाएँ।",
   "menu_approval.error.draft_save_again":
     "मंज़ूरी से पहले एक व्यंजन को फिर से सेव करना होगा। Menuly टीम से मेन्यू दोबारा भेजने को कहें।",
+  "menu_approval.error.menu_empty":
+    "मेनू पर कोई व्यंजन नहीं दिखेगा, इसलिए इसे मंज़ूर नहीं किया जा सकता। कोई छिपा हुआ व्यंजन या श्रेणी दिखाएँ, या किसी व्यंजन को उपलब्ध करें।",
   "menu_approval.branding": "नाम, लोगो और रूप",
   "menu_approval.slogan": "नारा: {text}",
   "menu_approval.design": "डिज़ाइन: {name}",

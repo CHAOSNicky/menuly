@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { components } from "@menuly/api-client";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { outcome, PhotoPicture } from "@menuly/dashboard-shell";
+import { outcome, PhotoPicture, useReadOnly } from "@menuly/dashboard-shell";
 import { BrandingSection } from "./BrandingSection";
 import { formatIst, formatRupees } from "./format";
 import { DETAIL_ROWS, detailValue } from "./dishDetails";
@@ -27,9 +28,12 @@ const MAX_COMMENT = 1000;
 export function MenuApproval({
   rid,
   itemPath,
+  published,
 }: {
   rid: string;
   itemPath: (iid: string) => string;
+  // Shown under the answer to an approval: where the menu stands now.
+  published?: ReactNode;
 }) {
   const t = useT();
   const { client } = useAuth();
@@ -67,9 +71,12 @@ export function MenuApproval({
 
   if (done) {
     return (
-      <p role="status" className="shell-ok">
-        {t(done)}
-      </p>
+      <>
+        <p role="status" className="shell-ok">
+          {t(done)}
+        </p>
+        {done === "menu_approval.approved" ? published : null}
+      </>
     );
   }
   return (
@@ -128,6 +135,7 @@ function Menu({
 }) {
   const t = useT();
   const { client, state } = useAuth();
+  const readOnly = useReadOnly();
   const capabilities =
     state.status === "signed_in"
       ? (state.session.memberships.find((m) => m.restaurant_id === rid)?.capabilities ?? [])
@@ -159,7 +167,7 @@ function Menu({
   // The same tick covers a logo or cover that waits in it.
   const look = approval.branding;
   const picturesWait = mayConfirmPhotos && !!look?.target_id && !!(look.logo ?? look.cover);
-  const tickAsked = photosWait || picturesWait;
+  const tickAsked = !readOnly && (photosWait || picturesWait);
   const tickLabel: MessageKey =
     photosWait && picturesWait
       ? "menu_approval.photos_and_pictures_tick"
@@ -179,6 +187,8 @@ function Menu({
       else if (result.code === "content_changed") onChanged("menu_approval.changed");
       else if (result.code === "draft_save_again") {
         setProblem("menu_approval.error.draft_save_again");
+      } else if (result.code === "menu_empty") {
+        setProblem("menu_approval.error.menu_empty");
       } else if (result.code === "review_closed" || result.code === "onboarding_ended") {
         onChanged("menu_approval.closed");
       } else setProblem(result.status === 403 ? "item.error.forbidden" : "auth.error.generic");
@@ -243,7 +253,7 @@ function Menu({
   }
 
   const comment = (target: string | null, name: string, photo = false) =>
-    target === null ? null : (
+    target === null || readOnly ? null : (
       <CommentBox
         name={name}
         photo={photo}
@@ -268,7 +278,7 @@ function Menu({
 
   return (
     <>
-      <p>{t("menu_approval.intro")}</p>
+      {readOnly ? null : <p>{t("menu_approval.intro")}</p>}
       <p>
         {t(`notices.value.${approval.tax_display}`)}
         {". "}
@@ -296,9 +306,10 @@ function Menu({
                 dishName={(id) => dishNames.get(id)}
                 dish={dish}
                 itemPath={itemPath}
+                readOnly={readOnly}
                 ticked={ticked[dish.revision.revision_id] ?? false}
                 onTick={
-                  mayConfirm
+                  mayConfirm && !readOnly
                     ? (on) => setTicked((x) => ({ ...x, [dish.revision.revision_id]: on }))
                     : undefined
                 }
@@ -334,7 +345,9 @@ function Menu({
           {t(problem)}
         </p>
       ) : null}
-      {unconfirmed > 0 ? <p>{t("menu_approval.unconfirmed", { n: String(unconfirmed) })}</p> : null}
+      {unconfirmed > 0 && !readOnly ? (
+        <p>{t("menu_approval.unconfirmed", { n: String(unconfirmed) })}</p>
+      ) : null}
       {tickAsked ? (
         <div className="approval-photo-tick">
           <label className="menu-choice">
@@ -358,14 +371,21 @@ function Menu({
           ) : null}
         </div>
       ) : null}
-      <div className="menu-actions">
-        <button type="button" className="auth-primary" disabled={busy} onClick={approve}>
-          {t("menu_approval.approve")}
-        </button>
-        <button type="button" className="auth-link-button" disabled={busy} onClick={askForChanges}>
-          {t("menu_approval.changes")}
-        </button>
-      </div>
+      {readOnly ? null : (
+        <div className="menu-actions">
+          <button type="button" className="auth-primary" disabled={busy} onClick={approve}>
+            {t("menu_approval.approve")}
+          </button>
+          <button
+            type="button"
+            className="auth-link-button"
+            disabled={busy}
+            onClick={askForChanges}
+          >
+            {t("menu_approval.changes")}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -382,6 +402,7 @@ function Hidden() {
 function DishRow({
   dish,
   itemPath,
+  readOnly,
   ticked,
   onTick,
   comment,
@@ -392,11 +413,12 @@ function DishRow({
   dish: Dish;
   dishName: (id: string) => string | undefined;
   itemPath: (iid: string) => string;
+  readOnly: boolean;
   ticked: boolean;
   onTick: ((on: boolean) => void) | undefined;
-  comment: React.ReactNode;
-  translations: React.ReactNode;
-  photo: React.ReactNode;
+  comment: ReactNode;
+  translations: ReactNode;
+  photo: ReactNode;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -471,7 +493,7 @@ function DishRow({
         </fieldset>
       )}
       {comment}
-      <Link to={itemPath(dish.id)}>{t("menu_approval.correct", { name })}</Link>
+      {readOnly ? null : <Link to={itemPath(dish.id)}>{t("menu_approval.correct", { name })}</Link>}
     </li>
   );
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 )
 
 // entryIDs returns the IDs of the item's price entries in the order of their position.
@@ -45,7 +46,9 @@ func (e *env) entryIDs(item uuid.UUID) []uuid.UUID {
 	return out
 }
 
-func (e *env) service() *catalog.Service { return &catalog.Service{Pool: e.d.Pools.Tenant} }
+func (e *env) service() *catalog.Service {
+	return &catalog.Service{Pool: e.d.Pools.Tenant, Live: &publishing.Service{}}
+}
 
 func (e *env) fieldsOf(err error) map[string]string {
 	var ae *apperr.Error

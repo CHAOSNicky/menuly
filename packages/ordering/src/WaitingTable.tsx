@@ -1,3 +1,4 @@
+import { useReadOnly } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import { Dishes } from "./OrderCard";
 import type { LiveOrder, LiveTable, OrdersApi } from "./ordersApi";
@@ -24,6 +25,8 @@ export function WaitingTable({
   refresh: () => void;
 }) {
   const t = useT();
+  // Phones are not let in while the restaurant is read-only (D-31).
+  const readOnly = useReadOnly();
   const waiting = table.phones.filter((p) => p.state !== "connected");
   return (
     <li className="ordering-card ordering-waiting">
@@ -50,24 +53,26 @@ export function WaitingTable({
           </li>
         ))}
       </ul>
-      <div className="ordering-actions">
-        <PinEntry api={api} tableId={table.table_id} label={table.label} onDone={refresh} />
-        {waiting.some((p) => p.staff_called && !p.staff_on_the_way) ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void act(() => api.onMyWayToPhone(table.table_id))}
-          >
-            {t("ordering.on_my_way")}
-          </button>
-        ) : null}
-        <TwoTaps
-          label={t("ordering.clear")}
-          confirm={t("ordering.clear_confirm")}
-          busy={busy}
-          onConfirm={() => void act(() => api.clearWaiting(table.table_id))}
-        />
-      </div>
+      {readOnly ? null : (
+        <div className="ordering-actions">
+          <PinEntry api={api} tableId={table.table_id} label={table.label} onDone={refresh} />
+          {waiting.some((p) => p.staff_called && !p.staff_on_the_way) ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void act(() => api.onMyWayToPhone(table.table_id))}
+            >
+              {t("ordering.on_my_way")}
+            </button>
+          ) : null}
+          <TwoTaps
+            label={t("ordering.clear")}
+            confirm={t("ordering.clear_confirm")}
+            busy={busy}
+            onConfirm={() => void act(() => api.clearWaiting(table.table_id))}
+          />
+        </div>
+      )}
     </li>
   );
 }

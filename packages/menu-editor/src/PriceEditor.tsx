@@ -3,7 +3,8 @@ import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import type { Outcome } from "@menuly/dashboard-shell";
 import { PRICE_LABELS } from "./menuApi";
-import type { PriceEntry, PriceLabelCode, PriceUpdateEntry } from "./menuApi";
+import type { Menu, PriceEntry, PriceLabelCode, PriceUpdateEntry } from "./menuApi";
+import { savedKey } from "./savedKey";
 import {
   blankRow,
   buildPrices,
@@ -140,14 +141,19 @@ export function PriceFields({
 // the row, and the new `value` replaces what was typed.
 export function PriceEditor({
   value,
+  dish,
+  liveState,
   onSave,
   onConflict,
 }: {
   value: PriceValue;
+  dish: string;
+  /** Where the live menu stands, for what is said after a save. */
+  liveState: Menu["live_state"];
   onSave: (body: {
     price_mode: PriceMode;
     prices: PriceUpdateEntry[];
-  }) => Promise<Outcome<unknown>>;
+  }) => Promise<Outcome<{ offers_off: string[]; offers_gone: string[] }>>;
   onConflict?: () => void;
 }) {
   const t = useT();
@@ -155,7 +161,7 @@ export function PriceEditor({
   const [rows, setRows] = useState<PriceRow[]>(() => rowsFrom(value.prices));
   const [errors, setErrors] = useState<PriceErrors>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<{ offerHidden: boolean; offerGone: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   // A new `value` (a save answered, or the row was read again) replaces what was typed, in
@@ -168,7 +174,7 @@ export function PriceEditor({
   }
 
   async function submit() {
-    setSaved(false);
+    setSaved(null);
     setProblem(null);
     const built = buildPrices(mode, rows);
     if ("errors" in built) {
@@ -179,8 +185,12 @@ export function PriceEditor({
     setBusy(true);
     try {
       const result = await onSave(built.body);
-      if (result.ok) setSaved(true);
-      else if (result.status === 422 && result.errors) setErrors(pricesErrorsFrom(result.errors));
+      if (result.ok) {
+        setSaved({
+          offerHidden: (result.data?.offers_off.length ?? 0) > 0,
+          offerGone: (result.data?.offers_gone.length ?? 0) > 0,
+        });
+      } else if (result.status === 422 && result.errors) setErrors(pricesErrorsFrom(result.errors));
       else if (result.status === 409) {
         setProblem("prices.error.version_conflict");
         onConflict?.();
@@ -201,9 +211,11 @@ export function PriceEditor({
         </p>
       ) : null}
       {saved ? (
-        <p role="status" className="shell-ok">
-          {t("prices.saved")}
-        </p>
+        <div role="status" className="shell-ok">
+          <p>{t(savedKey(liveState, "prices.saved"))}</p>
+          {saved.offerHidden ? <p>{t("save.offer_hidden", { dish })}</p> : null}
+          {saved.offerGone ? <p>{t("save.offer_removed", { dish })}</p> : null}
+        </div>
       ) : null}
       <button type="button" className="auth-primary" disabled={busy} onClick={() => void submit()}>
         {t("prices.save")}

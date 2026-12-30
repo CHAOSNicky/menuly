@@ -48,6 +48,19 @@ const profile = {
   version: 3,
 };
 
+const standing = (over: Record<string, unknown> = {}) => ({
+  body: {
+    state: "live",
+    published_at: "2026-12-29T04:30:00Z",
+    behind: false,
+    approval_waiting: false,
+    left_out: [],
+    left_out_photos: 0,
+    left_out_branding: false,
+    ...over,
+  },
+});
+
 function mount(
   session: Reply | (() => Reply),
   extra: Record<string, Reply | (() => Reply)>,
@@ -189,10 +202,11 @@ describe("restaurant home", () => {
         [`GET /api/restaurants/${restA}`]: {
           body: restaurantBody(restA, "Cafe A", { dashboard_access: "read_only" }),
         },
+        [`GET /api/restaurants/${restA}/publications/current`]: standing({ state: "paused" }),
       },
       `/r/${restA}`,
     );
-    expect(await screen.findByText(/read-only/)).toBeDefined();
+    expect(await screen.findByText(en["restaurant.read_only"])).toBeDefined();
   });
 
   it("home shows an error with a retry when the restaurant cannot be read", async () => {
@@ -602,10 +616,14 @@ describe("review routes", () => {
     // An unscripted request would throw; the Staff home also shows no error state.
     const seen = mount(
       sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", STAFF_CAPS)] }),
-      { [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") } },
+      {
+        [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+        [`GET /api/restaurants/${restA}/publications/current`]: standing(),
+      },
       `/r/${restA}`,
     );
     await screen.findByRole("heading", { level: 1, name: "Cafe A" });
+    await screen.findByText(en["publishing.state.live"], { exact: false });
     expect(seen.some((s) => s.path.includes("review-requests"))).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("link", { name: /Reviews/ })).toBeNull();
@@ -722,5 +740,164 @@ describe("kitchen screen", () => {
       await screen.findByRole("heading", { level: 1, name: en["shell.forbidden.title"] }),
     ).toBeDefined();
     expect(screen.queryByRole("link", { name: en["kitchen.title"] })).toBeNull();
+  });
+});
+
+describe("a read-only restaurant", () => {
+  const session = sessionOf({
+    kind: "restaurant",
+    memberships: [
+      membership(restA, "Cafe A", [...OWNER_CAPS, "orders.handle", "catalog.tax_display.update"]),
+    ],
+  });
+  const readOnly = {
+    body: restaurantBody(restA, "Cafe A", { dashboard_access: "read_only" }),
+  };
+
+  it("takes no new order and says that open ones can be finished", async () => {
+    const seen = mount(
+      session,
+      { [`GET /api/restaurants/${restA}`]: readOnly },
+      `/r/${restA}/orders/new`,
+    );
+    expect(await screen.findByText(en["restaurant.read_only_orders"])).toBeDefined();
+    expect(screen.getByRole("link", { name: en["ordering.take.back"] })).toBeDefined();
+    expect(seen.some((s) => s.path.endsWith("/orders/menu"))).toBe(false);
+  });
+});
+
+describe("publishing through the routes", () => {
+  const session = sessionOf({
+    kind: "restaurant",
+    memberships: [membership(restA, "Cafe A", [...OWNER_CAPS, "content.approve"])],
+  });
+  const R = `/api/restaurants/${restA}`;
+  const restaurant = { [`GET ${R}`]: { body: restaurantBody(restA, "Cafe A") } };
+  const approval = {
+    body: {
+      id: "00000000-0000-0000-0000-000000000001",
+      menu_sha256: "f".repeat(64),
+      tax_display: "inclusive",
+      unavailable_default: "hide",
+      categories: [],
+      labels: [],
+      branding: null,
+    },
+  };
+
+  it("the approval page says the menu is going live and then links to it", async () => {
+    let reads = 0;
+    mount(
+      session,
+      {
+        ...restaurant,
+        [`GET ${R}/onboarding-approvals/current`]: approval,
+        [`POST ${R}/onboarding-approvals/${approval.body.id}/approve`]: { status: 204 },
+        [`GET ${R}/publications/current`]: () =>
+          standing(++reads > 1 ? {} : { state: "going_live" }),
+      },
+      `/r/${restA}/menu/approve`,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: en["menu_approval.approve"] }));
+    expect(await screen.findByText(en["publishing.state.going_live"])).toBeDefined();
+    const link = await screen.findByRole(
+      "link",
+      { name: en["publishing.state.open"] },
+      { timeout: 8000 },
+    );
+    expect(link.getAttribute("href")).toBe("https://cafe-a.menuly.localhost");
+  }, 15_000);
+
+  it("the publish page is at /publish", async () => {
+    mount(
+      session,
+      {
+        ...restaurant,
+        [`GET ${R}/publications/current`]: standing({
+          state: "not_published",
+          approval_waiting: true,
+        }),
+      },
+      `/r/${restA}/publish`,
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: en["publishing.publish.title"] }),
+    ).toBeDefined();
+    expect(await screen.findByText(en["publishing.publish.approval_waiting"])).toBeDefined();
+  });
+});
+
+describe("a read-only restaurant's other pages", () => {
+  const R = `/api/restaurants/${restA}`;
+  const session = sessionOf({
+    kind: "restaurant",
+    memberships: [
+      membership(restA, "Cafe A", [
+        ...OWNER_CAPS,
+        "translation.languages.select",
+        "members.counter_access.manage",
+      ]),
+    ],
+  });
+  const restaurant = {
+    [`GET ${R}`]: { body: restaurantBody(restA, "Cafe A", { dashboard_access: "read_only" }) },
+  };
+  const member = (id: string, role: string) => ({
+    id,
+    user_id: id,
+    email: `${role}@example.test`,
+    full_name: role,
+    role,
+    is_owner: role === "owner",
+    status: "active",
+    version: 1,
+    created_at: "2026-01-01T00:00:00Z",
+    can_approve: role !== "staff",
+  });
+
+  it("members: nothing to press or change", async () => {
+    mount(
+      session,
+      {
+        ...restaurant,
+        [`GET ${R}/members`]: {
+          body: { members: [member("1", "owner"), member("2", "manager"), member("3", "staff")] },
+        },
+        [`GET ${R}/counter-access`]: { body: { members: [{ id: "3", is_on: true }] } },
+      },
+      `/r/${restA}/members`,
+    );
+    const table = await screen.findByRole("table");
+    const counter = await within(table).findByRole("checkbox");
+    expect((counter as HTMLInputElement).disabled).toBe(true);
+    expect(within(table).queryByRole("combobox")).toBeNull();
+    expect(within(table).queryByRole("button")).toBeNull();
+    expect(within(table).getByRole("cell", { name: en["members.role.manager"] })).toBeDefined();
+    expect(screen.queryByRole("button", { name: en["members.invite.send"] })).toBeNull();
+  });
+
+  it("languages: none can be ticked", async () => {
+    mount(
+      session,
+      {
+        ...restaurant,
+        [`GET ${R}/languages`]: {
+          body: {
+            languages: ["kn", "hi", "ta"].map((locale) => ({
+              locale,
+              enabled: true,
+              total: 0,
+              approved: 0,
+              outdated: 0,
+              waiting: 0,
+              missing: 0,
+            })),
+          },
+        },
+      },
+      `/r/${restA}/languages`,
+    );
+    await screen.findByRole("heading", { level: 2, name: /Kannada/ });
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });

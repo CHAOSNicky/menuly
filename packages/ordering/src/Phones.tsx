@@ -1,3 +1,4 @@
+import { useReadOnly } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { LiveTable, OrdersApi } from "./ordersApi";
 import { TwoTaps } from "./TwoTaps";
@@ -16,6 +17,8 @@ export function OpenTable({
   act: Act;
 }) {
   const t = useT();
+  // Only closing the table is left to a read-only restaurant (D-31).
+  const readOnly = useReadOnly();
   const phones = table.phones.filter((p) => p.state === "connected");
   return (
     <li className="ordering-card">
@@ -27,29 +30,32 @@ export function OpenTable({
           return (
             <li key={p.id} className="ordering-actions">
               <span>{name}</span>
-              {p.is_main ? (
-                <span className="menu-badge">{t("ordering.main")}</span>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void act(() => api.makeMain(p.id))}
-                >
-                  {t("ordering.make_main")}
-                </button>
+              {p.is_main ? <span className="menu-badge">{t("ordering.main")}</span> : null}
+              {readOnly ? null : (
+                <>
+                  {p.is_main ? null : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void act(() => api.makeMain(p.id))}
+                    >
+                      {t("ordering.make_main")}
+                    </button>
+                  )}
+                  <TwoTaps
+                    label={t("ordering.remove_phone")}
+                    confirm={t("ordering.remove_phone_of", { phone: name })}
+                    busy={busy}
+                    onConfirm={() => void act(() => api.removePhone(p.id))}
+                  />
+                </>
               )}
-              <TwoTaps
-                label={t("ordering.remove_phone")}
-                confirm={t("ordering.remove_phone_of", { phone: name })}
-                busy={busy}
-                onConfirm={() => void act(() => api.removePhone(p.id))}
-              />
             </li>
           );
         })}
       </ul>
       <div className="ordering-actions">
-        {phones.length > 1 ? (
+        {phones.length > 1 && !readOnly ? (
           <TwoTaps
             label={t("ordering.remove_all")}
             confirm={t("ordering.remove_all_of", { table: table.label })}

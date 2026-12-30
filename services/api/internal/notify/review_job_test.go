@@ -25,7 +25,6 @@ type rvEnv struct {
 	*env
 	rid, req, item, rev uuid.UUID
 	queue               *notify.ReviewQueue
-	review              *notify.ReviewEmailWorker
 	changes             *notify.ChangesRequestedEmailWorker
 	roles               map[string]uuid.UUID
 }
@@ -62,7 +61,6 @@ func newRvEnv(t *testing.T) *rvEnv {
 		t.Fatal(err)
 	}
 	log := logging.New(e.logs, "test", "v1")
-	r.review = &notify.ReviewEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: e.d.Pools.Platform, Sender: e.sender, Domain: domain, Logger: log}}
 	r.changes = &notify.ChangesRequestedEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: e.d.Pools.Platform, Sender: e.sender, Domain: domain, Logger: log}}
 
 	e.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'bistro-a', 'Bistro A')`, r.rid)
@@ -116,25 +114,6 @@ func (r *rvEnv) jobArgs(kind string) [][]byte {
 		out = append(out, b)
 	}
 	return out
-}
-
-// A job queued by the release that still sent review emails ends without an
-// email or an error (the kind stays registered for one release, D-75).
-func TestOldReviewEmailJobIsDropped(t *testing.T) {
-	r := newRvEnv(t)
-	owner := r.member("owner@example.com", "owner", "active")
-	r.request("sent_to_owner")
-	a := notify.ReviewEmailArgs{RestaurantID: r.rid, ReviewRequestID: r.req, UserID: owner}
-	ctx := audit.WithSource(r.t.Context(), "worker")
-	if err := r.review.Work(ctx, &river.Job[notify.ReviewEmailArgs]{JobRow: &rivertype.JobRow{ID: 1, Kind: notify.ReviewEmailKind}, Args: a}); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(r.sender.all()); n != 0 {
-		t.Fatalf("sent %d messages", n)
-	}
-	if n := r.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'email.sent'`); n != 0 {
-		t.Errorf("email.sent events: %d", n)
-	}
 }
 
 // The changes email is in the reader's language (D-139).
@@ -264,7 +243,7 @@ func TestReviewTemplatesRender(t *testing.T) {
 	}
 }
 
-func TestReviewEmailJobUniqueByArgs(t *testing.T) {
+func TestChangesRequestedEmailJobOncePerEditorAndCommit(t *testing.T) {
 	r := newRvEnv(t)
 	owner := r.member("owner@example.com", "owner", "active")
 	manager := r.member("manager@example.com", "manager", "active")

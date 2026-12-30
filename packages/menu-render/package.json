@@ -15,6 +15,7 @@
     "@testing-library/react": "^16.3.3"
   },
   "dependencies": {
+    "@menuly/api-client": "workspace:*",
     "@fontsource/caveat": "^6.0.1",
     "@fontsource/great-vibes": "^6.0.1",
     "@fontsource/manrope": "^6.0.0",

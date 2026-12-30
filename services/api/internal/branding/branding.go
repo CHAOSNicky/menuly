@@ -13,6 +13,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/branding/store"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -98,6 +99,7 @@ type Service struct {
 	// approvals right, in the transaction of a Save that stored a version:
 	// saved is it and ended are the versions it replaced.
 	AfterSave func(ctx context.Context, tx pgx.Tx, rid uuid.UUID, saved Revision, ended []uuid.UUID, now time.Time) error
+	Live      livemenu.Hook // takes the approved branding into the live menu; required
 }
 
 func (s *Service) now() time.Time {
@@ -127,6 +129,16 @@ func Approved(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*Revision, error) 
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the approved branding: %w", err)
+	}
+	return revisionOf(store.ShownRevisionRow(row)), nil
+}
+
+// ByID returns the version id of rid's branding, whatever its state: the one a
+// version of the live menu holds.
+func ByID(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID) (*Revision, error) {
+	row, err := store.New(tx).RevisionByID(ctx, store.RevisionByIDParams{RestaurantID: rid, ID: id})
+	if err != nil {
+		return nil, fmt.Errorf("read the branding version: %w", err)
 	}
 	return revisionOf(store.ShownRevisionRow(row)), nil
 }
@@ -250,10 +262,14 @@ func (s *Service) Save(ctx context.Context, rid uuid.UUID, a teamchange.Actor, i
 			return nil
 		}
 		var ended []uuid.UUID
-		if out, ended, err = write(ctx, tx, rid, a, pass, shown, c, state, now); err != nil {
+		var event uuid.UUID
+		if out, ended, event, err = write(ctx, tx, rid, a, pass, shown, c, state, now); err != nil {
 			return err
 		}
-		return s.AfterSave(ctx, tx, rid, out, ended, now)
+		if err := s.AfterSave(ctx, tx, rid, out, ended, now); err != nil {
+			return err
+		}
+		return s.Live.Changed(ctx, tx, rid, livemenu.Change{Kind: livemenu.KindSave, Actor: a, Request: pass.Request, EventID: event}, now)
 	})
 	if err != nil {
 		return Revision{}, err
@@ -295,9 +311,9 @@ func checkPictures(ctx context.Context, tx pgx.Tx, rid uuid.UUID, before, c Cont
 
 // write stores c as the next version of rid in state, ends the versions it
 // replaces, and when it is approved makes it the live one. It returns the new
-// version and the IDs of the ended ones.
+// version, the IDs of the ended ones and the event that records it.
 func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pass teamchange.Pass, shown *Revision,
-	c Content, state string, now time.Time) (Revision, []uuid.UUID, error) {
+	c Content, state string, now time.Time) (Revision, []uuid.UUID, uuid.UUID, error) {
 	q := store.New(tx)
 	before := Content{Template: TemplateEmber, Effects: true}
 	if shown != nil {
@@ -305,13 +321,13 @@ func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pa
 	} else {
 		name, err := q.DisplayName(ctx, rid)
 		if err != nil {
-			return Revision{}, nil, fmt.Errorf("read the restaurant: %w", err)
+			return Revision{}, nil, uuid.Nil, fmt.Errorf("read the restaurant: %w", err)
 		}
 		before.DisplayName = name
 	}
 	last, err := q.LastRevisionNo(ctx, rid)
 	if err != nil {
-		return Revision{}, nil, fmt.Errorf("read the last version: %w", err)
+		return Revision{}, nil, uuid.Nil, fmt.Errorf("read the last version: %w", err)
 	}
 	ends := []string{StateWaiting, StateChangesRequested}
 	if state == StateApproved {
@@ -319,11 +335,11 @@ func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pa
 	}
 	ended, err := q.SupersedeRevisions(ctx, store.SupersedeRevisionsParams{RestaurantID: rid, States: ends})
 	if err != nil {
-		return Revision{}, nil, fmt.Errorf("end the earlier versions: %w", err)
+		return Revision{}, nil, uuid.Nil, fmt.Errorf("end the earlier versions: %w", err)
 	}
 	for _, old := range ended {
 		if err := recordState(ctx, tx, rid, old.ID, old.State, StateSuperseded); err != nil {
-			return Revision{}, nil, err
+			return Revision{}, nil, uuid.Nil, err
 		}
 	}
 	replaced := make([]uuid.UUID, len(ended))
@@ -347,21 +363,21 @@ func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pa
 		}
 	}
 	if err := q.InsertRevision(ctx, row); err != nil {
-		return Revision{}, nil, fmt.Errorf("record the branding: %w", err)
+		return Revision{}, nil, uuid.Nil, fmt.Errorf("record the branding: %w", err)
 	}
 	changed := ChangedFields(before, c)
 	event, err := audit.Record(ctx, tx, audit.Event{Name: "branding_revision.created", RestaurantID: rid,
 		TargetType: targetType, TargetID: out.ID,
 		Payload: map[string]any{"revision_no": out.No, "fields_changed": changed}})
 	if err != nil {
-		return Revision{}, nil, err
+		return Revision{}, nil, uuid.Nil, err
 	}
 	if state == StateApproved {
 		if err := publish(ctx, tx, rid, a, pass, out, now); err != nil {
-			return Revision{}, nil, err
+			return Revision{}, nil, uuid.Nil, err
 		}
 	}
-	return out, replaced, pass.Tell(ctx, tx, rid, a, teamchange.Change{Kind: teamchange.KindBranding, SubjectType: "restaurant",
+	return out, replaced, event, pass.Tell(ctx, tx, rid, a, teamchange.Change{Kind: teamchange.KindBranding, SubjectType: "restaurant",
 		SubjectID: rid, EventID: event, Detail: teamchange.Detail{Fields: changed}}, now)
 }
 

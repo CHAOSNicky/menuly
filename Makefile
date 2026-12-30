@@ -110,19 +110,21 @@ texts-list:
 # port 8443, serving the built apps (pnpm build) and proxying /api/* to the API on
 # 127.0.0.1:8080, which needs MENULY_ORIGIN_PORT=8443. Needs caddy.
 dev-web:
-	MENULY_DEV_ROOT=$(CURDIR) caddy run --config dev/Caddyfile --adapter caddyfile
+	MENULY_MEDIA_DIR=$${MENULY_MEDIA_DIR:-$(CURDIR)/.local/media} MENULY_DEV_ROOT=$(CURDIR) caddy run --config dev/Caddyfile --adapter caddyfile
 
 # Browser journeys (doc 13 §2.7): Playwright with axe in Chromium, Firefox and
 # WebKit at a desktop and a 360 px viewport. Global setup creates a throwaway
 # database on DATABASE_URL's server (a superuser, see .env.example), migrates and
 # seeds it, starts the API, the worker, Mailpit (a running one, a mailpit binary
 # on PATH, or docker compose) and Caddy, and drops the database afterwards.
-# Needs the four hosts in /etc/hosts (README), psql and caddy. E2E_BROWSERS=chromium
+# Needs the hosts of the README in /etc/hosts, psql and caddy. E2E_BROWSERS=chromium
 # narrows the browsers; `pnpm --filter @menuly/e2e exec playwright install` installs them.
 e2e:
 	pnpm install --frozen-lockfile
 	pnpm --filter @menuly/public-menu --filter @menuly/restaurant-dashboard --filter @menuly/admin-dashboard build
 	cd $(API) && go build -o bin/menuly ./cmd/menuly
+	# Moves the clock of the trial for one journey; in no release.
+	cd $(API) && go build -o bin/e2etick ./cmd/e2etick
 	pnpm --filter @menuly/e2e run e2e
 
 infra-check:

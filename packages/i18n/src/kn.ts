@@ -42,6 +42,7 @@ import { kitchen } from "./kn/kitchen";
 import { tables } from "./kn/tables";
 import { photo } from "./kn/photo";
 import { upload } from "./kn/upload";
+import { publishing } from "./kn/publishing";
 
 export const kn: Record<keyof typeof en, string> = {
   ...language,
@@ -84,4 +85,5 @@ export const kn: Record<keyof typeof en, string> = {
   ...tables,
   ...photo,
   ...upload,
+  ...publishing,
 };

@@ -13,6 +13,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
 // RestaurantHandlers serves the restaurant endpoints of the admin dashboard
@@ -349,6 +350,11 @@ func (h *RestaurantHandlers) UpdateProfile(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	a, err := teamchange.ActorOf(r, p)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
 	var in struct {
 		profileFieldsJSON
 		Version *int32 `json:"version"`
@@ -357,7 +363,7 @@ func (h *RestaurantHandlers) UpdateProfile(w http.ResponseWriter, r *http.Reques
 		httpx.BadRequest(w, r)
 		return
 	}
-	version, err := h.Restaurants.UpdateProfile(r.Context(), p.RestaurantID, p.UserID, in.input(), *in.Version)
+	version, err := h.Restaurants.UpdateProfile(r.Context(), p.RestaurantID, a, in.input(), *in.Version)
 	if err != nil {
 		fail(w, r, err)
 		return

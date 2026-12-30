@@ -1,0 +1,479 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The public menu of a restaurant",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "state",
+    "template",
+    "main_colour",
+    "accent_colour",
+    "effects",
+    "logo",
+    "cover",
+    "google_rating",
+    "google_reviews",
+    "name",
+    "slogan",
+    "description",
+    "languages",
+    "locality",
+    "city",
+    "tax_display",
+    "categories",
+    "price_labels",
+    "words"
+  ],
+  "properties": {
+    "state": {
+      "const": "live"
+    },
+    "template": {
+      "enum": [
+        "ember",
+        "blossom"
+      ]
+    },
+    "main_colour": {
+      "type": "string",
+      "pattern": "^(#[0-9a-f]{6})?$"
+    },
+    "accent_colour": {
+      "type": "string",
+      "pattern": "^(#[0-9a-f]{6})?$"
+    },
+    "effects": {
+      "type": "boolean"
+    },
+    "logo": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/picture"
+        }
+      ]
+    },
+    "cover": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/picture"
+        }
+      ]
+    },
+    "google_rating": {
+      "type": "string",
+      "pattern": "^([1-5]\\.[0-9])?$"
+    },
+    "google_reviews": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "name": {
+      "$ref": "#/$defs/words"
+    },
+    "slogan": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/words"
+        }
+      ]
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/words"
+        }
+      ]
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "en",
+          "kn",
+          "hi",
+          "ta"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "locality": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "city": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "tax_display": {
+      "enum": [
+        "inclusive",
+        "exclusive",
+        "not_specified"
+      ]
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/category"
+      }
+    },
+    "price_labels": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/words"
+      }
+    },
+    "words": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dietary",
+        "dietary_attribute",
+        "allergen"
+      ],
+      "properties": {
+        "dietary": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "dietary_attribute": {
+          "$ref": "#/$defs/vocabulary"
+        },
+        "allergen": {
+          "$ref": "#/$defs/vocabulary"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "words": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en"
+      ],
+      "properties": {
+        "en": {
+          "type": "string"
+        },
+        "kn": {
+          "type": "string"
+        },
+        "hi": {
+          "type": "string"
+        },
+        "ta": {
+          "type": "string"
+        }
+      }
+    },
+    "vocabulary": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z_]+$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/words"
+      }
+    },
+    "picture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "widths",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "widths": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 1
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "price": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "amount_paise",
+        "offer_paise"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "amount_paise": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "offer_paise": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
+        }
+      }
+    },
+    "dish": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "names",
+        "descriptions",
+        "portions",
+        "ingredients",
+        "photo",
+        "available",
+        "dietary_class",
+        "jain_friendly",
+        "vegan",
+        "allergen_state",
+        "allergen_codes",
+        "prices",
+        "cook_minutes",
+        "spice_level",
+        "serves_min",
+        "serves_max",
+        "calories_kcal",
+        "highlight",
+        "pairs_with"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "names": {
+          "$ref": "#/$defs/words"
+        },
+        "descriptions": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/words"
+            }
+          ]
+        },
+        "portions": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/words"
+            }
+          ]
+        },
+        "ingredients": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/words"
+          }
+        },
+        "photo": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/picture"
+            }
+          ]
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "dietary_class": {
+          "enum": [
+            null,
+            "veg",
+            "non_veg",
+            "egg"
+          ]
+        },
+        "jain_friendly": {
+          "type": "boolean"
+        },
+        "vegan": {
+          "type": "boolean"
+        },
+        "allergen_state": {
+          "enum": [
+            "contains",
+            "none_confirmed",
+            "not_provided"
+          ]
+        },
+        "allergen_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z_]+$"
+          }
+        },
+        "prices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/price"
+          }
+        },
+        "cook_minutes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
+        },
+        "spice_level": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
+        },
+        "serves_min": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
+        },
+        "serves_max": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
+        },
+        "calories_kcal": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
+        },
+        "highlight": {
+          "enum": [
+            null,
+            "bestseller",
+            "top_pick"
+          ]
+        },
+        "pairs_with": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        }
+      }
+    },
+    "category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "names",
+        "dishes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "names": {
+          "$ref": "#/$defs/words"
+        },
+        "dishes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dish"
+          }
+        }
+      }
+    }
+  }
+}

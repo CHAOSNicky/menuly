@@ -42,6 +42,7 @@ import { kitchen } from "./en/kitchen";
 import { tables } from "./en/tables";
 import { photo } from "./en/photo";
 import { upload } from "./en/upload";
+import { publishing } from "./en/publishing";
 
 export const en = {
   ...language,
@@ -84,4 +85,5 @@ export const en = {
   ...tables,
   ...photo,
   ...upload,
+  ...publishing,
 };

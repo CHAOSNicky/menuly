@@ -1,8 +1,8 @@
 import type { components } from "@menuly/api-client";
-import type { DishView, MenuView, Picture, Words } from "@menuly/menu-render";
+import { dietWords, dishView } from "@menuly/menu-render";
+import type { MenuView, Picture, Words } from "@menuly/menu-render";
 
 export type MenuPreview = components["schemas"]["MenuPreview"];
-type PreviewDish = components["schemas"]["PreviewDish"];
 
 export type Template = MenuView["template"];
 export const TEMPLATES: Template[] = ["ember", "blossom"];
@@ -65,44 +65,6 @@ const edited = (saved: Words | null | undefined, now: string): Words | undefined
   return text ? { en: text } : undefined;
 };
 
-function dishView(dish: PreviewDish, base: string): DishView {
-  const serves = dish.serves_min ?? dish.serves_max;
-  return {
-    id: dish.id,
-    name: dish.names,
-    ...(dish.descriptions ? { description: dish.descriptions } : {}),
-    ingredients: dish.ingredients,
-    ...(dish.portions ? { portion: dish.portions } : {}),
-    ...(dish.photo
-      ? {
-          photo: picture(
-            `${base}/preview/photos/${dish.photo}/image`,
-            "w",
-            [320, 640, 1280],
-            [640, 640],
-          ),
-        }
-      : {}),
-    available: dish.available,
-    diet: dish.dietary_class,
-    jain: dish.jain_friendly,
-    vegan: dish.vegan,
-    allergens: { state: dish.allergen_state, codes: dish.allergen_codes },
-    prices: dish.prices.map((p) => ({
-      id: p.id,
-      ...(p.label ? { label: p.label } : {}),
-      paise: p.amount_paise,
-      ...(p.offer_paise !== null ? { offerPaise: p.offer_paise } : {}),
-    })),
-    ...(dish.cook_minutes !== null ? { cookMinutes: dish.cook_minutes } : {}),
-    ...(dish.spice_level !== null ? { spice: dish.spice_level as 1 | 2 | 3 | 4 | 5 } : {}),
-    ...(serves !== null ? { serves: [serves, dish.serves_max ?? serves] as [number, number] } : {}),
-    ...(dish.calories_kcal !== null ? { kcal: dish.calories_kcal } : {}),
-    ...(dish.highlight ? { highlight: dish.highlight } : {}),
-    pairsWith: dish.pairs_with,
-  };
-}
-
 /**
  * What a design draws from the API's preview, with the form's unsaved changes over it.
  * `base` is the branding path of the restaurant, which the pictures are read from.
@@ -116,10 +78,8 @@ export function previewView(body: MenuPreview, base: string, unsaved?: BrandingF
   const reviews = Number(form.google_reviews);
   const pictureOf = (asset: string, widths: number[], size: [number, number]) =>
     picture(`${base}/pictures/${asset}/image`, "width", widths, size);
-  const attribute = body.words["dietary_attribute"] ?? {};
-  const diet = { ...body.words["dietary"] };
-  if (attribute["jain_friendly"]) diet["jain"] = attribute["jain_friendly"];
-  if (attribute["vegan"]) diet["vegan"] = attribute["vegan"];
+  const dishPicture = (photo: string) =>
+    picture(`${base}/preview/photos/${photo}/image`, "w", [320, 640, 1280], [640, 640]);
   return {
     template: form.template,
     name,
@@ -139,8 +99,11 @@ export function previewView(body: MenuPreview, base: string, unsaved?: BrandingF
     categories: body.categories.map((c) => ({
       id: c.id,
       name: c.names,
-      dishes: c.dishes.map((d) => dishView(d, base)),
+      dishes: c.dishes.map((d) => dishView(d, dishPicture, (label) => label)),
     })),
-    words: { diet, allergens: body.words["allergen"] ?? {} },
+    words: {
+      diet: dietWords(body.words["dietary"], body.words["dietary_attribute"]),
+      allergens: body.words["allergen"] ?? {},
+    },
   };
 }

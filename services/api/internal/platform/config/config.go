@@ -46,6 +46,10 @@ type Config struct {
 	S3AccessKeyID     string // S3_ACCESS_KEY_ID
 	S3SecretAccessKey string // S3_SECRET_ACCESS_KEY
 
+	// MediaDir is the folder of the public pictures: the worker writes it and
+	// Caddy serves it at /media/. MENULY_MEDIA_DIR.
+	MediaDir string
+
 	// SarvamKey is the AI provider's key, given to the worker only. Without it
 	// reading a menu fails and everything else works.
 	SarvamKey string // MENULY_SARVAM_KEY
@@ -84,6 +88,13 @@ const (
 	RolePlatform Role = "app_platform"
 	RolePublic   Role = "app_public"
 	RoleReadonly Role = "app_readonly"
+)
+
+// The default MENULY_MEDIA_DIR: on the instance the folder Caddy serves,
+// elsewhere one that git ignores.
+const (
+	productionMediaDir = "/var/lib/menuly/media"
+	localMediaDir      = ".local/media"
 )
 
 // localDomain is the default MENULY_DOMAIN outside production.
@@ -149,6 +160,11 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 			}
 		}
 	}
+	mediaDir := localMediaDir
+	if production {
+		mediaDir = productionMediaDir
+	}
+	cfg.MediaDir = valueOr(lookup, "MENULY_MEDIA_DIR", mediaDir)
 	if !production {
 		if cfg.SessionKey == "" {
 			cfg.SessionKey = localSessionKey

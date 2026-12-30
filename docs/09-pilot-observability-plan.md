@@ -4,7 +4,7 @@
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements. It is not legal advice. There is no counsel review for the 5–10 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
-**Built and planned:** §4.4 to §4.6 and §4.9 describe the events the code records. A row or value marked "old rows only" is no longer recorded; its stored rows stay readable. The events of §4.7, §4.8 and §4.10 arrive with their tasks.
+**Built and planned:** §4.4 to §4.7 and §4.9 describe the events the code records; in §4.7 the price digest, photo block, probe and reconciliation events arrive with their tasks. A row or value marked "old rows only" is no longer recorded; its stored rows stay readable. The events of §4.8 and §4.10 arrive with their tasks.
 
 ---
 
@@ -114,7 +114,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `restaurant.role_switch_changed` | A | `switch_key`, `from`, `to` | permissions |
 | `membership.removed` | A | `membership_id` | OP-1 |
 | `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
-| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested` (old rows only), `changes_requested`, `translation_changes_requested`, `menu_approval`, `menu_sent_back`, `team_changes`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
+| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested` (old rows only), `changes_requested`, `translation_changes_requested`, `menu_approval`, `menu_sent_back`, `team_changes`, `owner_notice`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
 | `auth.login_succeeded` | A (platform when internal; for a restaurant user one tenant event per restaurant with an active membership, platform when it has none) | `app`, `session_id_hash` | engagement |
 | `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
 | `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102, and the line also carries `user_id`) | ON-2 |
@@ -135,6 +135,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
 | `category.created` / `category.updated` / `category.archived` | A | `fields_changed[]` (`name`, `visibility`; empty for `archived`) | ME-3 |
+| `category.restored` | A | `fields_changed[]` (empty): an archived category came back with an earlier version (D-197) | PB-8 |
 | `category.reordered` | A | `moved_count` | |
 | `item.created` | A | `category_id`, `price_mode`, `created_via` (`manual`, `import`) | ME-3 |
 | `item.prices_updated` | A | `before` and `after` lists of `{label, amount_paise}`, `price_mode` before/after, `in_published_baseline` (bool) | UP-3, UP-4, PB-6 |
@@ -143,6 +144,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `restaurant.tax_display_changed` | A | `from`, `to` | D-14 |
 | `restaurant.unavailable_default_changed` | A | `from`, `to` (`hide`, `show_as_unavailable`) | |
 | `item.archived` | A | — | |
+| `item.restored` | A | — (an archived item came back with an earlier version, D-197) | PB-8 |
 | `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` (the dish details `cook_minutes`, `spice_level`, `serves_min`, `serves_max`, `calories_kcal`, `highlight` and `pairs_with` are fields too) | ME-4, ME-5 |
 | `revision.saved` | A | `save_seq`, `fields_changed[]` (explicit saves only, no autosave noise; the offer fields `offers`, `offer_valid_from`, `offer_valid_to` and the dish details are fields too) | ME-6 friction |
 | `revision.state_changed` | A | `from`, `to`, `comment_present` (every move: send, approve, supersede, request changes, withdraw; in old rows also submit, internal review and return; never the comment) | RV-3 |
@@ -177,23 +179,25 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `publication.preview_generated` | A | `diff_counts` (items added/removed/changed, photos, branding) | RV-8 |
-| `publication.activated` | A | `publication_id`, `version_no`, `trigger` (`full_publish`, `rollback`), `published_by`, `items_in_baseline`, `diff_counts`, `oldest_included_approval_age_s` | RV-8, PB-8 |
-| `public_snapshot.rendered` | A | `snapshot_no`, `publication_id`, `trigger` (`full_publish`, `fast_update`, `rollback`, `pause`, `resume`, `offer_window`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (first source change → live), `source_event_ids[]` | PB-6, PB-7, PB-8, PB-9 |
-| `public_snapshot.skipped_no_change` | A | `snapshot_sha256` | noise check |
-| `publication.failed` | B + persisted | `stage` (`build`, `validate`, `copy_images`, `render`, `write`), `error_code`, `attempt` | PB-4, PB-7 |
-| `media.renditions_released` | A | `photo_version_ids[]`, `count` | PH-2 |
-| `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `paid_lapse_grace_ended`, `internal`, `other`), `paused_by` (`system` for the automatic pause) | OP-1, D-04 |
-| `trial.reminder_sent` | A (system) | `days_before_end`, `channel` (`email`) | D-04 |
-| `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at`; followed by `menu.paused` (automatic, D-04) | D-04 |
+| `publication.preview_generated` | A | `diff_counts`, as in `publication.activated`: the preview of a first publication, or of an earlier version (against the newest one), was read | RV-8 |
+| `publication.activated` | A | `version_no`, `kind` (`first`, `save`, `restore`), `published_by`, `restored_from`, `change_request_id`, `items_in_baseline`, `diff_counts` (dishes and categories added, changed and removed, photos changed, whether branding or translations changed) | RV-8, PB-8 |
+| `public_snapshot.rendered` | A | `version_no`, `trigger` (`publish`, `change`, `restore`, `scheduled`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (the change that asked → live; null without one), `source_event_id` (that change, whose row names the person) | PB-6, PB-7, PB-8, PB-9 |
+| `public_snapshot.skipped_no_change` | A | `snapshot_sha256`, `source_event_id` | noise check |
+| `publication.failed` | B + persisted | `version_no` (null when none was read), `stage` (`build`, `validate`, `copy_images`, `write`), `error_code`, `attempt`; the log line adds `restaurant_id` | PB-4, PB-7 |
+| `media.renditions_released` | A | `count`: the public files made for a picture | PH-2 |
+| `media.renditions_removed` | A (system) | `count`: the public files removed because no live menu used them for 24 hours | storage |
+| `menu.paused` / `menu.resumed` | A | `by` (`menuly`, `trial`, `subscription`): which pause began or ended; the menu is live again only when none is left. `menu.paused` by `menuly` also has the internal `reason` | OP-1, D-04, D-198 |
+| `trial.reminder_sent` | A (system) | `days_before_end` (7, 3, 1: which reminder), `channel` (`email`); recorded when the email is sent | D-04, D-199 |
+| `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at`; recorded when the pause takes effect, followed by `menu.paused` (automatic, D-04) | D-04 |
 | `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`, `sessions_revoked`; restaurant dashboard access closed (D-04) | D-04 |
-| `restaurant.churned` / `restaurant.reactivated` | A | `reason` (required for `churned`), `by_user_id` (Menuly Admin) | D-31 |
+| `restaurant.churned` / `restaurant.reactivated` | A | `reason` (internal, `churned` only); the row's actor names who did it | D-31 |
 | `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 |
-| `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
-| `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
-| `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `offer_window`) | D-20 |
+| `subscription.recorded` | A | `paid_until` (manual record, D-39); the row's actor names who did it | D-04, D-39 |
+| `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_started` is also recorded when the extra days passed while the worker was down; `grace_ended` is recorded when the pause takes effect, followed by `menu.paused` | D-04 |
+| `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`); recorded by the render that shows the change | D-20 |
 | `publication.photo_blocked` (next phase, D-182) | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
+| `trial.end_moved` | A | `ends_at`; test restaurants only | D-04 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
 | `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines` (S3 `media/published/` and the instance disk copy), `photo_assets_retained`, `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
 | `reconciliation.mismatch_found` | B + `ops_reconciliation_runs` | `restaurant_id`, `check`, `detail` | PB-3 (alert) |
@@ -429,7 +433,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 |---|---|---|
 | `audit_logs` (domain events) | At least 3 years | Accountability, approval evidence, product history |
 | Workflow tables, publications (content publishes) | Life of the restaurant account, then per D-31 | Product data |
-| `fast_update` and `offer_window` snapshots | 90 days except current (doc 05 §3.8) | Reproducible from their baseline and the audit log |
+| Public snapshots | 90 days; after that only the live one and the last of each version (doc 05 §3.8) | Reproducible from their baseline and the audit log |
 | `public_traffic_daily`, ops tables | Life of the pilot + 3 years (aggregates, no personal data) | Future decisions |
 | Application, Caddy access and PostgreSQL logs (the API's authentication logs contain dashboard users' IPs; the Caddy access log holds none) | 14 days in journald + 180 days as daily S3 archives (D-95) | CERT-In directions (§9.3); minimisation |
 | CloudTrail | 1 year | Security |

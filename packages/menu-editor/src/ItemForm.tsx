@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { components } from "@menuly/api-client";
+import { useReadOnly } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, useAuth } from "@menuly/auth-ui";
@@ -17,6 +18,7 @@ import type {
   PriceEntry,
 } from "./menuApi";
 import { useCan } from "./access";
+import { savedKey } from "./savedKey";
 import { useMenu } from "./useMenu";
 import { AllergenField } from "./AllergenField";
 import {
@@ -251,6 +253,7 @@ function ItemFormBody({
   const t = useT();
   const { client } = useAuth();
   const can = useCan(api, rid);
+  const readOnly = useReadOnly() && api === "restaurant";
   const request = useChangeRequest(api, rid, menu.onboarding);
   const calls = menuApi(client, api, rid, request.requestId);
   // The form starts from the open revision, otherwise from the approved one.
@@ -506,10 +509,12 @@ function ItemFormBody({
         // Until a Save succeeds, their photo stays in sight beside the picked one.
         setConflict(false);
         if (creating) {
-          setNotice(api === "restaurant" ? "save.not_live" : "item.created");
+          setNotice(
+            savedKey(menu.live_state, api === "restaurant" ? "save.not_live" : "item.created"),
+          );
           onSaved?.((result.data as MenuItem).id);
         } else if ((result.data as Draft | undefined)?.state === "approved") {
-          onFlash({ key: "save.not_live", ok: true });
+          onFlash({ key: savedKey(menu.live_state, "save.not_live"), ok: true });
           readAgain();
         } else if (newPhoto) {
           // Read again: the text may have kept the state it had.
@@ -767,7 +772,7 @@ function ItemFormBody({
             />
           ) : null}
         </>
-      ) : (
+      ) : readOnly ? null : (
         <p role="alert" className="auth-error">
           {t("item.error.forbidden")}
         </p>
@@ -776,6 +781,8 @@ function ItemFormBody({
         <fieldset className="menu-lock" disabled={request.locked}>
           <PriceEditor
             value={savedPrices?.value ?? priceValue}
+            dish={item.name || t("menu.item.untitled")}
+            liveState={menu.live_state}
             onConflict={reload}
             onSave={async (body) => {
               const result = await calls.putPrices(item.id, {

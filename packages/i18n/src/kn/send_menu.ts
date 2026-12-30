@@ -15,7 +15,8 @@ export const send_menu: Record<keyof typeof english, string> = {
   "send_menu.change_person": "ವ್ಯಕ್ತಿ ಬದಲಿಸಿ",
   "send_menu.saved": "ಉಳಿಸಲಾಗಿದೆ.",
   "send_menu.error.changes_open": "ಒಂದು ತಿನಿಸಿಗೆ ಅಭಿಪ್ರಾಯ ಬಾಕಿ ಇದೆ. ಮೊದಲು ಸರಿಪಡಿಸಿ.",
-  "send_menu.error.menu_empty": "ಮೆನುವಿನಲ್ಲಿ ಇನ್ನೂ ತಿನಿಸುಗಳಿಲ್ಲ.",
+  "send_menu.error.menu_empty":
+    "ಮೆನುವಿನಲ್ಲಿ ಯಾವ ತಿನಿಸೂ ಕಾಣಿಸುವುದಿಲ್ಲ: ಒಂದನ್ನು ಸೇರಿಸಿ, ಅಥವಾ ಮರೆಮಾಡಿದ ಅಥವಾ ಲಭ್ಯವಿಲ್ಲದ ತಿನಿಸನ್ನು ತೋರಿಸಿ.",
   "send_menu.error.stale": "ಇದು ನಡುವೆ ಬದಲಾಗಿದೆ. ಇತ್ತೀಚಿನದನ್ನು ತೋರಿಸಲಾಗಿದೆ.",
   "send_menu.pick_languages": "ಈ ಭಾಷೆಯನ್ನು ಮೆನುವಿಗೆ ಇನ್ನೂ ಆಯ್ಕೆ ಮಾಡಿಲ್ಲ.",
   "send_menu.pick_link": "ಭಾಷೆಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ",

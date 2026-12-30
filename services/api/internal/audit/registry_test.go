@@ -60,6 +60,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"category.created":       ClassAudit,
 		"category.updated":       ClassAudit,
 		"category.archived":      ClassAudit,
+		"category.restored":      ClassAudit,
 		"category.reordered":     ClassAudit,
 		"edit.conflict_detected": ClassLog,
 		"edit.validation_failed": ClassLog,
@@ -67,6 +68,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"item.created":                ClassAudit,
 		"item.structure_updated":      ClassAudit,
 		"item.archived":               ClassAudit,
+		"item.restored":               ClassAudit,
 		"revision.created":            ClassAudit,
 		"revision.saved":              ClassAudit,
 		"revision.allergen_state_set": ClassAudit,
@@ -142,6 +144,27 @@ func TestRegisteredEvents(t *testing.T) {
 		"waiter_call.answered":        ClassAudit,
 		// Counter access (D-176)
 		"member.counter_access_changed": ClassAudit,
+		// Publishing (doc 09 §4.7)
+		"publication.activated":             ClassAudit,
+		"publication.failed":                ClassAudit,
+		"publication.preview_generated":     ClassAudit,
+		"public_snapshot.rendered":          ClassAudit,
+		"public_snapshot.skipped_no_change": ClassAudit,
+		"offer.window_changed":              ClassAudit,
+		"media.renditions_released":         ClassAudit,
+		"media.renditions_removed":          ClassAudit,
+		"menu.paused":                       ClassAudit,
+		"menu.resumed":                      ClassAudit,
+		"trial.started":                     ClassAudit,
+		"trial.end_moved":                   ClassAudit,
+		"trial.expired":                     ClassAudit,
+		"trial.recovery_period_ended":       ClassAudit,
+		"trial.reminder_sent":               ClassAudit,
+		"subscription.grace_started":        ClassAudit,
+		"subscription.grace_ended":          ClassAudit,
+		"subscription.recorded":             ClassAudit,
+		"restaurant.churned":                ClassAudit,
+		"restaurant.reactivated":            ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

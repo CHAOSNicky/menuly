@@ -36,6 +36,16 @@ for (const file of readdirSync(join(i18n, "en")).sort()) {
   }
 }
 
+// The public menu page's own texts: one file holding all four languages.
+const menuPage = await import(pathToFileURL(resolve("apps/public-menu/src/strings.ts")).href);
+for (const key of Object.keys(menuPage.strings.en)) {
+  add(
+    "public menu page",
+    key,
+    languages.map((language) => menuPage.strings[language][key]),
+  );
+}
+
 // Emails: one template file per email and language, shown whole (subject on the
 // first line) without its {{/* comments */}}.
 const emails = readdirSync(templates)

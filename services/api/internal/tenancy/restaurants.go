@@ -18,9 +18,11 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 )
 
@@ -58,6 +60,9 @@ type Restaurants struct {
 	// transaction.
 	Members *Members
 	Now     func() time.Time
+	Live    livemenu.Hook // renders the live menu again after a change of the address; required
+	// Notifier is the email that tells the Owner of the team's changes; nil: none.
+	Notifier teamchange.Notifier
 }
 
 func (r *Restaurants) now() time.Time {
@@ -462,21 +467,27 @@ func (r *Restaurants) Profile(ctx context.Context, rid, actor uuid.UUID) (Profil
 // saved); a stale one is a conflict. A save that changes nothing succeeds with
 // the current version and no event. profile.updated lists the names of the
 // changed fields only, never a value (doc 03 §10). The actor is the user of
-// the request, a restaurant user or an internal one, as the route says.
-func (r *Restaurants) UpdateProfile(ctx context.Context, rid, actor uuid.UUID, in ProfileInput, version int32) (int32, error) {
+// the request, a restaurant user or an internal one, as the route says. A diner
+// reads and orders by these details, so the team's save follows the rule of
+// every other change of the team: after onboarding it needs the restaurant's
+// recorded request, and the Owner is told (D-101 (c), D-144).
+func (r *Restaurants) UpdateProfile(ctx context.Context, rid uuid.UUID, a teamchange.Actor, in ProfileInput, version int32) (int32, error) {
 	clean, errs := validateProfile(in)
 	if len(errs) != 0 {
 		return 0, apperr.Invalid("validation", errs)
 	}
 	now := r.now()
 	newVersion := version
+	actor := a.UserID
+	a.Notify = r.Notifier
 	err := db.InRestaurantTx(ctx, r.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		// The restaurant row is the lock: a closed or unknown restaurant ends here.
-		if _, err := q.RestaurantForUpdate(ctx, rid); errors.Is(err, pgx.ErrNoRows) {
+		// The gate locks the restaurant row first; an unknown restaurant ends here.
+		pass, err := teamchange.Gate(ctx, tx, rid, a, teamchange.Op{UpdatesRestaurant: true}, now)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return errRestaurantNotFound
 		} else if err != nil {
-			return fmt.Errorf("lock restaurant: %w", err)
+			return err
 		}
 		var changed []string
 		cur, err := q.ProfileForUpdate(ctx, rid)
@@ -515,9 +526,19 @@ func (r *Restaurants) UpdateProfile(ctx context.Context, rid, actor uuid.UUID, i
 			}
 			newVersion = version + 1
 		}
-		_, err = audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "profile.updated", RestaurantID: rid,
+		event, err := audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "profile.updated", RestaurantID: rid,
 			TargetType: "restaurant", TargetID: rid, Payload: map[string]any{"fields_changed": changed}})
-		return err
+		if err != nil {
+			return err
+		}
+		if err := pass.Tell(ctx, tx, rid, a, teamchange.Change{Kind: teamchange.KindContacts, SubjectType: "restaurant",
+			SubjectID: rid, EventID: event, Detail: teamchange.Detail{Fields: changed}}, now); err != nil {
+			return err
+		}
+		// The address a diner reads is rendered from the profile, not held by a
+		// version.
+		return r.Live.Changed(ctx, tx, rid,
+			livemenu.Change{Kind: livemenu.KindFast, Actor: a, Request: pass.Request, EventID: event}, now)
 	})
 	if err != nil {
 		return 0, err

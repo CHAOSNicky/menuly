@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { problem } from "@menuly/auth-ui/testing";
+import { en } from "@menuly/i18n/en";
 import {
   ME,
   OTHER,
@@ -11,6 +12,7 @@ import {
   member,
   mount,
   setup,
+  type Handler,
 } from "./testkit";
 
 setup();
@@ -661,5 +663,63 @@ describe("tables of a restaurant", () => {
     expect(seen.find((s) => s.method === "DELETE")?.changeRequest).toBe("request-1");
     // The cancel setting is the Owner's after onboarding.
     expect(screen.queryByRole("button", { name: "Save cancel setting" })).toBeNull();
+  });
+});
+
+describe("contact details of a restaurant that is past onboarding", () => {
+  const admin = `/api/admin/restaurants/${RID}`;
+  const after = (current: unknown[], extra: Record<string, Handler>) =>
+    mount(
+      TEAM_CAPS,
+      {
+        ...detailRoutes(),
+        [`GET ${admin}/menu`]: { body: { onboarding: "ended" } },
+        [`GET ${admin}/change-requests/current`]: { body: { change_requests: current } },
+        ...extra,
+      },
+      `/restaurants/${RID}`,
+    );
+  const request = { id: "request-1", asked_by: "Test Owner", expires_at: "2099-01-01T00:00:00Z" };
+
+  // A form shown before this is known would unlock in front of the reader.
+  it("shows the form once it is known where onboarding stands", async () => {
+    let answer: ((reply: { body: unknown }) => void) | undefined;
+    after([], {
+      [`GET ${admin}/menu`]: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await screen.findByRole("heading", { name: en["contacts.title"] });
+    const save = () => screen.findByRole("button", { name: en["contacts.save"] }, { timeout: 300 });
+    await expect(save()).rejects.toThrow();
+    act(() => answer?.({ body: { onboarding: "open" } }));
+    expect(await save()).toHaveProperty("disabled", false);
+  });
+
+  it("saves on the restaurant's recorded request, which it names", async () => {
+    const seen = after([request], { [`PUT ${admin}/profile`]: { body: { version: 1 } } });
+    const save = await screen.findByRole("button", { name: en["contacts.save"] });
+    await waitFor(() => expect(save).toHaveProperty("disabled", false));
+    fireEvent.click(save);
+    expect(await screen.findByText(en["contacts.saved"])).toBeDefined();
+    expect(seen.find((s) => s.method === "PUT")?.changeRequest).toBe("request-1");
+  });
+
+  it("holds Save until a request is recorded", async () => {
+    after([], {});
+    expect(await screen.findByText(en["change_request.locked"])).toBeDefined();
+    const save = await screen.findByRole("button", { name: en["contacts.save"] });
+    expect(save).toHaveProperty("disabled", true);
+  });
+
+  it("says why when the request cannot be used", async () => {
+    after([request], {
+      [`PUT ${admin}/profile`]: { status: 409, body: { code: "change_request_invalid" } },
+    });
+    const save = await screen.findByRole("button", { name: en["contacts.save"] });
+    await waitFor(() => expect(save).toHaveProperty("disabled", false));
+    fireEvent.click(save);
+    expect(await screen.findByText(en["change_request.invalid"])).toBeDefined();
   });
 });

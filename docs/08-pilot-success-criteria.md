@@ -135,6 +135,8 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | QR-8 | I | Menu loads per restaurant per week and share arriving via QR | Report only; no target | API QR log and Caddy access log (`/q/*` vs direct) | First evidence that customers actually scan (§1.1) |
 | QR-9 | I | Error rate on public endpoints | < 0.5% 5xx responses | Caddy access log (`public_traffic_daily`) | Detects problems users do not report |
 
+**[R]** QR-4's snapshot size is measured on what a diner receives, the menu in English plus one language, not on the stored snapshot, which holds every language.
+
 ### 4.6 Menu update and republishing workflow
 
 | ID | Type | Metric | Target | How to measure | Why it matters |

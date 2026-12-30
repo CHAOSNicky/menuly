@@ -88,6 +88,23 @@ FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL;
 
+-- name: RevisionsByID :many
+-- The revisions of the restaurant with these IDs, whatever their state: the
+-- ones a version of the live menu holds.
+SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
+       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
+       r.content_sha256,
+       ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
+       ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.cook_minutes, r.spice_level, r.serves_min, r.serves_max, r.calories_kcal, r.highlight,
+       ARRAY(SELECT p.item_id FROM menu_item_revision_pairs p
+             WHERE p.restaurant_id = r.restaurant_id AND p.revision_id = r.id ORDER BY p.position)::uuid[] AS pair_item_ids,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
+FROM menu_item_revisions r
+WHERE r.restaurant_id = @restaurant_id AND r.id = ANY (@ids::uuid[]);
+
 -- name: DeleteRevisionOffers :exec
 -- A draft save replaces the revision's offers: app_tenant has no UPDATE on them.
 DELETE FROM menu_item_revision_offers WHERE restaurant_id = @restaurant_id AND revision_id = @revision_id;
@@ -112,10 +129,11 @@ SELECT item_id FROM menu_item_revisions WHERE restaurant_id = @restaurant_id AND
 -- The item row, locked until the transaction ends: every change of a revision's
 -- state or of the approved-revision pointer holds it (the deferred rule of
 -- migration 00010 takes FOR SHARE locks on the item at commit).
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT id, approved_revision_id
 FROM menu_items
 WHERE restaurant_id = @restaurant_id AND id = @id AND archived_at IS NULL
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockOpenRequestsOf :many
 -- The sent review requests that hold a pending target on the revision, locked
@@ -245,11 +263,12 @@ WHERE r.restaurant_id = @restaurant_id AND r.id = ANY (@ids::uuid[]);
 -- name: LockItemsOfRevisions :many
 -- The unarchived items of the revisions, locked in ascending ID order (lock
 -- order, T8 plan: the rows are locked in the order they are returned).
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT i.id FROM menu_items i
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL
   AND i.id IN (SELECT r.item_id FROM menu_item_revisions r WHERE r.restaurant_id = @restaurant_id AND r.id = ANY (@ids::uuid[]))
 ORDER BY i.id
-FOR UPDATE OF i;
+FOR NO KEY UPDATE OF i;
 
 -- name: LockRevisionsForSend :many
 -- The revisions, locked in ascending ID order, after their items.
@@ -615,7 +634,8 @@ SELECT id FROM menus WHERE restaurant_id = @restaurant_id AND is_default FOR UPD
 SELECT id FROM menu_categories WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR UPDATE;
 
 -- name: LockMenuItems :many
-SELECT id FROM menu_items WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR UPDATE;
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
+SELECT id FROM menu_items WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR NO KEY UPDATE;
 
 -- name: ApprovalCategories :many
 SELECT id, name_en, visibility FROM menu_categories
@@ -663,10 +683,11 @@ SELECT * FROM review_requests WHERE restaurant_id = @restaurant_id AND kind = 'o
 
 -- name: LockPhotoItems :many
 -- The unarchived items of a save of photos, locked in ascending ID order.
+-- NO KEY UPDATE: an order line's foreign key must still be able to read the dish.
 SELECT id FROM menu_items
 WHERE restaurant_id = @restaurant_id AND id = ANY (@ids::uuid[]) AND archived_at IS NULL
 ORDER BY id
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: CurrentPhotosOfItems :many
 -- The open and the approved version of each item's photo.
@@ -745,3 +766,30 @@ WHERE restaurant_id = @restaurant_id AND id = @id AND state = 'waiting';
 UPDATE photo_versions SET state = 'changes_requested', review_comment = @comment
 WHERE restaurant_id = @restaurant_id AND id = @id AND state = 'waiting'
 RETURNING created_by;
+
+-- name: OffersNotShown :one
+-- Which approved offers of the dish that have not ended are not shown to
+-- diners: one that is not below its price entry, or one whose entry is gone.
+SELECT coalesce(bool_or(e.id IS NOT NULL), false)::boolean AS not_below_price,
+       coalesce(bool_or(e.id IS NULL), false)::boolean AS price_gone
+  FROM menu_items i
+  JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+  JOIN menu_item_revision_offers o ON o.restaurant_id = r.restaurant_id AND o.revision_id = r.id
+  LEFT JOIN menu_item_price_entries e ON e.restaurant_id = i.restaurant_id AND e.item_id = i.id AND e.id = o.price_entry_id
+  WHERE i.restaurant_id = @restaurant_id AND i.id = @item_id
+    AND (e.id IS NULL OR o.offer_amount_paise >= e.amount_paise)
+    AND (r.offer_valid_to IS NULL OR r.offer_valid_to > @now::timestamptz);
+
+-- Going back to an earlier version of the live menu (D-197).
+
+-- name: ApprovedPointers :many
+SELECT id, approved_revision_id, approved_photo_version_id FROM menu_items
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: RevisionProvenances :many
+SELECT id, provenance FROM menu_item_revisions
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: PhotoVersionsByID :many
+SELECT id, source, source_asset_id, edited_asset_id, content_sha256, integrity_checklist FROM photo_versions
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);

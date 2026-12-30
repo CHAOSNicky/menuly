@@ -89,7 +89,7 @@ func (w *TeamChangesEmailWorker) Work(ctx context.Context, job *river.Job[TeamCh
 			skip = "nothing_new"
 			return nil
 		}
-		owner, err := q.TeamChangesEmailTarget(ctx, a.RestaurantID)
+		owner, err := q.OwnerEmailTarget(ctx, a.RestaurantID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			skip = "no_active_owner"
 			return nil

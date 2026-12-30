@@ -37,6 +37,16 @@ app.{$MENULY_DOMAIN}:8443 {
 	handle /api/public/* {
 		reverse_proxy 127.0.0.1:8080
 	}
+	# The public pictures the worker writes, as in production: a file is named by
+	# what it is, so a browser keeps it.
+	handle_path /media/* {
+		root * {$MENULY_MEDIA_DIR}
+		header {
+			Cache-Control "public, max-age=31536000, immutable"
+			X-Content-Type-Options "nosniff"
+		}
+		file_server
+	}
 	handle {
 		forward_auth 127.0.0.1:8080 {
 			uri /internal/host-check

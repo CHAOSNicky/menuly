@@ -11,10 +11,11 @@ export const restaurant: Record<keyof typeof english, string> = {
   "restaurant.load_failed": "ರೆಸ್ಟೋರೆಂಟ್ ಅನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
   "restaurant.home.address": "ಸಾರ್ವಜನಿಕ ಮೆನು ವಿಳಾಸ",
   "restaurant.home.status": "ಸ್ಥಿತಿ",
-  "restaurant.home.read_only":
-    "ಈ ರೆಸ್ಟೋರೆಂಟ್‌ನ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ಓದಲು ಮಾತ್ರ. ನೀವು ಎಲ್ಲವನ್ನೂ ನೋಡಬಹುದು, ಆದರೆ ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
   "restaurant.status.onboarding": "ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ",
   "restaurant.status.active": "ಸಕ್ರಿಯ",
   "restaurant.status.paused": "ವಿರಾಮದಲ್ಲಿದೆ",
   "restaurant.status.churned": "ಮುಚ್ಚಲಾಗಿದೆ",
+  "restaurant.read_only": "ನಿಮ್ಮ ಮೆನು ನಿಂತಿದೆ, ಮತ್ತು ಏನನ್ನೂ ಬದಲಾಯಿಸಲು ಆಗುವುದಿಲ್ಲ. ಮತ್ತೆ ಆನ್ ಮಾಡಲು Menuly ಗೆ ತಿಳಿಸಿ.",
+  "restaurant.read_only_orders":
+    "ನಿಮ್ಮ ಮೆನು ನಿಂತಿದೆ. ತೆರೆದಿರುವ ಆರ್ಡರ್‌ಗಳನ್ನು ಮುಗಿಸಬಹುದು, ಹೊಸದನ್ನು ತೆಗೆದುಕೊಳ್ಳಲು ಆಗುವುದಿಲ್ಲ. ಮತ್ತೆ ಆನ್ ಮಾಡಲು Menuly ಗೆ ತಿಳಿಸಿ.",
 };

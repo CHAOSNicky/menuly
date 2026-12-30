@@ -21,6 +21,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
@@ -409,7 +410,7 @@ func TestTwoFirstSavesConflict(t *testing.T) {
 		text translation.Text
 		like string
 	}{
-		"item":  {itemSub(f.item[f.a]), dosaKN, "%menu_items%for update%"},
+		"item":  {itemSub(f.item[f.a]), dosaKN, "%menu_items%for no key update%"},
 		"label": {labelSub("Family pack"), familyKN, "%insert into translations%"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -644,7 +645,7 @@ func TestBatchAndReorderDoNotDeadlock(t *testing.T) {
 	for _, id := range cats {
 		rows = append(rows, f.draft(f.a, f.staff, categorySub(id), nil, mealKN))
 	}
-	svc := &catalog.Service{Pool: f.d.Pools.Tenant}
+	svc := &catalog.Service{Pool: f.d.Pools.Tenant, Live: &publishing.Service{}}
 	actor := catalog.Actor{UserID: f.owner}
 	ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "restaurant", UserID: f.owner, Role: "owner"})
 	moved := items[0]
