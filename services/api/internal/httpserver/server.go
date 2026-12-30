@@ -240,6 +240,8 @@ func APIRoutes(d Deps) (Routes, error) {
 		OriginPort: d.Config.OriginPort, Now: d.Now, Logger: d.Logger, Notifier: notifier}}
 	orderingRoutes(routes.App, routes.Admin, orders)
 	subscriptionRoutes(routes.App, routes.Admin, &billing.Handlers{Pool: cfg.Pool, Now: live.Now})
+	qrRoutes(routes.App, routes.Admin, &qr.Handlers{Pool: cfg.Pool,
+		Origin: httpx.Origin(httpx.GroupApex, d.Config.Domain, d.Config.OriginPort)})
 	routes.Apex = authz.NewRoutes(nil)
 	redirect := &qr.Redirect{Origin: orders.Service.MenuOrigin, Logger: d.Logger}
 	if d.Pools != nil {
@@ -303,6 +305,16 @@ func adminPublicationRoutes(rs *authz.Routes, h *publishing.Handlers) {
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/publications/{no}/preview", rollback,
 		http.HandlerFunc(h.VersionPreview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/publications/{no}/restore", rollback, http.HandlerFunc(h.Restore))
+}
+
+// qrRoutes declares the restaurant's printed code (D-03) of both dashboards.
+func qrRoutes(app, admin *authz.Routes, h *qr.Handlers) {
+	for path, fn := range map[string]http.HandlerFunc{"/qr": h.Link, "/qr/image": h.Image} {
+		app.Handle(http.MethodGet, "/api/restaurants/{rid}"+path,
+			authz.Rule{Access: authz.Restaurant, Capability: authz.QRDownload}, fn)
+		admin.Handle(http.MethodGet, "/api/admin/restaurants/{rid}"+path,
+			authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsAccessAll}, fn)
+	}
 }
 
 // orderingRoutes declares the tables and the ordering settings (D-121, D-122,

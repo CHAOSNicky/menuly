@@ -101,6 +101,9 @@ export function detailRoutes(
     [`GET /api/admin/restaurants/${RID}/menu`]: { body: { onboarding: "open" } },
     [`GET /api/admin/restaurants/${RID}/members`]: { body: { members } },
     "GET /api/admin/assignees": assignees,
+    [`GET /api/admin/restaurants/${RID}/qr`]: {
+      body: { url: "https://menuly.co.in/q/abcdefghjkmn" },
+    },
   };
 }
 

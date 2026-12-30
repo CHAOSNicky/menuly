@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan.
-- **Next action:** Task 2 (Sonnet 5.6, `medium`).
-- **Checks:** Task 1: the Go tests of `qr`, `ordering`, `audit`, `httpserver` and Go lint passed.
+- **Next action:** Task 3 (Sonnet 5.6, `medium`).
+- **Checks:** Tasks 1 and 2: their Go tests and `pnpm check` passed. The browser look at the QR screen (360 px, desktop, axe) is in Task 7's journey.
 
 ## For the founder
 
@@ -171,9 +171,9 @@ under Tables.  (who may manage tables)
 
 **Consumes:** `qr.URL`. **Produces:** `<QrCode api rid live />`; `qrsvg.Write(w, content, format, fileName string, download bool) error`, used by both kinds of code. PNG is 2048 pixels wide.
 
-- [ ] Failing Go tests: each role of the restaurant reads and downloads; another restaurant 404; Photographer refused; `format` other than the two 422; one event per download and none for showing the image; the drawn code holds the URL.
-- [ ] Failing page tests: image with a text alternative, both downloads, the address, the "no menu yet" line, the Tables line only for `tables.manage`, load error with "Try again".
-- [ ] Start page: a link "QR code" beside the menu's address. Browser check at 360 px and desktop with axe. Commit, push.
+- [x] Failing Go tests: each role of the restaurant reads and downloads; another restaurant 404; Photographer refused; `format` other than the two 422; one event per download and none for showing the image; the drawn code holds the URL.
+- [x] Failing page tests: image with a text alternative, both downloads, the address, the "no menu yet" line, the Tables line only for `tables.manage`, load error with "Try again".
+- [x] Start page: a link "QR code" beside the menu's address. Browser check at 360 px and desktop with axe. Commit, push.
 
 ### Task 3: Show in search engines
 
@@ -255,3 +255,4 @@ Scan the test restaurant's code with an Android phone and an iPhone and switch t
 ## Evidence
 
 - Task 1: the new tests failed first (no column, no page), then passed. The design change in `TestCodeSurvivesChanges` is a changed name, address and status: the code is a column that no design step writes. Migration 00062 follows 00060; 00061 stays free for a fix, and goose refuses it once 00062 is on a server, so a later migration takes 00063 or higher.
+- Task 2: the Go tests and the five screen tests failed first. `qrsvg.Write` also takes the width, because the table codes stay 1024 pixels. The admin test fixture gained the new request.

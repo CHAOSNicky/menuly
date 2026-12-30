@@ -44,3 +44,13 @@
   width: 100%;
   box-sizing: border-box;
 }
+
+.publishing-qr {
+  display: block;
+  width: min(16rem, 100%);
+  height: auto;
+}
+
+.publishing-qr-link {
+  overflow-wrap: anywhere;
+}

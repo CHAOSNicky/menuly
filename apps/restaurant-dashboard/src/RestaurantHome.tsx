@@ -114,6 +114,12 @@ export function RestaurantHome() {
         <dt>{t("restaurant.home.address")}</dt>
         <dd>
           <a href={restaurant.public_url}>{restaurant.public_url}</a>
+          {held.includes("qr.download") ? (
+            <>
+              {" · "}
+              <Link to={`${base}/qr`}>{t("qr.title")}</Link>
+            </>
+          ) : null}
         </dd>
         <dt>{t("restaurant.home.status")}</dt>
         <dd>{t(`restaurant.status.${restaurant.status}`)}</dd>

@@ -11,6 +11,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const restaurantCode = `-- name: RestaurantCode :one
+SELECT qr_code, slug FROM restaurants WHERE id = $1
+`
+
+type RestaurantCodeRow struct {
+	QrCode string
+	Slug   string
+}
+
+// The restaurant's own code and address (app_tenant, inside its scope).
+func (q *Queries) RestaurantCode(ctx context.Context, id uuid.UUID) (RestaurantCodeRow, error) {
+	row := q.db.QueryRow(ctx, restaurantCode, id)
+	var i RestaurantCodeRow
+	err := row.Scan(&i.QrCode, &i.Slug)
+	return i, err
+}
+
 const targetOfCode = `-- name: TargetOfCode :one
 SELECT r.id, r.slug, r.status, false AS is_table FROM restaurants r WHERE r.qr_code = $1
 UNION ALL

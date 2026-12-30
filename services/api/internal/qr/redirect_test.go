@@ -23,6 +23,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
+	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
 const testDomain = "menuly.co.in"
@@ -39,18 +40,47 @@ type env struct {
 	d    *dbtest.DB
 	h    http.Handler
 	logs *bytes.Buffer
+
+	keys     identity.Keys
+	sessions *identity.Sessions
+	roles    map[string]uuid.UUID
+	n        int
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	d := dbtest.New(t)
-	e := &env{t: t, d: d, logs: &bytes.Buffer{}}
+	e := &env{t: t, d: d, logs: &bytes.Buffer{}, roles: map[string]uuid.UUID{}, sessions: &identity.Sessions{},
+		keys: identity.DeriveKeys("CHANGE_ME_TEST_SESSION_KEY", "CHANGE_ME_TEST_TOTP_KEY")}
+	ctx := context.Background()
+	tx, err := d.Admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.SyncSystemRoles(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.Admin.Query(ctx, `SELECT key, id FROM roles`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var k string
+		var id uuid.UUID
+		if err := rows.Scan(&k, &id); err != nil {
+			t.Fatal(err)
+		}
+		e.roles[k] = id
+	}
+	rows.Close()
 	e.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'alpha', 'Test alpha'), ($2, 'bravo', 'Test bravo')`, restA, restB)
 	logger := logging.New(io.Writer(e.logs), "test", "v1")
 	routes, err := httpserver.APIRoutes(httpserver.Deps{
 		Config: config.Config{Env: config.EnvTest, Domain: testDomain}, Pools: d.Pools,
-		Keys:     identity.DeriveKeys("CHANGE_ME_TEST_SESSION_KEY", "CHANGE_ME_TEST_TOTP_KEY"),
-		Sessions: &identity.Sessions{}, Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6), Now: time.Now,
+		Keys: e.keys, Sessions: e.sessions, Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6), Now: time.Now,
 	})
 	if err != nil {
 		t.Fatal(err)

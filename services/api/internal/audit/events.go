@@ -1287,6 +1287,8 @@ var definitions = []Definition{
 	},
 	// Tables and ordering (doc 09 §4, D-121 to D-126, D-170, D-171). Payloads
 	// hold IDs, counts, amounts in paise and codes only.
+	// The restaurant's code was saved as a file (doc 09 §4.8).
+	ordered("qr.downloaded", `{"format": {"enum": ["png", "svg"]}}`),
 	ordered("table.created", `{"table_id": `+uuidSchema+`}`),
 	ordered("table.renamed", `{"table_id": `+uuidSchema+`}`),
 	ordered("table.removed", `{"table_id": `+uuidSchema+`}`),

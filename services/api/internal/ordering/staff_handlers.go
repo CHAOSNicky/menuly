@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -185,24 +184,9 @@ func (h *Handlers) TableQR(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	var body []byte
-	contentType := "image/png"
-	if format == "svg" {
-		var svg string
-		if svg, err = qrsvg.SVG(t.URL); err == nil {
-			body, contentType = []byte(svg), "image/svg+xml"
-		}
-	} else {
-		body, err = qrsvg.PNG(t.URL, qrPixels)
-	}
-	if err != nil {
+	if err := qrsvg.Write(w, t.URL, format, fileName(t.Label), qrPixels, true); err != nil {
 		httpx.WriteError(w, r, fmt.Errorf("draw the QR code: %w", err))
-		return
 	}
-	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(fileName(t.Label)+"."+format))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(body)
 }
 
 type settingsJSON struct {

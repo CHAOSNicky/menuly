@@ -120,6 +120,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"import.row_reviewed":         ClassAudit,
 		"import.applied":              ClassAudit,
 		// Tables and ordering (doc 09 §4)
+		"qr.downloaded":               ClassAudit,
 		"table.created":               ClassAudit,
 		"table.renamed":               ClassAudit,
 		"table.removed":               ClassAudit,

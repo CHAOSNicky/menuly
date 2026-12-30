@@ -38,6 +38,7 @@ import { menuImport } from "./hi/menuImport";
 import { ordering } from "./hi/ordering";
 import { kitchen } from "./hi/kitchen";
 import { tables } from "./hi/tables";
+import { qr } from "./hi/qr";
 import { photo } from "./hi/photo";
 import { upload } from "./hi/upload";
 import { publishing } from "./hi/publishing";
@@ -81,6 +82,7 @@ export const hi: Record<keyof typeof en, string> = {
   ...ordering,
   ...kitchen,
   ...tables,
+  ...qr,
   ...photo,
   ...upload,
   ...publishing,

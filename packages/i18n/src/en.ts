@@ -40,6 +40,7 @@ import { menuImport } from "./en/menuImport";
 import { ordering } from "./en/ordering";
 import { kitchen } from "./en/kitchen";
 import { tables } from "./en/tables";
+import { qr } from "./en/qr";
 import { photo } from "./en/photo";
 import { upload } from "./en/upload";
 import { publishing } from "./en/publishing";
@@ -83,6 +84,7 @@ export const en = {
   ...ordering,
   ...kitchen,
   ...tables,
+  ...qr,
   ...photo,
   ...upload,
   ...publishing,
