@@ -21,12 +21,13 @@ The only place that records status; every other file links here. Decisions and g
 - Tables and ordering, merged on 2026-12-28 (pull request 44); closing a table is not yet tried on real phones
 - Branding and menu designs, merged (pull request 46): both menu designs, more dish details and Menuly's brand on the dashboards
 - Kitchen screen, merged on 2026-12-29 (pull request 47); not yet tried on a tablet and a phone
+- Publishing, merged on 2026-12-30 (pull request 48); not yet tried by the founder
 
 ## Current task
 
-**Publishing** (Session 1): built, tried in a browser and reviewed. Left: the pull request with CI green (Firefox and WebKit run there), and the founder's own try.
+None.
 
-**Next:** Bills and payments (Session 2); Public menu and QR (Session 1) after Publishing. Each task needs the founder's go-ahead.
+**Next:** Public menu and QR (Session 1); Bills and payments (Session 2). Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 

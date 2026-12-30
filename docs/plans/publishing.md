@@ -8,9 +8,9 @@
 
 ## Now
 
-- **Phase:** Review finished; close waits for the pull request.
-- **Next action:** open the pull request when the founder asks, CI green, the founder's own try.
-- **Checks:** `make check`, then `make migrate` and `make rlscheck` on a freshly created database, passed. All Playwright journeys passed in Chromium at desktop and 360 px (114, 34 skipped by their own settings). Firefox and WebKit: not run.
+- **Phase:** Finished; merged on 2026-12-30 (pull request 48).
+- **Next action:** the founder's own try.
+- **Checks:** all checks of the pull request passed, the journeys in Chromium, Firefox and WebKit included.
 
 ## Global Constraints
 
