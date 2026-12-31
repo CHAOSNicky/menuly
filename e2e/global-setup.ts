@@ -164,6 +164,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
     adminSql(db.admin, `CREATE DATABASE ${db.name}`);
     process.env["E2E_DATABASE_URL"] = db.e2e;
+    // For the journey that weighs the public menu: where the pictures are served from, and
+    // the certificates its browser is told to accept.
+    process.env["E2E_MEDIA_DIR"] = path.join(runDir, "media");
+    process.env["E2E_CADDY_CERTS"] = path.dirname(caddyRoot);
 
     const apiEnv: NodeJS.ProcessEnv = {
       ...process.env,

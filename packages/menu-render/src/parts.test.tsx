@@ -4,7 +4,7 @@ import { dish, fixture, picture } from "./fixture";
 import { DietMark } from "./parts/DietMark";
 import { Facts } from "./parts/Facts";
 import { LanguagePicker } from "./parts/LanguagePicker";
-import { Picture } from "./parts/Picture";
+import { HoldPictures, Picture } from "./parts/Picture";
 import { Placeholder } from "./parts/Placeholder";
 import { Price } from "./parts/Price";
 import { Search } from "./parts/Search";
@@ -212,5 +212,70 @@ describe("search and language", () => {
       <LanguagePicker languages={["en"]} locale="en" onLocale={() => {}} />,
     );
     expect(container.childNodes).toHaveLength(0);
+  });
+});
+
+describe("a picture that waits", () => {
+  const view = {
+    src: "/p.jpg",
+    srcSet: "/p.jpg 320w",
+    webpSrcSet: "/p.webp 320w",
+    width: 320,
+    height: 240,
+  };
+
+  // The browser's watch, which the test moves by hand.
+  function watched() {
+    let seen: (near: boolean) => void = () => {};
+    const margins: (string | undefined)[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(
+          found: (entries: { isIntersecting: boolean }[]) => void,
+          options: IntersectionObserverInit,
+        ) {
+          margins.push(options.rootMargin);
+          seen = (near) => found([{ isIntersecting: near }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    return { scroll: (near: boolean) => act(() => seen(near)), margins };
+  }
+
+  const held = (eager: boolean) =>
+    render(
+      <HoldPictures value>
+        <Picture picture={view} alt="Dosa" eager={eager} />
+      </HoldPictures>,
+    );
+
+  it("asks for nothing until it is near the screen", () => {
+    const { scroll, margins } = watched();
+    const { container } = held(false);
+    const img = screen.getByRole("img", { name: "Dosa" });
+    expect(img.getAttribute("src")).toBeNull();
+    expect(img.getAttribute("srcset")).toBeNull();
+    expect(container.querySelector("source")).toBeNull();
+    scroll(false);
+    expect(img.getAttribute("src")).toBeNull();
+    scroll(true);
+    expect(img.getAttribute("src")).toBe("/p.jpg");
+    expect(container.querySelector("source")?.srcset).toBe("/p.webp 320w");
+    expect(margins).toEqual(["100px 0px"]);
+  });
+
+  it("asks at once when it is eager", () => {
+    watched();
+    held(true);
+    expect(screen.getByRole("img", { name: "Dosa" }).getAttribute("src")).toBe("/p.jpg");
+  });
+
+  it("is left to the browser outside the diner's page", () => {
+    watched();
+    render(<Picture picture={view} alt="Dosa" />);
+    expect(screen.getByRole("img", { name: "Dosa" }).getAttribute("src")).toBe("/p.jpg");
   });
 });

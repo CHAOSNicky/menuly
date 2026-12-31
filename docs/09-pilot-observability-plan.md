@@ -212,7 +212,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | `public.host_not_found` (API log) | B | `host_label` (truncated), `status` | BG-2 drill 6, mistyped slugs |
 | Menu loads per restaurant (access-log roll-up) | C | `day_ist`, `restaurant_id`, `menu_loads`, `qr_redirects`, `bot_requests_excluded`, `status_5xx`, `bytes`, `p50/p95 duration_ms` | QR-8, QR-9 |
 | API latency and errors per route | B (log fields `route`, `status`, `duration_ms`; the API 5xx rate is checked by `menuly-watch`, D-95) | `route`, `status_class`, `duration_ms` | QR-9 |
-| Lighthouse CI per build | CI → S3 | `git_sha`, `fixture`, `lcp_ms`, `tbt_ms`, `cls`, `js_bytes_gz`, `snapshot_bytes_gz`, `a11y_violations` | QR-4, QR-5 |
+| Menu budgets per CI run | CI artifact `menu-budget` | `design`, `dishes`, `lcp` (ms), `total`, `script`, `answer`, `images`, `font` (bytes); accessibility is checked by axe in the journeys | QR-4, QR-5 |
 | Uptime check run | B (uptime Lambda logs and its metric, D-92) | `restaurant_id`, `status`, `duration_ms` | QR-6 |
 | In-venue time-to-menu | D (sheet) | `restaurant_code`, `date`, `device_model`, `network`, `signal_bars`, `seconds_to_readable`, `scanner_app` | QR-7 |
 | QR placement | D (sheet) | `placement_id`, `restaurant_code`, `location`, `print_size_cm`, `installed_at`, `scan_test_result`, `light_condition` | QR-2 |
@@ -306,7 +306,7 @@ Every payload holds IDs, counts, fixed codes and amounts only, never a PIN, a ph
 
 ### 5.3 CI
 
-Lighthouse CI and axe results are uploaded as a summary JSON per build to the S3 bucket under `reports/ci/{git_sha}/` by the *Release* workflow. GitHub Actions artifacts expire, so S3 is the record of truth.
+Each run of the browser journeys writes the figures of the public menu's budgets (QR-4) to a summary file, kept as a CI artifact for 90 days. GitHub Actions artifacts expire, so the record of truth is a copy in the S3 bucket under `reports/ci/{git_sha}/`, which the *Release* workflow makes (M12, with Monitoring).
 
 ### 5.4 Public traffic logs (Caddy access log, D-95)
 

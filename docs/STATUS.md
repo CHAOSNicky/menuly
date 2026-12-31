@@ -25,7 +25,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Public menu and QR** (Session 1): the plan is approved and the build has started. Plan: [`plans/public-menu-and-qr.md`](plans/public-menu-and-qr.md).
+**Public menu and QR** (Session 1): the build is done; Review and close is next. Plan: [`plans/public-menu-and-qr.md`](plans/public-menu-and-qr.md).
 
 **Next:** Bills and payments (Session 2); Restaurant's own menu upload (Session 1) after Public menu and QR. Each task needs the founder's go-ahead.
 

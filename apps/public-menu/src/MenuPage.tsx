@@ -191,6 +191,7 @@ function Live({
           locale={locale}
           onLocale={onLocale}
           phoneBack
+          holdPictures
           siteUrl={siteUrl()}
           slots={{ header: <ShareButton locale={locale} name={name} /> }}
           loading={<Loading locale={locale} />}

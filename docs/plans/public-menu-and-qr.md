@@ -8,9 +8,9 @@
 
 ## Now
 
-- **Phase:** Build. The founder approved the plan.
-- **Next action:** Task 7 (Sonnet 5.6, `high`).
-- **Checks:** Tasks 1 to 6: their Go tests, `pnpm check` and `make infra-check` passed; all journeys passed in Chromium (phone and desktop). The QR screen's browser look is in Task 7's journey.
+- **Phase:** Review and close.
+- **Next action:** Review and close (`/start Public menu and QR` on Opus, `high`).
+- **Checks:** build end passed: `make check` (Go tests uncached, with database and storage), `make migrate`, `make rlscheck`, `make infra-check`, `make security-check` and all browser journeys in Chromium (phone and desktop; 124 passed, 38 skipped by design: pictures and budgets are measured on the phone only). Firefox, WebKit and CI: not run.
 
 ## For the founder
 
@@ -243,11 +243,11 @@ The guard in `check.sh` accepts one more shape: a `reverse_proxy` whose rewrite 
 
 **Model:** Sonnet 5.6, `high`. **Files:** `e2e/journeys/{public-menu.spec.ts,menu-budget.spec.ts}`, `e2e/lib/bigMenu.ts`, `e2e/package.json` (`lighthouse`, pinned); docs 08 QR-4 (how it is measured), 09 (M12, §4.8, §5.3), 13 §2.7.
 
-- [ ] Journey: the Owner downloads the code; its decoded address opens the menu; switch to Kannada, reload, open a dish, phone's Back; the Owner changes a price and the diner sees it; indexing off → `noindex`; Menuly pauses → the paused page through the same code; the address changes → the same code still works.
-- [ ] Journey without JavaScript: dishes and prices are readable. Journey with every script blocked after the page: the same after one second.
-- [ ] Budgets with Lighthouse in the Chromium phone run only, on menus of 150 and 300 dishes in both designs, with pictures, through Caddy: LCP ≤ 2.5 s (slow 4G, mid-range phone), script ≤ 120 KB, answer ≤ 60 and 120 KB, all ≤ 300 and 360 KB, first pictures ≤ 100 KB. A failed budget fails the run. Three runs, the median counts. Weights in the other three languages are measured and written under Evidence. Each run writes a summary file, kept as a CI artifact. Keeping it in S3 (doc 09 M12) needs `release.yml`, so doc 06 leaves it to Monitoring, and doc 09 says so.
-- [ ] If a budget fails: first font weights, then the first picture's width, then a `modulepreload` of the design; measure before and after each.
-- [ ] Build end: `make check`, `make migrate`, `make rlscheck`, `make infra-check`, the touched journeys. Update docs 02 E10 and E11, 03, 06 ("Left by Public menu and QR"), 09. Commit, push.
+- [x] Journey: the Owner downloads the code; its decoded address opens the menu; switch to Kannada, reload, open a dish, phone's Back; the Owner changes a price and the diner sees it; indexing off → `noindex`; Menuly pauses → the paused page through the same code; the address changes → the same code still works.
+- [x] Journey without JavaScript: dishes and prices are readable. Journey with every script blocked after the page: the same after one second.
+- [x] Budgets with Lighthouse in the Chromium phone run only, on menus of 150 and 300 dishes in both designs, with pictures, through Caddy: LCP ≤ 2.5 s (slow 4G, mid-range phone), script ≤ 120 KB, answer ≤ 60 and 120 KB, all ≤ 300 and 360 KB, first pictures ≤ 100 KB. A failed budget fails the run. Three runs, the median counts. Weights in the other three languages are measured and written under Evidence. Each run writes a summary file, kept as a CI artifact. Keeping it in S3 (doc 09 M12) needs `release.yml`, so doc 06 leaves it to Monitoring, and doc 09 says so.
+- [x] If a budget fails: first font weights, then the first picture's width, then a `modulepreload` of the design; measure before and after each.
+- [x] Build end: `make check`, `make migrate`, `make rlscheck`, `make infra-check`, the touched journeys. Update docs 02 E10 and E11, 03, 06 ("Left by Public menu and QR"), 09. Commit, push.
 
 ## Exit check
 
@@ -262,3 +262,16 @@ Scan the test restaurant's code with an Android phone and an iPhone and switch t
 - Task 5: the designs draw the foot's two links and the source line themselves (`parts/Powered.tsx`, `MenuProps.siteUrl`), so there is no `Footer.tsx`; the site is the restaurant's address without its first label. The app's mount stands before the plain menu in `index.html`, so a line above it can say what is going on. A menu without any dish says so in the plain menu too. Looked at in Chromium at 360, 768 and 1280 px in both designs and the four languages, with axe and no sideways scroll: paused, not found, failed, and failed over the plain menu included; the phone's Back kept the place and the focus.
 - Task 5: the journeys found the app's page and the server's plain menu on screen together for one frame; the plain menu now leaves before the app's page is painted (`useLayoutEffect`, also in `Menu`'s `onDrawn`), and `App.test.tsx` watches for it.
 - Task 6: looked at at 360, 768 and 1280 px with axe. **The privacy notice's "Where" differs from the plan's text**, checked against doc 09 §9.2 point 9: the service's data is in Mumbai, and Menuly's notes of talking with restaurants are kept in Google Workspace, so the notice says both. The founder is told.
+- Task 7, budgets as first measured (ember, 150 dishes, English): LCP 1.9 s, script 87 KB and answer 18 KB passed; all 2.0 MB and pictures 1.8 MB failed. The browser's lazy loading reaches far past the screen and along every row. Changed, measured after each: the diner's page asks for a picture only when it is within 100 px of the screen (`HoldPictures`); dish photos also get a 192 px picture for thumbnails (`media` renditions, doc 03 §8); the widest places say 85vw, so a phone takes 640 px and not 1280. Lighthouse's picture of the whole page is off, because it loads pictures nobody scrolled to.
+- Task 7, budgets now (median of three; `menu-budget.spec.ts`, simulated slow 4G phone). Made-up pictures with grain: about 10 KB at 192 px, 20 KB at 320, 52 KB at 640, 120 KB at 1280.
+
+| Design, dishes | LCP | All | Script | Answer | Pictures | Fonts | All in Kannada, Hindi, Tamil |
+|---|---|---|---|---|---|---|---|
+| Ember, 150 | 1.7 s | 280 KB | 87 KB | 18 KB | 82 KB | 83 KB | 314, 337, 302 KB |
+| Ember, 300 | 1.7 s | 299 KB | 87 KB | 35 KB | 82 KB | 83 KB | 339, 362, 327 KB |
+| Blossom, 150 | 1.7 s | 263 KB | 88 KB | 18 KB | 63 KB | 83 KB | 322, 365, 298 KB |
+| Blossom, 300 | 1.7 s | 281 KB | 88 KB | 35 KB | 63 KB | 83 KB | 347, 390, 323 KB |
+
+- Task 7: the answer in one extra language is 25 KB (150) and 48 to 49 KB (300), under 60 and 120 KB. The new journeys failed on the desktop run's leftover search setting until the reset between journeys restored it.
+- Task 7, CI: `browser.yml` keeps the budget figures as an artifact; the Lighthouse run has not yet run on a CI machine.
+- Build end: one older billing test still expected "not found" for a restaurant that left; it now expects the paused page with no menu (D-31). The 24 locked design pictures are unchanged.

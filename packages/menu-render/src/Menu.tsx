@@ -1,6 +1,7 @@
 import { lazy, Suspense, useLayoutEffect } from "react";
 import { palette } from "./colours";
 import "./parts/parts.css";
+import { HoldPictures } from "./parts/Picture";
 import type { MenuProps } from "./types";
 
 // A design's code and fonts load only when that design is shown (QR-4).
@@ -26,10 +27,12 @@ export function Menu(props: MenuProps) {
       data-preview={props.preview ? true : undefined}
       style={palette(view.template, view.mainColour, view.accentColour)}
     >
-      <Suspense fallback={props.loading ?? null}>
-        <Design {...props} />
-        {props.onDrawn ? <Drawn onDrawn={props.onDrawn} /> : null}
-      </Suspense>
+      <HoldPictures value={props.holdPictures ?? false}>
+        <Suspense fallback={props.loading ?? null}>
+          <Design {...props} />
+          {props.onDrawn ? <Drawn onDrawn={props.onDrawn} /> : null}
+        </Suspense>
+      </HoldPictures>
     </div>
   );
 }

@@ -88,6 +88,8 @@ export interface MenuProps {
   // The diner's own page: the phone's Back closes a dish. A preview inside a dashboard
   // leaves the browser's history alone.
   phoneBack?: boolean;
+  // The diner's own page: a picture is asked for only when it is near the screen.
+  holdPictures?: boolean;
   // Menuly's main site, without a final slash. Where given, the foot links to it.
   siteUrl?: string;
   // Inside a dashboard, not the diner's own page.

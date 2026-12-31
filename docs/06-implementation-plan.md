@@ -200,7 +200,6 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 **Left by Branding and menu designs** for later tasks:
 
-- **Public menu and QR:** the share button, the privacy notice link and the final wording of the tax note (the link goes into `slots.footer` of `MenuView`), social links (no design shows them) and the phone's Back button on a dish page. The menu's interface words are in `menu-render`; whether they too need a Platform Owner's approval (D-114) or only the native speakers' check is for the founder to settle. Weights measured, gzipped, of the 300 KB budget (D-92): code with one design about 12 KB, styles 6 KB, English fonts 83 KB; Kannada fonts 109 to 135 KB, Hindi 132 to 178 KB, Tamil 96 to 110 KB, in all.
 - **Ordering on the diner's phone:** table number, Call waiter, Add, quantity and the order bar, through `slots`; table requests on the dashboard.
 - **Takeaway from home:** "Open, till 11 PM", which needs the opening hours. **Diner ratings:** the stars, for which `MenuView` has `rating`. **Paid add-ons:** the extras on a dish page.
 - **Dashboards:** the brand pack's pictures also show revenue, orders and top dishes (need Bills and payments) and QR scans (need Public menu and QR). Each task uses the look of the pictures; none shows a figure Menuly does not have.
@@ -209,15 +208,21 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 - **Bills and payments:** replaces Close table at a restaurant that is not a test restaurant with dishes on the table (D-187), and sets `delete_after` of a takeaway customer's name from the bill.
 - **Ordering on the diner's phone:** opens the guest routes beyond test restaurants, reads the published menu instead of the approved one, and removes the test page `/t/{code}`. Before it opens to a real restaurant it adds a per-address limit on guest reads and stops an outsider from filling the database with the orders of turned-away phones.
-- **Public menu and QR:** adds the restaurant's own code to `/q/`, which answers table codes only.
 
 **Left by Publishing** for later tasks:
 
-- **Public menu and QR:** the restaurant's QR code, the language picker (it reads the menu again with `?locale=`), indexing, share, footer and privacy link, a page with content before the script runs, and the final look of the paused and not-found pages. A text for a menu whose dishes are all hidden. Pictures name no `sizes` yet. `scripts/list-texts.mjs`, which lists the texts for the native speakers, misses `packages/menu-render/src/strings.ts` and the texts of the table page. Measure the size of a diner's answer again (doc 08 QR-4).
 - **Phone login:** sends the notices of `owner_notices` on WhatsApp too, once Meta approves the texts.
 - **Monitoring:** the hourly price probe, the daily comparison of the live menus with the database and an alarm for `publication.failed`.
 - **Bills and payments:** adds its routes for finishing an open bill to `WhileReadOnly` (D-04).
 - **Subscription plans:** the plan and price beside `paid_until`.
+
+**Left by Public menu and QR** for later tasks:
+
+- **Menu not found for unknown addresses (D-201):** the certificate that lets an address nobody holds reach the "menu not found" page.
+- **Monitoring:** keeps the budget figures of each release in S3 (doc 09 M12), which needs `release.yml`; checks the codes and menus of pilot restaurants (doc 09 §5.5).
+- **Ordering on the diner's phone:** adds to the privacy notice what it collects, and holds its own code and pictures to the page budget.
+- **Launch checks:** the native speakers read the new texts (`make texts-list`), and a real Android phone and iPhone scan the test restaurant's code.
+- **Open:** in Kannada, Hindi and Tamil the page is over the 300 KB that the English one is held to (doc 08 QR-4), by the fonts of these scripts: up to 390 KB in the measured menus.
 
 **Left by Kitchen screen** for later tasks:
 
