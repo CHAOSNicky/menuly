@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Review and close.
-- **Next action:** the full check after the review fixes, then the claude-security scan (doc 13 §2.2; the founder confirms time and cost first), then close.
-- **Checks:** build end passed: `make check` (Go tests uncached, with database and storage), `make migrate`, `make rlscheck`, `make infra-check`, `make security-check` and all browser journeys in Chromium (phone and desktop; 124 passed, 38 skipped by design: pictures and budgets are measured on the phone only). Firefox, WebKit and CI: not run.
+- **Next action:** the claude-security scan of this branch's changes (doc 13 §2.2), once the founder agrees to its time and cost; then close: `STATUS.md`, delete this file, and the pull request when the founder asks.
+- **Checks:** after the review fixes passed: `make check` (Go tests uncached, with database and storage), `make infra-check`, `make security-check` and all browser journeys in Chromium (124 passed, 38 skipped by design). The migration is unchanged since `make migrate` and `make rlscheck` passed. Firefox, WebKit and CI: not run.
 
 ## For the founder
 
