@@ -28,8 +28,11 @@ export function useOpenDish(view: MenuView, phoneBack = false) {
     // A reload with a dish open shows the list, so its step is taken back.
     if (!leftover.current && onStep()) window.history.back();
     leftover.current = true;
+    // Any move through the history leaves the dish. The phone's Forward onto an old
+    // dish step has no dish to show, so it goes back to the list's own step.
     const back = () => {
-      if (!onStep()) setId(null);
+      if (!opener.current && onStep()) window.history.back();
+      else setId(null);
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);

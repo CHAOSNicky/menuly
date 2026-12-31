@@ -32,8 +32,8 @@
 -- app_platform: BYPASSRLS, used only by the worker and the `menuly admin` commands (never by the API or the public read path;
 --               no peer mapping lets the API's operating-system user open it, D-75)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
---               restaurants, restaurant_slug_history, dining_tables, public_menus and public_snapshots, with RLS policies (§3.8)
---               and of dining_tables, for the link behind a table's QR code
+--               restaurants, restaurant_slug_history, dining_tables, public_menus and public_snapshots, with RLS policies (§3.8);
+--               dining_tables for the link behind a table's QR code
 -- app_diner:    a guest at a table; NOLOGIN, the API switches to it with SET LOCAL ROLE inside the restaurant
 --               transaction; RLS enforced by diner_isolation policies; only the ordering tables and the menu
 -- app_readonly: SELECT on every table except users.password_hash (and the secret identity tables, §3.1) for

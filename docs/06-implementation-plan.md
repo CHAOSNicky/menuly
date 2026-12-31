@@ -218,11 +218,11 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 **Left by Public menu and QR** for later tasks:
 
-- **Menu not found for unknown addresses (D-201):** the certificate that lets an address nobody holds reach the "menu not found" page.
+- **Menu not found for unknown addresses (D-201):** the certificate that lets an address nobody holds reach the "menu not found" page, and the web server's answer to the host check: its 404 must lead to that page and not to the visitor as it is.
 - **Monitoring:** keeps the budget figures of each release in S3 (doc 09 M12), which needs `release.yml`; checks the codes and menus of pilot restaurants (doc 09 §5.5).
 - **Ordering on the diner's phone:** adds to the privacy notice what it collects, and holds its own code and pictures to the page budget.
 - **Launch checks:** the native speakers read the new texts (`make texts-list`), and a real Android phone and iPhone scan the test restaurant's code.
-- **Open:** in Kannada, Hindi and Tamil the page is over the 300 KB that the English one is held to (doc 08 QR-4), by the fonts of these scripts: up to 390 KB in the measured menus.
+- **Open:** with a menu of 150 dishes the page is over its 300 KB in Kannada, Hindi and one design in Tamil, up to 365 KB, and with 300 dishes over its 360 KB in Hindi, up to 390 KB (doc 08 QR-4), by the fonts of these scripts. The founder decides ([STATUS](STATUS.md), open questions).
 
 **Left by Kitchen screen** for later tasks:
 
@@ -263,7 +263,7 @@ Built in Roles and one Save, removed in Bills and payments.
 | End-to-end | Playwright critical journeys (D-77), mobile viewports | Create restaurant → enter menu → translations → photo → diet confirmation → Owner's approval → QR → public menu (each language) → order → PIN → kitchen → second phone → bill on the main phone → paid → Staff price/availability update → offer appears and expires → automatic pause page |
 | Load | k6 (D-77) | Public menu API and dashboards on the production environment during the pre-launch rehearsal only (D-95) |
 | Smoke | Smoke tests after each production deploy (D-77) | Health, login, public menu, QR redirect |
-| Performance | Lighthouse CI | Public menu budget with a 150-item and a 300-item test menu (doc 08 QR-4; D-65) |
+| Performance | Lighthouse in the browser journeys | Public menu budget with a 150-item and a 300-item test menu (doc 08 QR-4; D-65) |
 | Security | Upload fuzz corpus, authz matrix (incl. Staff can update prices and availability but cannot edit governed content or publish, and that each role switch is enforced on the server; a diner's phone reaches only its own table and bill, and nothing before it is connected; Counter access on and off; Photographer and Support scopes), cookie/CSRF tests across subdomains, Dependabot, `govulncheck` (D-76) | |
 
 ## 4. Launch gates and prerequisites
@@ -272,7 +272,7 @@ Consolidated in [`12-prerequisites-and-launch-gates.md`](12-prerequisites-and-la
 ## 5. Known limits accepted
 
 - **Login and roles:** a Manager can tell from the member list that an invited email belongs to a Menuly team member or a disabled account (doc 03 §12). `internal.restaurant_accessed` may be recorded again after an API restart (the set is in memory). Whether access logs without visitor IPs meet the CERT-In log rule is a counsel question before scaling (D-96). A restaurant user cannot remove their own second factor or make new recovery codes; a Platform Owner resets it.
-- **Restaurants and teams:** production cannot switch back to a release from before Login and roles (doc 10 §4.1). When the host check answers 503 (database down), Caddy may pass the API's problem body to the visitor instead of `menu-unavailable.html` (checked in Testing and rehearsal). The admin team list shows a blank role for a user with several roles.
+- **Restaurants and teams:** production cannot switch back to a release from before Login and roles (doc 10 §4.1). The admin team list shows a blank role for a user with several roles.
 - **Menu editing:** archiving a dish and moving it to another category have an API and no screen; a single dish cannot be unarchived (going back to an earlier version, D-197, brings back what was archived since). The settings screen is reached from the home page only.
 - **Approvals:** a review request that cannot be sent does not name the item that stops it. An email may be sent twice after a job retry.
 - **AI menu reader:** HEIC is not accepted (D-181). Adding an upload to the menu closes it, so a row left out is typed by hand. Translating has no daily limit of its own. If the worker is killed on the last attempt, a page stays "Being read" (the upload can be discarded) or a file stays "Checking" (choose it again). The record of a refused upload is not deleted after 30 days yet (doc 05 §6).

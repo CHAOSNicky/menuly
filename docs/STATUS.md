@@ -152,6 +152,7 @@ A working version to try by **about 23 January 2027**. The first restaurant open
 
 ## Open questions
 
+- Whether the public menu may weigh more in Kannada, Hindi and Tamil (D-92, D-65; doc 08 QR-4). The limits are 300 KB for 150 dishes and 360 KB for 300. English passes everywhere. Measured with 150 dishes: Kannada up to 322 KB, Hindi up to 365 KB, Tamil up to 302 KB; with 300 dishes only Hindi is over, up to 390 KB. The cause is the fonts of these scripts. **Recommendation:** make the fonts smaller in a small task before Launch checks, and keep the limits.
 - Whether `.claude/rules/frontend.md` gets this rule (doc 13 §8), because a style of the menu designs twice reached an element it was not written for: "After a change in `packages/menu-render`, run `menu-designs.spec.ts`; search for a new class name before using it."
 - When the Overview page (sales, orders, top dishes) and the Analytics numbers of the dashboard design are built. The Overview page needs bills. Analytics of viewed dishes stays excluded in the first pilot (D-23).
 

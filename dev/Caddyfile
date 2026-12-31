@@ -62,14 +62,14 @@
 	}
 }
 
-# The main site (static/site), which in production has the bare domain. Only the
-# UPI test page is in it so far (doc 06 §1.2). A table's QR code holds
-# /q/{code}, which the API redirects to the restaurant's host (D-03).
+# The main site (static/site), which in production has the bare domain.
+# A printed QR code holds /q/{code}, which the API redirects to the restaurant's
+# host (D-03).
 menuly.localhost:8443 {
 	handle /q/* {
 		reverse_proxy 127.0.0.1:8080
 	}
-	@site not path /upi-test/*
+	@site not path /upi-test/* /q/*
 	header @site Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	handle {
 		root * {$MENULY_DEV_ROOT}/static/site
@@ -137,6 +137,8 @@ test-a.menuly.localhost:8443 {
 	handle / {
 		import host_check
 		reverse_proxy 127.0.0.1:8080 {
+			# A HEAD request too: a link checker may ask that way.
+			method GET
 			rewrite /api/public/page
 			import {$MENULY_DEV_ROOT}/dev/{$MENULY_E2E_PROXY:none}*.caddy
 			@down status 502 503 504

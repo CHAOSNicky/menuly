@@ -280,8 +280,9 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   slug (D-02), `404` otherwise. It answers only a loopback peer that carries a
   restaurant `Host`; Caddy never proxies `/internal/*` from outside, and
   `make infra-check` fails when a site of the instance or the dev Caddyfile
-  would. Behind it the public-menu app shows the live menu, the paused page or
-  the not-found page; the restaurant's QR code comes with Public menu and QR.
+  would. Behind it the API writes the first page (`/`, from
+  `/api/public/page`), and the public-menu app shows the live menu, the paused
+  page or the not-found page.
 - The API's graceful-shutdown deadline is 10 s, below the unit's
   `TimeoutStopSec=30`, so a deploy restart stays short.
 - **Database roles and peer authentication (D-95).** The database accepts

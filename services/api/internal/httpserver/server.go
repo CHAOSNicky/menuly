@@ -250,7 +250,8 @@ func APIRoutes(d Deps) (Routes, error) {
 		redirect.Public = d.Pools.Public
 	}
 	routes.Apex.Handle(http.MethodGet, "/q/{code}", authz.Rule{Access: authz.Public,
-		Reason: "a printed QR code of a restaurant or a table; it redirects to the restaurant's host"}, redirect)
+		Reason: "a printed QR code of a restaurant or a table; it redirects to the restaurant's host"},
+		identity.NewBucket(identity.PublicMenuReadRate, identity.PublicMenuReadBurst).Limit(redirect))
 	diners := authz.DinerConfig{Tenant: cfg.Pool, Domain: d.Config.Domain, OriginPort: d.Config.OriginPort}
 	if d.Pools != nil {
 		diners.Public = d.Pools.Public
@@ -273,7 +274,8 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	routes.Restaurant.Handle(http.MethodGet, "/api/public/page", authz.Rule{Access: authz.PublicPage,
 		Reason: "anyone opens the first page of the restaurant host"}, &publicmenu.Page{Public: menus.Public,
-		Dir: d.Config.PublicMenuDir, Bucket: pages, Logger: d.Logger, Origin: orders.Service.MenuOrigin})
+		Dir: d.Config.PublicMenuDir, Bucket: pages, Logger: d.Logger, Origin: orders.Service.MenuOrigin,
+		Site: httpx.Origin(httpx.GroupApex, d.Config.Domain, d.Config.OriginPort)})
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})

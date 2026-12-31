@@ -97,7 +97,14 @@ export function MenuPage() {
   if (menu === "missing") return <NotFoundPage />;
   if (menu === "failed") return <Failed locale={first} retry={retry} />;
   if (menu.state === "paused") {
-    return <PausedPage name={menu.name} locale={locale} onLocale={choose} />;
+    return (
+      <PausedPage
+        name={menu.name}
+        locale={locale}
+        onLocale={choose}
+        languageFailed={languageFailed}
+      />
+    );
   }
   return <Live menu={menu} locale={locale} onLocale={choose} languageFailed={languageFailed} />;
 }

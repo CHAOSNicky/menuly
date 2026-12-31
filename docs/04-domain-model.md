@@ -19,7 +19,7 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | media | MediaAsset, MediaRendition |
 | photography | PhotographyJob, PhotoTask, PhotoServiceRecord (next phase, D-182) |
 | publishing | Publication (baseline), PublicationItem, PublicationCategory, PublicationTranslation, PublicSnapshot, PublicMenu |
-| qr | QrCode |
+| qr | none: the code is a field of Restaurant and of DiningTable; the module draws and redirects it |
 | billing | Subscription (the trial included), OwnerNotice; Plan, PlanFeature and RestaurantFeature come with Subscription plans |
 | audit | AuditLog (domain events) |
 | translation | Translation (of an item, a category name, a custom price label or the restaurant's name, description and slogan), platform vocabulary labels (thin release, D-53) |
@@ -98,7 +98,6 @@ erDiagram
   PUBLICATION ||--o{ PUBLICATION_ITEM : freezes
   PUBLICATION ||--o{ PUBLIC_SNAPSHOT : renders
   RESTAURANT ||--o| PUBLIC_SNAPSHOT : current
-  RESTAURANT ||--|| QR_CODE : has
   RESTAURANT ||--o{ DINING_TABLE : has
   DINING_TABLE ||--o{ TABLE_VISIT : "opened as"
   TABLE_VISIT ||--o{ VISIT_PHONE : connects

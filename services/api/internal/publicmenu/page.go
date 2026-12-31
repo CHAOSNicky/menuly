@@ -91,6 +91,7 @@ type Page struct {
 	Dir    string        // the built public menu app
 	// Origin is https://<slug>.<domain> of a restaurant.
 	Origin func(slug string) string
+	Site   string // Menuly's own site
 	Bucket *identity.Bucket
 	Logger *slog.Logger
 }
@@ -113,12 +114,16 @@ type category struct {
 	Dishes []dish
 }
 
+// foot holds the links below the plain menu, like those below the design (D-38).
+type foot struct{ Site, Privacy, PoweredBy string }
+
 type pageData struct {
 	Noindex                                             bool
 	Title, Description, Canonical, Image, Preload, Lang string
 	Name                                                *text
 	Lines, Notes                                        []string
 	Categories                                          []category
+	Foot                                                *foot
 }
 
 func (h *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +255,7 @@ func (h *Page) load(ctx context.Context, slug, lang string) (pageData, int, erro
 		data.Notes = append(data.Notes, w["taxExclusive"])
 	}
 	data.Notes = append(data.Notes, w["allergenNote"])
+	data.Foot = &foot{Site: h.Site, Privacy: w["privacy"], PoweredBy: w["poweredBy"]}
 	return data, http.StatusOK, nil
 }
 

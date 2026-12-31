@@ -67,6 +67,8 @@ app.{$MENULY_DOMAIN}:8443 {
 	handle / {
 		import host_check
 		reverse_proxy 127.0.0.1:8080 {
+			# A HEAD request too: a link checker may ask that way.
+			method GET
 			rewrite /api/public/page
 			@down status 502 503 504
 			handle_response @down {

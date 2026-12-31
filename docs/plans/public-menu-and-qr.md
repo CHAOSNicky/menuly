@@ -9,14 +9,14 @@
 ## Now
 
 - **Phase:** Review and close.
-- **Next action:** Review and close (`/start Public menu and QR` on Opus, `high`).
+- **Next action:** the full check after the review fixes, then the claude-security scan (doc 13 §2.2; the founder confirms time and cost first), then close.
 - **Checks:** build end passed: `make check` (Go tests uncached, with database and storage), `make migrate`, `make rlscheck`, `make infra-check`, `make security-check` and all browser journeys in Chromium (phone and desktop; 124 passed, 38 skipped by design: pictures and budgets are measured on the phone only). Firefox, WebKit and CI: not run.
 
 ## For the founder
 
 | Point | Recommendation |
 | --- | --- |
-| Contact address on the main website and in the privacy notice (D-54). It is public, and the mailbox must exist before the deploy | Answered: `nicky@menuly.co.in`; the mailbox is created |
+| Contact address on the main website and in the privacy notice (D-54). It is public, and the mailbox must exist before the deploy | Answered: the address on the main site; the mailbox is created |
 | An address that no restaurant has, such as a typing mistake: FR-10.1 promises a "menu not found" page, but such an address gets no certificate, so the browser shows its own error | Answered: show the "menu not found" page, with one certificate for all restaurant addresses (D-201). A task of its own after this one |
 | Do the menu's fixed interface words ("Price on request", "Sold out") need a Platform Owner's approval in the dashboard, like the diet and allergen words (D-114)? | Answered: no approval in the dashboard (D-200) |
 
@@ -275,3 +275,13 @@ Scan the test restaurant's code with an Android phone and an iPhone and switch t
 - Task 7: the answer in one extra language is 25 KB (150) and 48 to 49 KB (300), under 60 and 120 KB. The new journeys failed on the desktop run's leftover search setting until the reset between journeys restored it.
 - Task 7, CI: `browser.yml` keeps the budget figures as an artifact; the Lighthouse run has not yet run on a CI machine.
 - Build end: one older billing test still expected "not found" for a restaurant that left; it now expects the paused page with no menu (D-31). The 24 locked design pictures are unchanged.
+
+### Review and close
+
+Reviews: `/code-review` (medium, as the founder asked), `security-reviewer`, `spec-reviewer`. Every fix below has a test or an infra check that failed before it, unless it says otherwise.
+
+- **Fixed, code review:** a failed deploy also puts the previous release's Caddyfile back (`test-menuly-deploy.sh`); the page for a code not in use carries one CSP header; Back after the phone's Forward closes a dish at once; HEAD on a restaurant's address answers; the paused page says when a language did not load.
+- The server runs the `menuly-deploy` of the release before, so the first deploy of this release still switches back without the Caddyfile. No restaurant is live, so nothing more is built for it.
+- **Fixed, security review (two low findings):** the web server's log leaves out printed codes; one address may scan 600 times a minute.
+- **Fixed, specification review:** the plain menu has the privacy link and "Powered by Menuly" (golden page and journey); a scan while the database is down shows the "unavailable" page; documents 02 to 06, 08, 09, 12 and `infra/README.md` corrected. The page weight in the other three languages is an open question in `STATUS.md`.
+- **Not changed:** the paused page has no foot, because it is neutral and shows no menu (D-04). The laptop trial has no "unavailable" page and its privacy link opens the dashboard: it is for trying ordering only. The main site's page titles stay English, because one page holds all four languages. `.claude/rules/frontend.md` still says "Lighthouse CI"; the founder decides about that file. A link from another site could record a false download of the code: it needs the restaurant's ID and changes nothing else.

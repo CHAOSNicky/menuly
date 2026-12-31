@@ -273,3 +273,28 @@ func TestRedirectIsLogged(t *testing.T) {
 		}
 	}
 }
+
+// One address cannot inflate the count of scans or keep the database busy.
+func TestScansAreLimited(t *testing.T) {
+	e := newEnv(t)
+	for range identity.PublicMenuReadBurst {
+		if rec := e.scan("not-a-code"); rec.Code != http.StatusNotFound {
+			t.Fatalf("a scan within the limit: %d", rec.Code)
+		}
+	}
+	for range 100 { // the bucket refills while the test runs
+		if e.scan("not-a-code").Code == http.StatusTooManyRequests {
+			return
+		}
+	}
+	t.Fatal("scans over the limit are answered")
+}
+
+// Caddy shows the "unavailable" page of the main site for a 503.
+func TestScanWithoutDatabase(t *testing.T) {
+	e := newEnv(t)
+	e.d.Pools.Public.Close()
+	if rec := e.scan("abcdefghjkmn"); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("a scan while the database does not answer: %d", rec.Code)
+	}
+}

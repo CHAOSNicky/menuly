@@ -17,6 +17,7 @@
 {{- range .Prices}} <span class="plain-price">{{with .Label}}<span lang="{{.Lang}}">{{.Text}}</span> {{end}}{{if .Usual}}<b>{{.Amount}}</b> <s>{{.Usual}}</s>{{else}}{{.Amount}}{{end}}</span>{{end}}
 {{- with .Note}} <span class="plain-note">{{.}}</span>{{end}}</li>{{end -}}
 </ul></section>{{end}}
-{{- range .Notes}}<p class="plain-foot">{{.}}</p>{{end -}}
+{{- range .Notes}}<p class="plain-foot">{{.}}</p>{{end}}
+{{- with .Foot}}<p class="plain-foot"><a href="{{.Site}}/privacy/#{{$.Lang}}">{{.Privacy}}</a> · <a href="{{.Site}}/">{{.PoweredBy}}</a></p>{{end -}}
 </main>
 {{- end}}

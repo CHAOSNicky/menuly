@@ -3,7 +3,7 @@
 # `make infra-check`. Needs no AWS credentials and touches no AWS resources.
 #   1. OpenTofu format and validate of every stack (no backend).
 #   2. shellcheck of the scripts, of the instance scripts and of the rendered
-#      user data; the shell tests of menuly-db-setup and menuly-env.
+#      user data; the shell tests of menuly-db-setup, menuly-deploy and menuly-env.
 #   3. SSM documents: schema 2.2, an allowedPattern on every parameter, only
 #      parameter references in braces.
 #   4. The Caddyfile, if a caddy binary is on PATH (CI builds one): valid,
@@ -43,6 +43,9 @@ shellcheck scripts/*.sh instance/bin/*
 
 echo "== menuly-db-setup"
 scripts/test-db-setup.sh
+
+echo "== menuly-deploy"
+scripts/test-menuly-deploy.sh
 
 echo "== menuly-env"
 scripts/test-menuly-env.sh
@@ -110,7 +113,7 @@ if command -v caddy >/dev/null; then
   done
   # Access logs (T4 security review): no client IP, no port, no
   # X-Forwarded-For, CSRF header (Caddy logs Go's canonical X-Menuly-Csrf) or
-  # Referer, and no query string, in every logger that receives
+  # Referer, no query string and no printed code, in every logger that receives
   # http.log.access.*.
   # A logger receives access logs if it includes http.log.access.* or is the
   # default logger (no include list); at least the four site loggers exist.
@@ -126,13 +129,14 @@ if command -v caddy >/dev/null; then
         and (.value.encoder.fields["request>headers>X-Menuly-Csrf"].filter // "") == "delete"
         and (.value.encoder.fields["request>headers>Referer"].filter // "") == "delete"
         and (.value.encoder.fields["request>uri"].filter // "") == "regexp"
-        and ((.value.encoder.fields["request>uri"].regexp // "") | startswith("\\?"))
+        and ((.value.encoder.fields["request>uri"].regexp // "") | . == "(/(?:q|t|tables)/)[a-z2-7]{12}|\\?.*")
         and (.value.encoder.fields["resp_headers>Location"].filter // "") == "regexp"
-        and ((.value.encoder.fields["resp_headers>Location"].regexp // "") | startswith("\\?"))))' \
+        and ((.value.encoder.fields["resp_headers>Location"].regexp // "") | . == "(/(?:q|t|tables)/)[a-z2-7]{12}|\\?.*")))' \
     "$work/caddy.json" >/dev/null ||
-    { echo "Caddyfile: every access log must filter out client IPs, X-Forwarded-For, the CSRF header, Referer and query strings, of redirects too" >&2; exit 1; }
+    { echo "Caddyfile: every access log must filter out client IPs, X-Forwarded-For, the CSRF header, Referer, printed codes and query strings, of redirects too" >&2; exit 1; }
   # The same filters in a running caddy: a redirect to a signed link (a photo
-  # or a screenshot, doc 03 §8) leaves its path in the log, never its signature.
+  # or a screenshot, doc 03 §8) leaves its path in the log, never its signature,
+  # and a printed code leaves only /q/, /t/ or /tables/.
   echo "== access log of a redirect to a signed link"
   port=${CHECK_CADDY_PORT:-18099}
   jq --arg listen "127.0.0.1:$port" '{
@@ -140,11 +144,14 @@ if command -v caddy >/dev/null; then
       logging: {logs: {default: {writer: {output: "stderr"}, encoder: .logging.logs.log0.encoder}}},
       apps: {http: {servers: {check: {listen: [$listen], automatic_https: {disable: true}, logs: {}, routes: [{handle: [{
         handler: "static_response", status_code: 302,
-        headers: {Location: ["https://bucket.example/media/picture.webp?X-Amz-Signature=SIGNATURE"]}}]}]}}}}}' \
+        headers: {Location: ["https://bucket.example/media/picture.webp?X-Amz-Signature=SIGNATURE", "https://a.example/t/abcdefgh2345"]}}]}]}}}}}' \
     "$work/caddy.json" >"$work/caddy-log.json"
   caddy run --config "$work/caddy-log.json" >"$work/caddy.log" 2>&1 &
   caddy_pid=$!
   answer=$(curl -s --noproxy '*' --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/image?w=320" || true)
+  for path in q/abcdefgh2345 'api/public/tables/abcdefgh2345/orders?w=320'; do
+    curl -s --noproxy '*' -o /dev/null "http://127.0.0.1:$port/$path" || true
+  done
   kill "$caddy_pid" 2>/dev/null || true
   wait "$caddy_pid" || true
   if [ "$answer" != 302 ] || ! grep -q '/media/picture.webp' "$work/caddy.log"; then
@@ -154,6 +161,10 @@ if command -v caddy >/dev/null; then
   fi
   ! grep -q -e SIGNATURE -e 'w=320' "$work/caddy.log" ||
     { echo "Caddyfile: the access log holds the query string of a signed link" >&2; exit 1; }
+  if grep -q abcdefgh2345 "$work/caddy.log" || ! grep -q '"/api/public/tables//orders"' "$work/caddy.log"; then
+    echo "Caddyfile: the access log holds a printed code, or not the path around it" >&2
+    exit 1
+  fi
   # Caddy replaces X-Forwarded-For with the client address unless trusted
   # proxies are configured; the API reads that single value from loopback.
   ! jq -e '[.. | objects | select(.handler? == "reverse_proxy")] | any(.headers.request.add? // {} | has("X-Forwarded-For"))' "$work/caddy.json" >/dev/null ||
@@ -165,13 +176,13 @@ if command -v caddy >/dev/null; then
   # request may be proxied to the API only under /api/* or /q/*. The two other
   # calls are Caddy's own forward_auth subrequest to /internal/host-check on
   # restaurant hosts (a GET rewritten to that path), which must exist in both
-  # files, and the first page of a restaurant host, rewritten to
+  # files, and the first page of a restaurant host, a GET rewritten to
   # /api/public/page.
   echo "== /internal/* is not proxied (instance and dev Caddyfile)"
   MENULY_DEV_ROOT="$root" caddy adapt --config "$root/dev/Caddyfile" --adapter caddyfile 2>/dev/null >"$work/caddy-dev.json"
   # A reverse_proxy outside /api/* and /q/* is refused unless it is exactly
   # the forward_auth subrequest (a GET rewritten to /internal/host-check) or
-  # rewritten to /api/public/page.
+  # a GET rewritten to /api/public/page.
   # shellcheck disable=SC2016 # $g is a jq variable, not a shell one
   not_proxied='
       def ungated(gated):
@@ -180,7 +191,7 @@ if command -v caddy >/dev/null; then
           ((if has("handle") and ((.match // []) | any(.[]; has("path") and (.path | all(.[]; startswith("/api/") or startswith("/q/"))))) then true else gated end) as $g
            | ((.handler? == "reverse_proxy")
               and ((.rewrite.uri? == "/internal/host-check" and .rewrite.method? == "GET") | not)
-              and (.rewrite.uri? != "/api/public/page")
+              and ((.rewrite.uri? == "/api/public/page" and .rewrite.method? == "GET") | not)
               and ($g | not))
              or any(.[]; ungated($g)))
         else false end;
@@ -227,20 +238,23 @@ BAD
 
   # A restaurant host in a running caddy, with a stand-in for the API: when the
   # host check or the first page answers 503 the "menu unavailable" page shows
-  # (D-85), and a retired address still redirects.
+  # (D-85), a retired address still redirects, and a HEAD request is answered. On
+  # the main site an answer of /q/ keeps only its own content rules.
   echo "== restaurant host when the API cannot answer"
   front=${CHECK_FRONT_PORT:-18100}
   stand=${CHECK_STAND_PORT:-18101}
-  python3 - "$work/Caddyfile.front" "$front" "$stand" "$root" <<'PY'
+  main=${CHECK_MAIN_PORT:-18102}
+  python3 - "$work/Caddyfile.front" "$front" "$stand" "$main" "$root" <<'PY'
 import re, sys
 
-out, front, stand, root = sys.argv[1:]
+out, front, stand, main, root = sys.argv[1:]
 text = open("instance/Caddyfile", encoding="utf-8").read()
 blocks = dict((m.group(1), m.group(0)) for m in re.finditer(r"^(\S[^\n]*?) \{\n.*?^\}\n", text, re.M | re.S))
 snippets = "".join(body for name, body in blocks.items() if name.startswith("("))
 site = blocks["*.__DOMAIN__"]
 site = site.replace("*.__DOMAIN__ {", "http://127.0.0.1:%s {" % front, 1)
 site = re.sub(r"\ttls \{\n\t\ton_demand\n\t\}\n", "", site)
+site += blocks["__DOMAIN__"].replace("__DOMAIN__ {", "http://127.0.0.1:%s {" % main, 1)
 site = (snippets + site).replace("127.0.0.1:8080", "127.0.0.1:" + stand)
 site = site.replace("/opt/menuly/current/static", root + "/static")
 api = """http://127.0.0.1:%s {
@@ -256,12 +270,24 @@ api = """http://127.0.0.1:%s {
 		path /api/public/page
 		header X-Case page-down
 	}
+	@page {
+		path /api/public/page
+		method GET
+	}
+	@code path /q/*
+	@code_down {
+		path /q/*
+		header X-Case code-down
+	}
 	route {
 		respond @check_down 503
 		redir @retired https://new.menuly.test/ 301
 		respond @page_down 503
 		respond /internal/host-check 200
-		respond /api/public/page "THE PAGE" 200
+		respond @page "THE PAGE" 200
+		respond @code_down 503
+		header @code Content-Security-Policy "default-src 'none'"
+		respond @code "THE CODE PAGE" 404
 		respond 404
 	}
 }
@@ -289,6 +315,12 @@ PY
     fi
   done
   [ "$(ask retired)" = "301 https://new.menuly.test/" ] || fail_front "a retired address is not redirected"
+  [ "$(curl -sI --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$front/")" = 200 ] ||
+    fail_front "a HEAD request for the first page is not answered"
+  [ "$(curl -s --noproxy '*' -o /dev/null -D - "http://127.0.0.1:$main/q/abcdefghijkl" | grep -ci '^content-security-policy:')" = 1 ] ||
+    fail_front "an answer of /q/ does not carry exactly its own content rules"
+  curl -s --noproxy '*' -H 'X-Case: code-down' "http://127.0.0.1:$main/q/abcdefghijkl" | grep -q '<html' ||
+    fail_front "a scan while the API cannot answer does not show the service-unavailable page"
   kill "$front_pid" 2>/dev/null || true
   wait "$front_pid" || true
 fi

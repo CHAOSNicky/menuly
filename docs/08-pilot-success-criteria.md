@@ -61,7 +61,7 @@ Full event names, fields, sources and retention are specified in [`09-pilot-obse
 | QR redirect logs (API, authoritative for QR opens) and the Caddy access log (journald on the instance, daily archives in S3 kept 180 days as the D-49 working value, final value after counsel, restricted access; D-95) | Ops config | QR opens (`menuly.co.in/q/*`), menu loads, error rates. The Caddy access log holds no client IP address and no query string; aggregate for counting only |
 | Uptime check (scheduled Lambda every 5 min, D-92 item 1, kept by D-95) and propagation probe (`ops.propagation_probe`) | Ops tooling | uptime, propagation probe |
 | Reconciliation script (read-only SQL + snapshot comparison) | Ops tooling | version correctness |
-| Lighthouse CI + manual device test matrix | Ops tooling | performance, accessibility, QR scanning |
+| Lighthouse in the browser journeys + manual device test matrix | Ops tooling | performance, accessibility, QR scanning |
 | Team time log (shared spreadsheet: person, restaurant, activity, minutes) | Process | operational effort |
 | Issue tracker with severity labels (e.g. GitHub Issues) | Process | bugs, failure scenarios |
 | Support log (spreadsheet: channel, restaurant, category, time to resolve) | Process | support load |
@@ -137,7 +137,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 **[R]** QR-4's snapshot size is measured on what a diner receives, the menu in English plus one language, not on the stored snapshot, which holds every language.
 
-**[R]** QR-4 is measured by `e2e/journeys/menu-budget.spec.ts`: Lighthouse's phone on simulated slow 4G, through the web server with its compression, on made-up menus of 150 and 300 dishes with pictures in both designs, the median of three runs. Page weight, script, pictures and speed are held to the budgets on the English page; the pictures counted are all that the page loads before anyone scrolls. The pages in Kannada, Hindi and Tamil are measured and written down, not held to the page weight.
+**[R]** QR-4 is measured by `e2e/journeys/menu-budget.spec.ts`: Lighthouse's phone on simulated slow 4G, through the web server with its compression, on made-up menus of 150 and 300 dishes with pictures in both designs, the median of three runs. Page weight, script, pictures and speed are held to the budgets on the English page; the pictures counted are all that the page loads before anyone scrolls. The pages in Kannada, Hindi and Tamil are measured, and the run does not fail on their page weight: the budget is not met there yet (doc 06 §1, "Left by Public menu and QR").
 
 ### 4.6 Menu update and republishing workflow
 

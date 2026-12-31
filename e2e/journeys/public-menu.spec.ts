@@ -182,6 +182,10 @@ async function readable(page: Page): Promise<void> {
   await expect(plain.locator(".plain-name").first()).toBeVisible();
   await expect(plain.locator(".plain-price").first()).toContainText("₹");
   expect(await plain.locator("li").count()).toBe(20);
+  await expect(plain.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+    "href",
+    /\/privacy\/#en$/,
+  );
 }
 
 test("the menu can be read without the script", async ({ browser, page }) => {

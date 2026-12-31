@@ -269,7 +269,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-10.9 Indexable by default with a per-restaurant setting; paused or unpublished menus are never indexed. **[C]** D-34
 - FR-10.10 A paused restaurant's QR and subdomain show a neutral paused page (no menu, no other restaurant, no error). **[C]** D-04
 - FR-10.11 Rendering: single-page app reading the published snapshot, with a pre-rendered fallback page. **[C]** D-32
-- **Built:** FR-10.1 to FR-10.11 for the two designs; the first page and the language choice as in doc 03 §7.3. An address that no restaurant holds gets no certificate until the wildcard certificate is built (D-201), so the browser shows its own error there.
+- **Built:** FR-10.1 to FR-10.11 for the two designs, except ordering at a table through its QR (FR-10.5), which comes with Ordering on the diner's phone; the first page and the language choice as in doc 03 §7.3. An address that no restaurant holds gets no certificate until the wildcard certificate is built (D-201), so the browser shows its own error there.
 
 ### E11 — QR — Thin release: **Yes**
 

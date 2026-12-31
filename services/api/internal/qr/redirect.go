@@ -61,7 +61,9 @@ func (h *Redirect) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		httpx.WriteError(w, r, err)
+		// Caddy shows its "unavailable" page for a 503.
+		h.Logger.ErrorContext(r.Context(), "qr redirect: look up the code", "error", err)
+		httpx.WriteStatus(w, r, http.StatusServiceUnavailable, "unavailable")
 		return
 	}
 	kind, path := "restaurant", "/"

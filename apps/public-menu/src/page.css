@@ -185,6 +185,12 @@ body:has(> #plain > .plain) {
   font-size: 0.875rem;
 }
 
+.plain-foot a {
+  display: inline-block;
+  padding-block: 0.75rem;
+  color: inherit;
+}
+
 /* A paused menu and an address without one: a calm page, in the diner's language. */
 .notice:has(> .notice-languages) {
   background: #faf6ef;

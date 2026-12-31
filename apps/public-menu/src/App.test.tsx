@@ -256,6 +256,16 @@ describe("the language", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("says on the paused page too that the read failed", async () => {
+    fetchMock.mockImplementationOnce(() => answer(200, { state: "paused", name: menu.name }));
+    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError("offline")));
+    render(<App />);
+    await heading("Idli House");
+    fireEvent.click(kannada());
+    expect((await screen.findByRole("alert")).textContent).toBe(strings.en.languageFailed);
+    expect(screen.getByText(strings.en.paused)).toBeDefined();
+  });
+
   it("is the one chosen last", async () => {
     let arrive: (answer: Response) => void = () => {};
     fetchMock.mockImplementationOnce((url) => answerIn(url as string));
@@ -374,6 +384,23 @@ describe("a dish page on the diner's phone", () => {
     fireEvent.click(screen.getByRole("button", { name: "Vada" }));
     await heading("Vada");
     expect(window.history.length).toBe(steps);
+    act(() => window.history.back());
+    await heading("Idli House");
+  });
+
+  it("needs one Back after the phone's Forward onto an old dish", async () => {
+    const opener = await open();
+    act(() => window.history.back());
+    await heading("Idli House");
+    // Forward lands on the old dish step, and the page goes back from it.
+    const steps: boolean[] = [];
+    const note = () => steps.push("mrDish" in (window.history.state as object));
+    window.addEventListener("popstate", note);
+    act(() => window.history.forward());
+    await waitFor(() => expect(steps).toEqual([true, false]));
+    window.removeEventListener("popstate", note);
+    fireEvent.click(opener);
+    await heading("Masala Dosa");
     act(() => window.history.back());
     await heading("Idli House");
   });
