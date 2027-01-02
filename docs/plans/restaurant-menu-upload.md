@@ -8,9 +8,9 @@
 
 ## Now
 
-- **Phase:** Plan approved by the founder on 2027-01-02, the limits included (D-202); Build comes next.
-- **Next action:** Build, Task 7 (Sonnet 5.6, `medium`).
-- **Checks:** after Task 6, front-end tests, axe at 360 px and desktop (against a faked server), Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
+- **Phase:** Build done; Review and close comes next.
+- **Next action:** Review and close (Opus 5.6, `medium`).
+- **Checks:** `make check` with its database tests, `make migrate`, `make rlscheck` and the journeys `own-menu-upload`, `menu-import`, `translations`, `publishing` and `languages-layout` (Chromium, desktop and 360 px) passed on the local stack. Not run: CI (no pull request), Firefox, WebKit, a real phone.
 
 ## Global Constraints
 
@@ -173,10 +173,10 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 
 **Model:** Sonnet 5.6, `medium`. **Files:** new `e2e/journeys/own-menu-upload.spec.ts`; `e2e/lib/db.ts` (reset); `e2e/journeys/{menu-import,translations,languages-layout}.spec.ts` where paths of texts moved; docs 02 FR-5.1 and the criterion of E5 on diet details (a person types them, only the tick confirms them), 03 §8 and §11, 04, 05, 06 §5 (limits that no longer hold), 09, 12 §5.
 
-- [ ] Journey 1, a menu that was never live: the Owner uploads two pages, corrects a price, rejects a dish, sets "Veg" on one, adds them with the tick, publishes, and a diner's page shows the dishes and "Veg".
-- [ ] Journey 2, a live menu: a Manager uploads a page; the public menu is unchanged while the page is checked; a possible double is shown; after Publish the public menu has the new dish. Then the Manager writes a Kannada translation and reads it on the public menu.
-- [ ] Both at 360 px and desktop, with axe, in Chromium; Staff see no link, and the address shows the "no access" page.
-- [ ] Documents describe the current state. `make check`, `make migrate` and `make rlscheck` on the local stack, the journeys above with `menu-import`, `translations`, `publishing` and `languages-layout`. Commit, push.
+- [x] Journey 1, a menu that was never live: the Owner uploads two pages, corrects a price, rejects a dish, sets "Veg" on one, adds them with the tick, publishes, and a diner's page shows the dishes and "Veg".
+- [x] Journey 2, a live menu: a Manager uploads a page; the public menu is unchanged while the page is checked; a possible double is shown; after Publish the public menu has the new dish. Then the Manager writes a Kannada translation and reads it on the public menu.
+- [x] Both at 360 px and desktop, with axe, in Chromium; Staff see no link, and the address shows the "no access" page.
+- [x] Documents describe the current state. `make check`, `make migrate` and `make rlscheck` on the local stack, the journeys above with `menu-import`, `translations`, `publishing` and `languages-layout`. Commit, push.
 
 ## Exit check
 
@@ -188,4 +188,14 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 
 ## Evidence
 
-Filled in during the build.
+Build checks are in the "Now" block. The new screens were also opened in a browser against a faked server at 360 px and desktop, in English and Tamil, with no axe finding; Kannada and Hindi were not looked at there.
+
+Decided during the build, for the review to weigh:
+
+- A restaurant's menu files go under `/menu-import-files`: the contract linter refuses them beside `/menu-imports/{mid}` as ambiguous.
+- The preview also answers the rows that stay out and why, which only the server's adding knows.
+- Opening at the first unchecked row, the picture following it and the pinned picture are the restaurant's screens only.
+- The translation sheet says in one line that saved text shows on the public menu, or does once the menu is first published.
+- "Make live" on a row the team left checked saves the same text, because the server's check takes drafts only.
+- While the team prepares a first menu, the Owner's Languages page counts approved English only (design call 5); the `translations` journey expects 2 entries before the approval and 5 after. Counting the dishes still being prepared would be a change to `Languages`.
+- The launch check is in doc 12 under G4.
