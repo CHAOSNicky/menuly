@@ -106,8 +106,9 @@ for (const [name, key, path] of pages) {
     const section =
       html.split(new RegExp(`<section lang="${language}"[^>]*>`))[1]?.split("</section>")[0] ?? "";
     return [...section.matchAll(/<(h1|p)>([\s\S]*?)<\/\1>/g)].map((m) =>
-      m[2]
-        .replace(/<[^>]+>/g, "")
+      // Only the text between the tags, so no part of a tag can reach the file.
+      Array.from(m[2].matchAll(/(?:^|>)([^<>]*)/g), (text) => text[1])
+        .join("")
         .replace(/\s+/g, " ")
         .trim(),
     );
