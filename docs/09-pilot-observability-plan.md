@@ -226,13 +226,13 @@ Dish photos are in the thin release. Must-have events (those marked next phase b
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
 | `photography_job.created` / `photography_job.state_changed` (next phase, D-182) | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
-| `media.upload_requested` | A | `purpose` (`menu_source`, `dish_photo`, `change_request_proof`, `logo`, `cover`), `declared_bytes` | PH-4 |
+| `media.upload_requested` | A | `purpose` (`menu_source`, `menu_source_own`, `dish_photo`, `change_request_proof`, `logo`, `cover`), `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
 | `media.upload_rejected` | B | `restaurant_id`, `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
-| `import.created` | A | `files`, `pages`, `locales` | D-137 |
+| `import.created` | A | `files`, `pages`, `locales`, `side` (`team`, `restaurant`) | D-137 |
 | `import.extraction_completed` / `import.extraction_failed` | A | `pages`, `pages_failed`, `rows` (completed only) | D-137 |
 | `import.row_reviewed` | A | `kind`, `decision` (`accepted`, `rejected`), `corrected`, `added`; never the text | ME-4 |
-| `import.applied` | A | `categories`, `items`, `translations`, `not_added` (counts) | D-137 |
+| `import.applied` | A | `categories`, `items`, `translations`, `not_added` (counts), `side` | D-137 |
 | `ai_run.completed` | A | `provider`, `model`, `prompt_version`, `pages`, `latency_ms`, `error_code` when it failed; `input_tokens`, `output_tokens` and `cost_estimate_paise` only when the provider reports them | D-137 |
 | `photo_task.state_changed` (next phase, D-182) | A | `item_id`, `from`, `to` | PH-7 |
 | `photo_version.created` | A | `version_no`, `source` (`restaurant_original`, `ai_generated`), `source_asset_id`, `edited_asset_id` (null when not edited) | PH-5, PH-6 |

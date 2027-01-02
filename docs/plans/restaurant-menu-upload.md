@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Plan approved by the founder on 2027-01-02, the limits included (D-202); Build comes next.
-- **Next action:** Build, Task 1 (Sonnet 5.6, `high`).
-- **Checks:** not run (no code yet).
+- **Next action:** Build, Task 2 (Sonnet 5.6, `high`).
+- **Checks:** after Task 1, Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
 
 ## Global Constraints
 
@@ -73,13 +73,13 @@ All under `/api/restaurants/{rid}`; the same handlers as the team's.
 
 | Route | Capability |
 | --- | --- |
-| `POST /menu-imports/uploads`, `POST …/uploads/{aid}/complete`, `GET …/uploads/{aid}` (purpose `menu_source_own`; 429 `menu_file_limit`) | `menu.import` |
+| `POST /menu-import-files`, `POST …/{aid}/complete`, `GET …/{aid}` (purpose `menu_source_own`; 429 `menu_file_limit`) | `menu.import` |
 | `GET, POST /menu-imports`, `GET /menu-imports/estimate`, `GET /menu-imports/{mid}`, `POST …/retry`, `…/discard`, `…/rows`, `PATCH …/rows/{row}`, `GET …/translation-estimate`, `POST …/translate` (409 `daily_translation_limit`) | `menu.import` |
 | `GET …/{mid}/preview` → `{live, seen_sha256, menu}`; `menu` has the shape of `publications/preview` | `menu.import` |
 | `POST …/{mid}/apply` with `{seen_sha256, dietary_confirmed}` | `menu.import` |
 | `GET, PUT /translations/{locale}`, `POST …/check`, `…/discard`, `…/confirm` | `translation.approve` |
 
-The uploads are under `/menu-imports`, because `/uploads` belongs to the other session (doc 06 §1.1). `apply` for the restaurant, live or not: `seen_sha256` is required (422 `seen_sha256: required`) and another one is 409 `content_changed`. `live` is true when a publication exists, paused included. 422 `dietary_confirmed: required` when an accepted dish has details and the tick is missing. The admin route keeps its request without a body, and refuses `dietary` on a row (422 `not_allowed`).
+The files have a path of the `menu-import` section, because `/uploads` belongs to the other session (doc 06 §1.1); under `/menu-imports/…` the contract linter finds the paths ambiguous with `{mid}`. `apply` for the restaurant, live or not: `seen_sha256` is required (422 `seen_sha256: required`) and another one is 409 `content_changed`. `live` is true when a publication exists, paused included. 422 `dietary_confirmed: required` when an accepted dish has details and the tick is missing. The admin route keeps its request without a body, and refuses `dietary` on a row (422 `not_allowed`).
 
 ### Events (doc 09 §4)
 
@@ -115,9 +115,9 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 
 **Produces:** `authz.MenuImport Capability = "menu.import"`; `menuimport.Who{User uuid.UUID; Side string}` with `SideTeam`, `SideRestaurant`, which replaces the `user uuid.UUID` argument of every `Service` method except `Apply`, where the side comes from `Actor.Internal`; `GetImport`, `ImportForUpdate` and `ListImports` take `side`. The jobs pass no side and get it with the row. `media.PurposeMenuSourceOwn = "menu_source_own"`; `CheckedPages` is called with the purpose of the side.
 
-- [ ] Failing tests: `TestSidesDoNotMix` (every route, both ways, 404; neither list names the other's; neither side can start an import from, complete or read the other's file); `TestRestaurantUploadsAndReads` (upload, estimate, start, read, correct, accept, as Owner and as Manager); `TestPageLimitIsShared` (20 pages by the team, 11 by the restaurant → 409 with `pages_left` 10); `TestImportPermissions` (Staff 403, other restaurant 404, read-only restaurant 403 on writes and 200 on reads); `TestMenuFileLimit` (the 101st menu file of the restaurant in 24 hours 429, the team's upload not refused); `TestTranslationLimit` (characters of `ai_runs` in 24 hours plus the estimate above 200,000 → 409, nothing queued; a job that reaches the limit, by rows accepted meanwhile or by a second upload, stops before the send with `translate_error` `daily_translation_limit`; the team not refused and not counted).
-- [ ] Migration, `make migrate`, `make rlscheck`, `sqlc`, code. The translation limit sums `(input_ref->>'characters')::int` of purpose `translation`, of the restaurant's imports (`input_ref->>'import_id'`), under `lockLimit`, in `Translate` and again in `translateNext` before each group. Both take `lockLimit` before the import row. An import of the release before this task is `team`.
-- [ ] Quick checks, commit, push.
+- [x] Failing tests: `TestSidesDoNotMix` (every route, both ways, 404; neither list names the other's; neither side can start an import from, complete or read the other's file); `TestRestaurantUploadsAndReads` (upload, estimate, start, read, correct, accept, as Owner and as Manager); `TestPageLimitIsShared` (20 pages by the team, 11 by the restaurant → 409 with `pages_left` 10); `TestImportPermissions` (Staff 403, other restaurant 404, read-only restaurant 403 on writes and 200 on reads); `TestMenuFileLimit` (the 101st menu file of the restaurant in 24 hours 429, the team's upload not refused); `TestTranslationLimit` (characters of `ai_runs` in 24 hours plus the estimate above 200,000 → 409, nothing queued; a job that reaches the limit, by rows accepted meanwhile or by a second upload, stops before the send with `translate_error` `daily_translation_limit`; the team not refused and not counted).
+- [x] Migration, `make migrate`, `make rlscheck`, `sqlc`, code. The translation limit sums `(input_ref->>'characters')::int` of purpose `translation`, of the restaurant's imports (`input_ref->>'import_id'`), under `lockLimit`, in `Translate` and again in `translateNext` before each group. Both take `lockLimit` before the import row. An import of the release before this task is `team`.
+- [x] Quick checks, commit, push.
 
 ### Task 2: Publishing what was checked
 

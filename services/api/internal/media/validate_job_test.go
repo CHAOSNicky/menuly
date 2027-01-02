@@ -789,6 +789,17 @@ func TestRenditionKey(t *testing.T) {
 	}
 }
 
+// A restaurant's own menu file may be a PDF, like the team's.
+func TestOwnMenuFileMayBeAPDF(t *testing.T) {
+	c := newChecks(t)
+	id := c.stored(pdfOf(2, 612, 792))
+	c.exec(`UPDATE media_assets SET purpose = 'menu_source_own' WHERE id = $1`, id)
+	c.run(restA, id)
+	if n := c.count(`SELECT count(*) FROM media_assets WHERE id = $1 AND validation_state = 'valid' AND page_count = 2`, id); n != 1 {
+		t.Error("the PDF did not become pages")
+	}
+}
+
 // A dish photo and a screenshot are pictures only.
 func TestDeclaredPDFIsForMenusOnly(t *testing.T) {
 	c := newChecks(t)

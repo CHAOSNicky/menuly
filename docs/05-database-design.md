@@ -784,7 +784,7 @@ CREATE TABLE media_assets (
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   purpose          text NOT NULL CHECK (purpose IN
-                   ('dish_photo','change_request_proof','logo','cover','approval_evidence','menu_source')),
+                   ('dish_photo','change_request_proof','logo','cover','approval_evidence','menu_source','menu_source_own')),
                                                  -- the migrations allow a purpose from the task that builds its upload
   bucket           text NOT NULL,                -- always the private bucket
   storage_key      text NOT NULL UNIQUE,
@@ -909,6 +909,7 @@ ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_photo_version_id
 CREATE TABLE menu_imports (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
+  side          text NOT NULL DEFAULT 'team' CHECK (side IN ('team','restaurant')),  -- who made it; each sees its own
   state         text NOT NULL DEFAULT 'uploaded' CHECK (state IN
                 ('uploaded','reading','ready','failed','applied','discarded')),   -- doc 04 §5.10
   locales       text[] NOT NULL CHECK (locales <@ ARRAY['en','kn','hi','ta'] AND 'en' = ANY (locales)),
@@ -976,6 +977,7 @@ CREATE TABLE menu_import_rows (
   price_printed   text,                          -- as read
   price_confidence real,
   double_of       jsonb,                         -- {name, item_id | row_id} of the dish it may repeat (FR-5.8)
+  dietary         jsonb,                         -- a dish's diet and allergens typed by an Owner or Manager; NULL: none
   review_state    text NOT NULL DEFAULT 'pending' CHECK (review_state IN ('pending','accepted','rejected')),
   applied_entity_id uuid,                        -- idempotent apply
   corrected       boolean NOT NULL DEFAULT false,  -- a person changed what was read (ME-4)

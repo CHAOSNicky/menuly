@@ -10,6 +10,14 @@ SELECT coalesce(sum(pages), 0)::int
 FROM ai_runs
 WHERE restaurant_id = @restaurant_id AND purpose = 'extraction' AND started_at >= @since;
 
+-- name: OwnCharactersSince :one
+-- Characters of the restaurant's own uploads sent for translating (D-202).
+SELECT coalesce(sum((a.input_ref->>'characters')::int), 0)::bigint
+FROM ai_runs a
+JOIN menu_imports i ON i.restaurant_id = a.restaurant_id AND i.id::text = a.input_ref->>'import_id'
+WHERE a.restaurant_id = @restaurant_id AND a.purpose = 'translation' AND a.started_at >= @since
+  AND i.side = 'restaurant';
+
 -- name: PagesWaiting :one
 -- Pages of imports being read that are not sent yet.
 SELECT count(*)::int
@@ -18,8 +26,8 @@ JOIN menu_imports i ON i.restaurant_id = p.restaurant_id AND i.id = p.import_id
 WHERE p.restaurant_id = @restaurant_id AND p.state = 'pending' AND i.state IN ('uploaded','reading');
 
 -- name: InsertImport :exec
-INSERT INTO menu_imports (id, restaurant_id, locales, created_by, created_at)
-VALUES (@id, @restaurant_id, @locales, @created_by, @created_at);
+INSERT INTO menu_imports (id, restaurant_id, side, locales, created_by, created_at)
+VALUES (@id, @restaurant_id, @side, @locales, @created_by, @created_at);
 
 -- name: InsertSource :exec
 INSERT INTO menu_import_sources (restaurant_id, import_id, asset_id, sort_order)
@@ -34,18 +42,21 @@ SELECT i.id, i.state, i.locales, i.created_at,
        count(p.seq)::int AS pages, count(p.seq) FILTER (WHERE p.state = 'failed')::int AS pages_failed
 FROM menu_imports i
 JOIN menu_import_pages p ON p.restaurant_id = i.restaurant_id AND p.import_id = i.id
-WHERE i.restaurant_id = @restaurant_id
+WHERE i.restaurant_id = @restaurant_id AND i.side = @side
 GROUP BY i.id
 ORDER BY i.created_at DESC, i.id DESC
 LIMIT 50;
 
 -- name: GetImport :one
-SELECT id, state, locales, created_at, translate_until, translate_error FROM menu_imports
-WHERE restaurant_id = @restaurant_id AND id = @id;
+-- A person of one side does not find the other's upload; a job names no side.
+SELECT id, side, state, locales, created_at, translate_until, translate_error FROM menu_imports
+WHERE restaurant_id = @restaurant_id AND id = @id
+  AND (sqlc.narg(side)::text IS NULL OR side = sqlc.narg(side)::text);
 
 -- name: ImportForUpdate :one
-SELECT id, state, locales, created_at, translate_until, translate_error FROM menu_imports
+SELECT id, side, state, locales, created_at, translate_until, translate_error FROM menu_imports
 WHERE restaurant_id = @restaurant_id AND id = @id
+  AND (sqlc.narg(side)::text IS NULL OR side = sqlc.narg(side)::text)
 FOR UPDATE;
 
 -- name: SetImportState :exec

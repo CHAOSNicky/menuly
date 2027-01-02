@@ -97,7 +97,11 @@ func (w *TranslateWorker) locked(ctx context.Context, a TranslateArgs,
 	fn func(pgx.Tx, *store.Queries, store.ImportForUpdateRow) error) error {
 	return db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID)
+		// Taken before the import's row: a round counts the characters sent.
+		if err := lockLimit(ctx, q, a.RestaurantID); err != nil {
+			return err
+		}
+		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID, pgtype.Text{})
 		if errors.Is(err, errImportNotFound) {
 			return nil
 		}
@@ -215,6 +219,16 @@ func (w *TranslateWorker) translateNext(ctx context.Context, job *river.Job[Tran
 		for _, n := range batch {
 			characters += utf8.RuneCountInString(n.text)
 		}
+		if imp.Side == SideRestaurant {
+			used, err := ownCharacters(ctx, q, a.RestaurantID, run.started)
+			if err != nil {
+				return err
+			}
+			if used+characters > DailyTranslationLimit {
+				batch = nil
+				return w.mark(ctx, q, a, pgtype.Timestamptz{}, errTranslateLimitCode)
+			}
+		}
 		return run.start(ctx, q, map[string]any{"import_id": a.ImportID, "from": batch[0].from, "to": batch[0].to,
 			"texts": len(batch), "characters": characters})
 	})
@@ -259,7 +273,7 @@ func (w *TranslateWorker) write(ctx context.Context, a TranslateArgs, run aiRun,
 	}
 	return db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID)
+		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID, pgtype.Text{})
 		if err != nil {
 			return err
 		}

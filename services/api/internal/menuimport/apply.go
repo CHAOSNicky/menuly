@@ -171,7 +171,11 @@ func (s *Service) Apply(ctx context.Context, rid uuid.UUID, a teamchange.Actor, 
 func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pass teamchange.Pass, id uuid.UUID) (Applied, error) {
 	var none Applied
 	q := store.New(tx)
-	imp, rows, err := openImport(ctx, q, rid, id)
+	side := SideRestaurant
+	if a.Internal {
+		side = SideTeam
+	}
+	imp, rows, err := openImport(ctx, q, rid, id, Who{Side: side}.side())
 	if err != nil {
 		return none, err
 	}
@@ -304,7 +308,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 	}
 	event, err = audit.Default.Record(ctx, tx, audit.Event{Name: "import.applied", RestaurantID: rid, TargetType: "menu_import",
 		TargetID: id, Payload: map[string]any{"categories": out.Sections, "items": out.Dishes, "translations": out.Translations,
-			"not_added": len(out.NotAdded)}})
+			"not_added": len(out.NotAdded), "side": imp.Side}})
 	if err != nil {
 		return none, err
 	}

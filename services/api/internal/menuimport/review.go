@@ -99,8 +99,8 @@ func rowByID(rows []Row, id uuid.UUID) *Row {
 
 // open returns the import and its rows, locked against the jobs, or the
 // error of a closed one.
-func openImport(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (store.ImportForUpdateRow, []Row, error) {
-	imp, err := forUpdate(ctx, q, rid, id)
+func openImport(ctx context.Context, q *store.Queries, rid, id uuid.UUID, side pgtype.Text) (store.ImportForUpdateRow, []Row, error) {
+	imp, err := forUpdate(ctx, q, rid, id, side)
 	if err != nil {
 		return imp, nil, err
 	}
@@ -431,13 +431,13 @@ func nullUUID(id *uuid.UUID) uuid.NullUUID {
 }
 
 // EditRow changes one row, and accepts or rejects it.
-func (s *Service) EditRow(ctx context.Context, rid, user, id, rowID uuid.UUID, e RowEdit) (Row, error) {
+func (s *Service) EditRow(ctx context.Context, rid uuid.UUID, who Who, id, rowID uuid.UUID, e RowEdit) (Row, error) {
 	if e.ReviewState != nil && !slices.Contains([]string{reviewPending, reviewAccepted, reviewRejected}, *e.ReviewState) {
 		return Row{}, badField("review_state", "invalid")
 	}
 	var out Row
-	err := s.inRestaurant(ctx, rid, user, func(tx pgx.Tx, q *store.Queries) error {
-		_, rows, err := openImport(ctx, q, rid, id)
+	err := s.inRestaurant(ctx, rid, who.User, func(tx pgx.Tx, q *store.Queries) error {
+		_, rows, err := openImport(ctx, q, rid, id, who.side())
 		if err != nil {
 			return err
 		}
@@ -513,7 +513,7 @@ func oneRow(ctx context.Context, q *store.Queries, rid, id, rowID uuid.UUID) (Ro
 
 // AddRow adds a section or a dish the reader missed, after the others of its
 // section. It waits to be accepted like the rest.
-func (s *Service) AddRow(ctx context.Context, rid, user, id uuid.UUID, in NewRow) (Row, error) {
+func (s *Service) AddRow(ctx context.Context, rid uuid.UUID, who Who, id uuid.UUID, in NewRow) (Row, error) {
 	if in.Kind != kindCategory && in.Kind != kindItem {
 		return Row{}, badField("kind", "invalid")
 	}
@@ -536,8 +536,8 @@ func (s *Service) AddRow(ctx context.Context, rid, user, id uuid.UUID, in NewRow
 		row.Prices = *in.Prices
 	}
 	var out Row
-	err := s.inRestaurant(ctx, rid, user, func(_ pgx.Tx, q *store.Queries) error {
-		_, rows, err := openImport(ctx, q, rid, id)
+	err := s.inRestaurant(ctx, rid, who.User, func(_ pgx.Tx, q *store.Queries) error {
+		_, rows, err := openImport(ctx, q, rid, id, who.side())
 		if err != nil {
 			return err
 		}

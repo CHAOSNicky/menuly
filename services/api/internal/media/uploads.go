@@ -47,6 +47,9 @@ func (ValidateArgs) InsertOpts() river.InsertOpts {
 const (
 	// PurposeMenuSource is a photo or PDF of a printed menu (D-137).
 	PurposeMenuSource = "menu_source"
+	// PurposeMenuSourceOwn is the same, uploaded by the restaurant itself. The
+	// purposes differ so that neither side reads or uses the other's file.
+	PurposeMenuSourceOwn = "menu_source_own"
 	// PurposeDishPhoto is the photo of a dish.
 	PurposeDishPhoto = "dish_photo"
 	// PurposeChangeProof is the screenshot of a restaurant's request for a
@@ -58,7 +61,10 @@ const (
 	PurposeCover = "cover"
 )
 
-var purposes = []string{PurposeMenuSource, PurposeDishPhoto, PurposeChangeProof, PurposeLogo, PurposeCover}
+var purposes = []string{PurposeMenuSource, PurposeMenuSourceOwn, PurposeDishPhoto, PurposeChangeProof, PurposeLogo, PurposeCover}
+
+// menuPurposes may be PDFs: a printed menu.
+var menuPurposes = []string{PurposeMenuSource, PurposeMenuSourceOwn}
 
 // brandingPurposes share one limit.
 var brandingPurposes = []string{PurposeLogo, PurposeCover}
@@ -84,9 +90,17 @@ const (
 // names both figures.
 const brandingLimit = 40
 
+// A restaurant asks for at most menuFileLimit menu files of its own in
+// photoWindow (D-202); what the team uploads for it does not count. The text
+// upload.error.menu_file_limit of the dashboards names both figures.
+const menuFileLimit = 100
+
 var errUploadNotFound = apperr.New(apperr.NotFound, "not_found", "No such upload.")
 
 var errPhotoLimit = apperr.New(apperr.TooMany, "photo_limit", "This restaurant reached its limit of 400 photos in 24 hours.")
+
+var errMenuFileLimit = apperr.New(apperr.TooMany, "menu_file_limit",
+	"This restaurant reached its limit of 100 menu files in 24 hours.")
 
 var errBrandingLimit = apperr.New(apperr.TooMany, "branding_upload_limit",
 	"This restaurant reached its limit of 40 logo and cover uploads in 24 hours.")
@@ -111,7 +125,7 @@ func (u NewUpload) check() (NewUpload, error) {
 	switch {
 	case u.ContentType == typeHEIC || u.ContentType == "image/heif":
 		bad["content_type"] = string(errHEIC) // not accepted (D-181)
-	case !slices.Contains(uploadTypes, u.ContentType), u.ContentType == typePDF && u.Purpose != PurposeMenuSource:
+	case !slices.Contains(uploadTypes, u.ContentType), u.ContentType == typePDF && !slices.Contains(menuPurposes, u.Purpose):
 		bad["content_type"] = "unsupported"
 	}
 	if u.ByteSize < 1 || u.ByteSize > MaxUploadBytes {
@@ -183,6 +197,8 @@ func (s *Service) Request(ctx context.Context, rid, user uuid.UUID, in NewUpload
 		q, now := store.New(tx), s.now()
 		var err error
 		switch {
+		case in.Purpose == PurposeMenuSourceOwn:
+			err = checkLimit(ctx, q, rid, now.Time, []string{PurposeMenuSourceOwn}, menuFileLimit, errMenuFileLimit)
 		case in.Purpose == PurposeDishPhoto:
 			err = checkLimit(ctx, q, rid, now.Time, []string{PurposeDishPhoto}, photoLimit, errPhotoLimit)
 		case slices.Contains(brandingPurposes, in.Purpose):

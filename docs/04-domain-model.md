@@ -339,6 +339,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
 | The cancel setting (D-126) | ✓ | ✗ | ✗ |
 | Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
+| Upload a menu and publish it (D-116) | ✓ | ✓ | ✗ |
 
 **The seven switches (D-115).** Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All are on at the start, except the day's sales for Staff. A switch only turns its cells on or off; it never gives a role something outside this list **[C]**. The kitchen screen is used with a Staff account **[C]**.
 
@@ -354,7 +355,6 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 
 | What | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
-| Upload a menu and publish it (D-116) | ✓ | ✓ | ✗ |
 | Kitchen printer settings; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
 | Advance percentage and packing charge **[C]** | ✓ | ✓ (switch) | ✗ |
 | Restaurant, bill and tax details | ✓ | ✓ (switch) | ✗ |

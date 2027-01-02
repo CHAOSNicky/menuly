@@ -66,6 +66,7 @@ const (
 	OrdersCancel                 Capability = "orders.cancel"
 	CancelRuleManage             Capability = "orders.cancel_rule.manage"
 	CounterAccessManage          Capability = "members.counter_access.manage"
+	MenuImport                   Capability = "menu.import"
 )
 
 // Internal capabilities (doc 04 §6.1). A row has one capability, except the rows
@@ -148,6 +149,7 @@ var registry = []CapabilityInfo{
 	{Name: OrdersCancel, Scope: ScopeRestaurant, MatrixRow: "Cancel an ordered item (D-126)"},
 	{Name: CancelRuleManage, Scope: ScopeRestaurant, MatrixRow: "The cancel setting (D-126)"},
 	{Name: CounterAccessManage, Scope: ScopeRestaurant, MatrixRow: "Give or take Counter access (D-176)"},
+	{Name: MenuImport, Scope: ScopeRestaurant, MatrixRow: "Upload a menu and publish it (D-116)"},
 
 	{Name: RestaurantsAccessAll, Scope: ScopeInternal, MatrixRow: "Access all restaurants (D-08)"},
 	{Name: RestaurantsCreate, Scope: ScopeInternal, MatrixRow: "Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners"},

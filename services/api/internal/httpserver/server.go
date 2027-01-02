@@ -209,6 +209,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	photoUploadRoutes(routes.App, uploads)
 	brandingUploadRoutes(routes.App, uploads)
+	menuImportRoutes(routes.App, menuImports, uploads)
 	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier, Live: live}}
 	photoRoutes(routes.App, pictures)
 	brand := &branding.Handlers{Service: &branding.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier,
@@ -593,17 +594,31 @@ func adminUploadRoutes(rs *authz.Routes, h *media.Handlers) {
 func adminMenuImportRoutes(rs *authz.Routes, h *menuimport.Handlers) {
 	edit := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsDraftEdit}
 	const base = "/api/admin/restaurants/{rid}/menu-imports"
-	rs.Handle(http.MethodPost, base, edit, http.HandlerFunc(h.Start))
-	rs.Handle(http.MethodGet, base, edit, http.HandlerFunc(h.List))
-	rs.Handle(http.MethodGet, base+"/estimate", edit, http.HandlerFunc(h.Estimate))
-	rs.Handle(http.MethodGet, base+"/{mid}", edit, http.HandlerFunc(h.Get))
-	rs.Handle(http.MethodPost, base+"/{mid}/retry", edit, http.HandlerFunc(h.Retry))
-	rs.Handle(http.MethodPost, base+"/{mid}/discard", edit, http.HandlerFunc(h.Discard))
-	rs.Handle(http.MethodPost, base+"/{mid}/rows", edit, http.HandlerFunc(h.AddRow))
-	rs.Handle(http.MethodPatch, base+"/{mid}/rows/{row}", edit, http.HandlerFunc(h.EditRow))
-	rs.Handle(http.MethodGet, base+"/{mid}/translation-estimate", edit, http.HandlerFunc(h.TranslationEstimate))
-	rs.Handle(http.MethodPost, base+"/{mid}/translate", edit, http.HandlerFunc(h.Translate))
+	checkRoutes(rs, base, edit, h)
 	rs.Handle(http.MethodPost, base+"/{mid}/apply", edit, http.HandlerFunc(h.Apply))
+}
+
+// menuImportRoutes declares the restaurant's own menu upload (D-116), files
+// included: the Owner and Managers upload and check it.
+func menuImportRoutes(rs *authz.Routes, h *menuimport.Handlers, files *media.Handlers) {
+	own := authz.Rule{Access: authz.Restaurant, Capability: authz.MenuImport}
+	const base = "/api/restaurants/{rid}/menu-imports"
+	uploadRoutes(rs, "/api/restaurants/{rid}/menu-import-files", own, files.For(media.PurposeMenuSourceOwn))
+	checkRoutes(rs, base, own, h)
+}
+
+// checkRoutes declares what both sides do with an upload of their own.
+func checkRoutes(rs *authz.Routes, base string, rule authz.Rule, h *menuimport.Handlers) {
+	rs.Handle(http.MethodPost, base, rule, http.HandlerFunc(h.Start))
+	rs.Handle(http.MethodGet, base, rule, http.HandlerFunc(h.List))
+	rs.Handle(http.MethodGet, base+"/estimate", rule, http.HandlerFunc(h.Estimate))
+	rs.Handle(http.MethodGet, base+"/{mid}", rule, http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodPost, base+"/{mid}/retry", rule, http.HandlerFunc(h.Retry))
+	rs.Handle(http.MethodPost, base+"/{mid}/discard", rule, http.HandlerFunc(h.Discard))
+	rs.Handle(http.MethodPost, base+"/{mid}/rows", rule, http.HandlerFunc(h.AddRow))
+	rs.Handle(http.MethodPatch, base+"/{mid}/rows/{row}", rule, http.HandlerFunc(h.EditRow))
+	rs.Handle(http.MethodGet, base+"/{mid}/translation-estimate", rule, http.HandlerFunc(h.TranslationEstimate))
+	rs.Handle(http.MethodPost, base+"/{mid}/translate", rule, http.HandlerFunc(h.Translate))
 }
 
 // catalogRoutes declares the menu endpoints of the restaurant dashboard

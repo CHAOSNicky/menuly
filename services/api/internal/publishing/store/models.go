@@ -239,6 +239,7 @@ type MenuImport struct {
 	AppliedBy      uuid.NullUUID
 	TranslateUntil pgtype.Timestamptz
 	TranslateError pgtype.Text
+	Side           string
 }
 
 type MenuImportPage struct {
@@ -271,6 +272,7 @@ type MenuImportRow struct {
 	AppliedEntityID uuid.NullUUID
 	Corrected       bool
 	Version         int32
+	Dietary         []byte
 }
 
 type MenuImportSource struct {

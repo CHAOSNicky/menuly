@@ -169,10 +169,10 @@ func estimateOf(all []*need, waiting int) TranslationEstimate {
 }
 
 // TranslationEstimate counts the characters translating would send now.
-func (s *Service) TranslationEstimate(ctx context.Context, rid, user, id uuid.UUID) (TranslationEstimate, error) {
+func (s *Service) TranslationEstimate(ctx context.Context, rid uuid.UUID, who Who, id uuid.UUID) (TranslationEstimate, error) {
 	var out TranslationEstimate
-	err := s.inRestaurant(ctx, rid, user, func(_ pgx.Tx, q *store.Queries) error {
-		imp, err := q.GetImport(ctx, store.GetImportParams{RestaurantID: rid, ID: id})
+	err := s.inRestaurant(ctx, rid, who.User, func(_ pgx.Tx, q *store.Queries) error {
+		imp, err := q.GetImport(ctx, store.GetImportParams{RestaurantID: rid, ID: id, Side: who.side()})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errImportNotFound
 		}
@@ -191,10 +191,14 @@ func (s *Service) TranslationEstimate(ctx context.Context, rid, user, id uuid.UU
 
 // Translate has the accepted rows translated. While a translating job runs, a
 // second request changes nothing.
-func (s *Service) Translate(ctx context.Context, rid, user, id uuid.UUID) (TranslationEstimate, error) {
+func (s *Service) Translate(ctx context.Context, rid uuid.UUID, who Who, id uuid.UUID) (TranslationEstimate, error) {
 	var out TranslationEstimate
-	err := s.inRestaurant(ctx, rid, user, func(tx pgx.Tx, q *store.Queries) error {
-		imp, rows, err := openImport(ctx, q, rid, id)
+	err := s.inRestaurant(ctx, rid, who.User, func(tx pgx.Tx, q *store.Queries) error {
+		// Taken before the import's row, as every count of a limit is.
+		if err := lockLimit(ctx, q, rid); err != nil {
+			return err
+		}
+		imp, rows, err := openImport(ctx, q, rid, id, who.side())
 		if err != nil {
 			return err
 		}
@@ -203,6 +207,18 @@ func (s *Service) Translate(ctx context.Context, rid, user, id uuid.UUID) (Trans
 		now := clock(s.Now)
 		if len(all) == 0 || translating(imp.TranslateUntil, now) {
 			return nil
+		}
+		if imp.Side == SideRestaurant {
+			used, err := ownCharacters(ctx, q, rid, now)
+			if err != nil {
+				return err
+			}
+			for _, n := range out.Characters {
+				used += n
+			}
+			if used > DailyTranslationLimit {
+				return errTranslateLimit
+			}
 		}
 		if err := q.SetTranslating(ctx, store.SetTranslatingParams{TranslateUntil: timestamp(now.Add(translateStale)),
 			RestaurantID: rid, ID: id}); err != nil {

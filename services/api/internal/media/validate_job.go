@@ -162,7 +162,7 @@ func (w *ValidateWorker) inspect(ctx context.Context, a ValidateArgs, purpose st
 	if found.detectedType == typeHEIC {
 		return errHEIC // not accepted (D-181)
 	}
-	if found.detectedType == typePDF && purpose != PurposeMenuSource {
+	if found.detectedType == typePDF && !slices.Contains(menuPurposes, purpose) {
 		return errWrongType // only a printed menu may be a PDF
 	}
 	emit := func(no int, page *image.RGBA) error {

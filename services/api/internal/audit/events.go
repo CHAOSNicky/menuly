@@ -1081,7 +1081,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["purpose", "declared_bytes"],
   "properties": {
-    "purpose": {"enum": ["menu_source", "dish_photo", "change_request_proof", "logo", "cover"]},
+    "purpose": {"enum": ["menu_source", "menu_source_own", "dish_photo", "change_request_proof", "logo", "cover"]},
     "declared_bytes": {"type": "integer", "minimum": 1}
   }
 }`,
@@ -1214,7 +1214,8 @@ var definitions = []Definition{
   "properties": {
     "files": {"type": "integer", "minimum": 1},
     "pages": {"type": "integer", "minimum": 1, "maximum": 30},
-    "locales": {"type": "array", "items": {"enum": ["en", "kn", "hi", "ta"]}}
+    "locales": {"type": "array", "items": {"enum": ["en", "kn", "hi", "ta"]}},
+    "side": {"enum": ["team", "restaurant"]}
   }
 }`,
 	},
@@ -1273,7 +1274,8 @@ var definitions = []Definition{
     "categories": {"type": "integer", "minimum": 0},
     "items": {"type": "integer", "minimum": 0},
     "translations": {"type": "integer", "minimum": 0},
-    "not_added": {"type": "integer", "minimum": 0}
+    "not_added": {"type": "integer", "minimum": 0},
+    "side": {"enum": ["team", "restaurant"]}
   }
 }`,
 	},
