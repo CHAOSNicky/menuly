@@ -357,6 +357,7 @@ type Row struct {
 	Box           *[4]float64 `json:"box"`
 	PriceBox      *[4]float64 `json:"price_box"`
 	DoubleOf      *Double     `json:"double_of"`
+	Dietary       *Dietary    `json:"dietary,omitempty"` // nil: none typed
 	ReviewState   string      `json:"review_state"`
 	Version       int         `json:"version"`
 	Texts         []Text      `json:"texts"`
@@ -480,7 +481,7 @@ func readRows(ctx context.Context, q *store.Queries, rid, id uuid.UUID) ([]Row, 
 			PriceMode: optional(r.PriceMode.Valid, r.PriceMode.String), PricePrinted: optional(r.PricePrinted.Valid, r.PricePrinted.String),
 			ReviewState: r.ReviewState, Version: int(r.Version), Texts: byRow[r.ID], corrected: r.Corrected, order: r.SortOrder}
 		var source sourceRef
-		if err := errors.Join(unmarshalIf(r.Prices, &row.Prices), unmarshalIf(r.SourceRef, &source), unmarshalIf(r.DoubleOf, &row.DoubleOf)); err != nil {
+		if err := errors.Join(unmarshalIf(r.Prices, &row.Prices), unmarshalIf(r.SourceRef, &source), unmarshalIf(r.DoubleOf, &row.DoubleOf), unmarshalIf(r.Dietary, &row.Dietary)); err != nil {
 			return nil, err
 		}
 		row.Box, row.PriceBox = source.Box, source.PriceBox

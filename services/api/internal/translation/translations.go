@@ -40,9 +40,11 @@ const (
 	originDraft = "ai_draft"
 )
 
-// The capacity and channel of a team member's translation made on a request of
-// the restaurant (doc 05 §3.5); content has the same values for revisions.
+// The capacity of a translation the restaurant makes live itself, and the
+// capacity and channel of a team member's made on a request of the restaurant
+// (doc 05 §3.5); content has the same values for revisions.
 const (
+	capacityRestaurant    = "restaurant_approver"
 	capacityOnRequest     = "menuly_on_request"
 	channelSaveAndApprove = "in_app_save_and_approve"
 )
@@ -406,11 +408,15 @@ func teamWrite(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor
 	return pass, nil
 }
 
-// publish makes row live on the request the change is made on, and tells the
-// Owner.
+// publish makes row live: the restaurant's by its own say, the team's on the
+// request the change is made on, which the Owner is told.
 func publish(ctx context.Context, tx pgx.Tx, row store.Translation, a teamchange.Actor, pass teamchange.Pass, now time.Time) error {
 	var event uuid.UUID
-	in := ApproveInput{ID: row.ID, SHA256: Hash(row.ContentSha256), Approver: a.UserID, Capacity: capacityOnRequest,
+	capacity := capacityOnRequest
+	if !a.Internal {
+		capacity = capacityRestaurant
+	}
+	in := ApproveInput{ID: row.ID, SHA256: Hash(row.ContentSha256), Approver: a.UserID, Capacity: capacity,
 		Channel: channelSaveAndApprove, ApprovedAt: now, ChangeRequest: pass.Request, Event: &event}
 	if _, err := approveRow(ctx, tx, row, in, now); err != nil {
 		return err

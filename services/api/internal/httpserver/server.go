@@ -605,6 +605,8 @@ func menuImportRoutes(rs *authz.Routes, h *menuimport.Handlers, files *media.Han
 	const base = "/api/restaurants/{rid}/menu-imports"
 	uploadRoutes(rs, "/api/restaurants/{rid}/menu-import-files", own, files.For(media.PurposeMenuSourceOwn))
 	checkRoutes(rs, base, own, h)
+	rs.Handle(http.MethodGet, base+"/{mid}/preview", own, http.HandlerFunc(h.Preview))
+	rs.Handle(http.MethodPost, base+"/{mid}/apply", own, http.HandlerFunc(h.Apply))
 }
 
 // checkRoutes declares what both sides do with an upload of their own.

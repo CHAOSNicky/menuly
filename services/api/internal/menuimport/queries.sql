@@ -111,7 +111,7 @@ LIMIT 1;
 
 -- name: ImportRows :many
 SELECT id, kind, parent_row_id, page_seq, source_ref, flags, price_mode, prices, price_printed, price_confidence,
-       double_of, review_state, version, corrected, sort_order
+       double_of, review_state, version, corrected, sort_order, dietary
 FROM menu_import_rows
 WHERE restaurant_id = @restaurant_id AND import_id = @import_id
 ORDER BY sort_order, id;
@@ -138,7 +138,7 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 -- name: UpdateRow :exec
 UPDATE menu_import_rows
 SET parent_row_id = @parent_row_id, price_mode = @price_mode, prices = @prices, review_state = @review_state,
-    corrected = @corrected, version = version + 1
+    corrected = @corrected, dietary = @dietary, version = version + 1
 WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: ReopenRow :exec

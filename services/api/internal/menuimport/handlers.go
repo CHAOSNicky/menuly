@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
@@ -145,24 +146,63 @@ func (h *Handlers) Discard(w http.ResponseWriter, r *http.Request) {
 	answer(w, r, http.StatusOK, s, err)
 }
 
-// Apply adds the accepted rows to the menu (POST …/menu-imports/{mid}/apply).
-// After onboarding the request names the restaurant's recorded request.
-func (h *Handlers) Apply(w http.ResponseWriter, r *http.Request) {
-	p, ok := authz.PrincipalFrom(r.Context())
+// actor is the restaurant, the person and the import of a request that adds to
+// the menu.
+func actor(w http.ResponseWriter, r *http.Request) (p authz.Principal, a teamchange.Actor, id uuid.UUID, ok bool) {
+	p, ok = authz.PrincipalFrom(r.Context())
 	if !ok || p.RestaurantID == uuid.Nil {
 		httpx.WriteStatus(w, r, http.StatusUnauthorized, "unauthenticated")
-		return
+		return p, a, uuid.Nil, false
 	}
 	a, err := teamchange.ActorOf(r, p)
 	if err != nil {
 		httpx.WriteError(w, r, err)
-		return
+		return p, a, uuid.Nil, false
 	}
-	id, ok := importID(w, r)
+	id, ok = importID(w, r)
+	return p, a, id, ok
+}
+
+// Apply adds the accepted rows to the menu (POST …/menu-imports/{mid}/apply).
+// After onboarding the team's request names the restaurant's recorded request;
+// the restaurant's names what it saw and holds its tick.
+func (h *Handlers) Apply(w http.ResponseWriter, r *http.Request) {
+	p, a, id, ok := actor(w, r)
 	if !ok {
 		return
 	}
-	out, err := h.Service.Apply(r.Context(), p.RestaurantID, a, id)
+	var in ApplyInput
+	if !a.Internal {
+		var body struct {
+			SeenSHA256       *string `json:"seen_sha256"`
+			DietaryConfirmed bool    `json:"dietary_confirmed"`
+		}
+		if err := httpx.DecodeJSON(w, r, &body); err != nil {
+			httpx.BadRequest(w, r)
+			return
+		}
+		if body.SeenSHA256 != nil {
+			seen, ok := content.ParseSHA256(*body.SeenSHA256)
+			if !ok {
+				httpx.BadRequest(w, r)
+				return
+			}
+			in.Seen = &seen
+		}
+		in.DietaryConfirmed, in.MayConfirm = body.DietaryConfirmed, p.Has(authz.ContentDietaryAttributesSet)
+	}
+	out, err := h.Service.Apply(r.Context(), p.RestaurantID, a, id, in)
+	answer(w, r, http.StatusOK, out, err)
+}
+
+// Preview shows the menu as diners will see it after adding
+// (GET …/menu-imports/{mid}/preview).
+func (h *Handlers) Preview(w http.ResponseWriter, r *http.Request) {
+	p, a, id, ok := actor(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.Service.Preview(r.Context(), p.RestaurantID, a, id)
 	answer(w, r, http.StatusOK, out, err)
 }
 

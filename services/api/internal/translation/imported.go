@@ -48,8 +48,8 @@ func AddEnabled(ctx context.Context, tx pgx.Tx, rid uuid.UUID, add []string) (uu
 
 // AddImported keeps a translation of a subject that was just added, in the
 // caller's transaction, after the caller passed the gate with pass. It is a
-// draft for the English the subject has now. After onboarding it is live at
-// once and told to the Owner, as every translation of the team is. It never
+// draft for the English the subject has now. The restaurant's own is live at
+// once (D-120); the team's is after onboarding, and told to the Owner. It never
 // overwrites a translation.
 func AddImported(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pass teamchange.Pass, in Imported,
 	now time.Time) (ImportResult, error) {
@@ -77,7 +77,8 @@ func AddImported(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Act
 	if err != nil {
 		return 0, err
 	}
-	if pass.Ended && Complete(english, t) != nil {
+	live := pass.Ended || !a.Internal
+	if live && Complete(english, t) != nil {
 		return ImportIncomplete, nil
 	}
 	p := newRow(rid, a.UserID, in.Locale, in.Subject, source{text: english, hash: hash, revision: revision}, t, StateDraft,
@@ -89,7 +90,7 @@ func AddImported(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Act
 	if err != nil {
 		return 0, err
 	}
-	if pass.Ended {
+	if live {
 		if err := publish(ctx, tx, row, a, pass, now); err != nil {
 			return 0, err
 		}

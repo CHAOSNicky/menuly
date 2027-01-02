@@ -2360,6 +2360,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/menu-imports/{mid}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * See the menu that adding would make
+         * @description The menu as diners will see it with the accepted rows added, `seen_sha256`, which `apply` names, and the rows
+         *     that stay out. Nothing is changed. Needs `menu.import`.
+         */
+        get: operations["getMenuImportPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/menu-imports/{mid}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add the checked rows to the menu
+         * @description Adds what the preview showed, once and all or nothing, and closes the upload. Everything added is approved by
+         *     the person who asks; on a published menu it is live, otherwise the Publish page puts it live. The tick
+         *     `dietary_confirmed` confirms the diet and allergen details of every added dish that has any (D-117). 409
+         *     `content_changed` when the menu or a row is not the one of `seen_sha256`. Needs `menu.import`.
+         */
+        post: operations["postMenuImportApply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/restaurants/{rid}/menu-imports": {
         parameters: {
             query?: never;
@@ -6352,6 +6406,8 @@ export interface components {
                 /** Format: uuid */
                 row_id?: string;
             } | null;
+            /** @description A dish's diet and allergens, typed by an Owner or Manager on the restaurant's own upload; absent: none. */
+            dietary?: null | components["schemas"]["MenuImportDietary"];
             /** @enum {string} */
             review_state: "pending" | "accepted" | "rejected";
             version: number;
@@ -6389,6 +6445,31 @@ export interface components {
             label_code?: "" | "half" | "full" | "regular" | "large" | "plate" | "single" | "double";
             amount_paise: number;
         };
+        /** @description A dish's diet and allergens, as in its content (D-16). */
+        MenuImportDietary: {
+            /** @enum {string|null} */
+            dietary_class: "veg" | "non_veg" | "egg" | null;
+            jain_friendly: boolean;
+            vegan: boolean;
+            /** @enum {string} */
+            allergen_state: "not_provided" | "contains" | "none_confirmed";
+            allergen_codes: string[];
+        };
+        MenuImportPreview: {
+            /** @description A version of the menu is published, so adding changes what diners see. */
+            live: boolean;
+            /** @description Names the menu and the rows that were looked at; `apply` names it. */
+            seen_sha256: string;
+            menu: components["schemas"]["MenuPreview"];
+            not_added: components["schemas"]["MenuImportNotAdded"][];
+            translations_not_added: number;
+        };
+        MenuImportNotAdded: {
+            /** Format: uuid */
+            row_id: string;
+            /** @enum {string} */
+            reason: "not_checked" | "section_not_added" | "english_name_missing" | "english_label_missing";
+        };
         MenuImportRowEdit: {
             /** @description The row's version as it was read. */
             version: number;
@@ -6404,6 +6485,8 @@ export interface components {
             category_row_id?: string;
             /** @enum {string} */
             review_state?: "pending" | "accepted" | "rejected";
+            /** @description Only on the restaurant's own upload, and only for a dish. All empty removes the details. */
+            dietary?: components["schemas"]["MenuImportDietary"];
         };
         MenuImportNewRow: {
             /** @enum {string} */
@@ -6425,12 +6508,7 @@ export interface components {
             /** @description Translations that would be live at once and do not cover all of their English. */
             translations_not_added: number;
             /** @description Rows that are not rejected and stay out of the menu. */
-            not_added: {
-                /** Format: uuid */
-                row_id: string;
-                /** @enum {string} */
-                reason: "not_checked" | "section_not_added" | "english_name_missing" | "english_label_missing";
-            }[];
+            not_added: components["schemas"]["MenuImportNotAdded"][];
         };
         MenuImportTranslationEstimate: {
             /** @description Exact characters that would be sent, by target language. */
@@ -11947,6 +12025,100 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    getMenuImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The menu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImportPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `import_closed`: added or discarded; `import_not_ready`: not read yet; `import_translating`: drafts are being made; `nothing_to_add`: no accepted dish. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "import_closed" | "import_not_ready" | "import_translating" | "nothing_to_add";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postMenuImportApply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Required. */
+                    seen_sha256?: string;
+                    dietary_confirmed?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What was added. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImportApplied"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `content_changed`: look again; `import_closed`: added or discarded; `import_not_ready`: not read yet; `import_translating`: drafts are being made; `nothing_to_add`: no accepted dish. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "content_changed" | "import_closed" | "import_not_ready" | "import_translating" | "nothing_to_add";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getAdminMenuImports: {

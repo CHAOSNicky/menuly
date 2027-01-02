@@ -3885,6 +3885,102 @@ paths:
                   - properties:
                       code:
                         enum: [import_closed, daily_translation_limit]
+  /api/restaurants/{rid}/menu-imports/{mid}/preview:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    get:
+      operationId: getMenuImportPreview
+      summary: See the menu that adding would make
+      description: |
+        The menu as diners will see it with the accepted rows added, `seen_sha256`, which `apply` names, and the rows
+        that stay out. Nothing is changed. Needs `menu.import`.
+      tags: [menu-import]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The menu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportPreview"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`import_closed`: added or discarded; `import_not_ready`: not read yet; `import_translating`: drafts are being made; `nothing_to_add`: no accepted dish."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [import_closed, import_not_ready, import_translating, nothing_to_add]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/menu-imports/{mid}/apply:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    post:
+      operationId: postMenuImportApply
+      summary: Add the checked rows to the menu
+      description: |
+        Adds what the preview showed, once and all or nothing, and closes the upload. Everything added is approved by
+        the person who asks; on a published menu it is live, otherwise the Publish page puts it live. The tick
+        `dietary_confirmed` confirms the diet and allergen details of every added dish that has any (D-117). 409
+        `content_changed` when the menu or a row is not the one of `seen_sha256`. Needs `menu.import`.
+      tags: [menu-import]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                seen_sha256:
+                  type: string
+                  description: Required.
+                  pattern: "^[0-9a-f]{64}$"
+                dietary_confirmed:
+                  type: boolean
+      responses:
+        "200":
+          description: What was added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportApplied"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`content_changed`: look again; `import_closed`: added or discarded; `import_not_ready`: not read yet; `import_translating`: drafts are being made; `nothing_to_add`: no accepted dish."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [content_changed, import_closed, import_not_ready, import_translating, nothing_to_add]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/menu-imports:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -10989,6 +11085,12 @@ components:
             row_id:
               type: string
               format: uuid
+        dietary:
+          description: |
+            A dish's diet and allergens, typed by an Owner or Manager on the restaurant's own upload; absent: none.
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/MenuImportDietary"
         review_state:
           type: string
           enum: [pending, accepted, rejected]
@@ -11063,6 +11165,57 @@ components:
           type: integer
           minimum: 0
           maximum: 100000000
+    MenuImportDietary:
+      type: object
+      additionalProperties: false
+      description: A dish's diet and allergens, as in its content (D-16).
+      required: [dietary_class, jain_friendly, vegan, allergen_state, allergen_codes]
+      properties:
+        dietary_class:
+          type: [string, "null"]
+          enum: [veg, non_veg, egg, null]
+        jain_friendly:
+          type: boolean
+        vegan:
+          type: boolean
+        allergen_state:
+          type: string
+          enum: [not_provided, contains, none_confirmed]
+        allergen_codes:
+          type: array
+          items:
+            type: string
+    MenuImportPreview:
+      type: object
+      additionalProperties: false
+      required: [live, seen_sha256, menu, not_added, translations_not_added]
+      properties:
+        live:
+          type: boolean
+          description: A version of the menu is published, so adding changes what diners see.
+        seen_sha256:
+          type: string
+          description: Names the menu and the rows that were looked at; `apply` names it.
+          pattern: "^[0-9a-f]{64}$"
+        menu:
+          $ref: "#/components/schemas/MenuPreview"
+        not_added:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuImportNotAdded"
+        translations_not_added:
+          type: integer
+    MenuImportNotAdded:
+      type: object
+      additionalProperties: false
+      required: [row_id, reason]
+      properties:
+        row_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [not_checked, section_not_added, english_name_missing, english_label_missing]
     MenuImportRowEdit:
       type: object
       additionalProperties: false
@@ -11093,6 +11246,9 @@ components:
         review_state:
           type: string
           enum: [pending, accepted, rejected]
+        dietary:
+          description: Only on the restaurant's own upload, and only for a dish. All empty removes the details.
+          $ref: "#/components/schemas/MenuImportDietary"
     MenuImportNewRow:
       type: object
       additionalProperties: false
@@ -11139,16 +11295,7 @@ components:
           type: array
           description: Rows that are not rejected and stay out of the menu.
           items:
-            type: object
-            additionalProperties: false
-            required: [row_id, reason]
-            properties:
-              row_id:
-                type: string
-                format: uuid
-              reason:
-                type: string
-                enum: [not_checked, section_not_added, english_name_missing, english_label_missing]
+            $ref: "#/components/schemas/MenuImportNotAdded"
     MenuImportTranslationEstimate:
       type: object
       additionalProperties: false

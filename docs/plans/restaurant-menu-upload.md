@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Plan approved by the founder on 2027-01-02, the limits included (D-202); Build comes next.
-- **Next action:** Build, Task 2 (Sonnet 5.6, `high`).
-- **Checks:** after Task 1, Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
+- **Next action:** Build, Task 3 (Sonnet 5.6, `high`).
+- **Checks:** after Task 2, Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
 
 ## Global Constraints
 
@@ -75,7 +75,7 @@ All under `/api/restaurants/{rid}`; the same handlers as the team's.
 | --- | --- |
 | `POST /menu-import-files`, `POST …/{aid}/complete`, `GET …/{aid}` (purpose `menu_source_own`; 429 `menu_file_limit`) | `menu.import` |
 | `GET, POST /menu-imports`, `GET /menu-imports/estimate`, `GET /menu-imports/{mid}`, `POST …/retry`, `…/discard`, `…/rows`, `PATCH …/rows/{row}`, `GET …/translation-estimate`, `POST …/translate` (409 `daily_translation_limit`) | `menu.import` |
-| `GET …/{mid}/preview` → `{live, seen_sha256, menu}`; `menu` has the shape of `publications/preview` | `menu.import` |
+| `GET …/{mid}/preview` → `{live, seen_sha256, menu, not_added, translations_not_added}`; `menu` has the shape of `publications/preview` | `menu.import` |
 | `POST …/{mid}/apply` with `{seen_sha256, dietary_confirmed}` | `menu.import` |
 | `GET, PUT /translations/{locale}`, `POST …/check`, `…/discard`, `…/confirm` | `translation.approve` |
 
@@ -125,10 +125,10 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 
 **Consumes:** `Who`, `SideRestaurant`; `content.ApprovedMenu`, `content.PreviewOf`, `content.PublishHash`; `publishing.CurrentOf` (live means its state is not `not_published`). **Produces:** `Row.Dietary *Dietary`, `RowEdit.Dietary *Dietary` (absent: unchanged; all empty: removed); `Service.Preview(ctx, rid, a teamchange.Actor, id) (Preview, error)`; `Service.Apply(ctx, rid, a teamchange.Actor, id, in ApplyInput) (Applied, error)` with `ApplyInput{Seen *[32]byte; DietaryConfirmed, MayConfirm bool}`.
 
-- [ ] Failing tests for details: a row keeps them through a reload; unknown class or allergen code 422 with the codes of the dish form; a change puts the row back to `pending`; refused on a section and on a team upload.
-- [ ] Failing tests for adding: `TestRestaurantAppliesApproved` (dishes, translations and languages approved as `restaurant_approver`, no notice to the Owner, no email; an incomplete translation left out and counted); `TestApplyOnALiveMenu` (one new version with the dishes, existing dishes, prices and sold-out marks unchanged, one render job); `TestDraftChangesNothingLive` (upload, read, correct and accept write no version and no render job); `TestApplyBeforePublication` (approved, no version; the Publish page's preview then shows them); `TestDietaryNeedsTheTick` (422 without; with it each dish confirmed by the person who pressed Publish; no details, no tick needed); `TestPublishNeedsTheMenuSeen` (a Save and a corrected row each give 409); `TestTickNeedsTheDetailsSeen` (not live: an allergen changed after the preview gives 409 and confirms nothing); `TestPublishTwiceAddsOnce` (second call 409 `import_closed`, also when both run at once); `TestPreviewLeavesNothing` (counts of rows in the menu, audit, job and import tables equal before and after); `TestPreviewIsWhatGoesLive` (the preview's names, prices, sections, diet and allergens equal those of the public menu after the render).
-- [ ] `Preview` runs the same `apply`, as ticked and with `MayConfirm`, without the token check, and ends the transaction with a private sentinel error, so it rolls back. The token is SHA-256 over `PublishHash` of the approved menu before adding, the import's ID and locales, and each row's ID, version and state in ID order; `Apply` computes it under the locks, before adding.
-- [ ] `translation.publish` takes capacity `restaurant_approver` for an actor that is not internal; `AddImported` treats such an actor as `pass.Ended`. Quick checks, commit, push.
+- [x] Failing tests for details: a row keeps them through a reload; unknown class or allergen code 422 with the codes of the dish form; a change puts the row back to `pending`; refused on a section and on a team upload.
+- [x] Failing tests for adding: `TestRestaurantAppliesApproved` (dishes, translations and languages approved as `restaurant_approver`, no notice to the Owner, no email; an incomplete translation left out and counted); `TestApplyOnALiveMenu` (one new version with the dishes, existing dishes, prices and sold-out marks unchanged, one render job); `TestDraftChangesNothingLive` (upload, read, correct and accept write no version and no render job); `TestApplyBeforePublication` (approved, no version; the Publish page's preview then shows them); `TestDietaryNeedsTheTick` (422 without; with it each dish confirmed by the person who pressed Publish; no details, no tick needed); `TestPublishNeedsTheMenuSeen` (a Save and a corrected row each give 409); `TestTickNeedsTheDetailsSeen` (not live: an allergen changed after the preview gives 409 and confirms nothing); `TestPublishTwiceAddsOnce` (second call 409 `import_closed`, also when both run at once); `TestPreviewLeavesNothing` (counts of rows in the menu, audit, job and import tables equal before and after); `TestPreviewIsWhatGoesLive` (the preview's names, prices, sections, diet and allergens equal those of the public menu after the render).
+- [x] `Preview` runs the same `apply`, as ticked and with `MayConfirm`, without the token check, and ends the transaction with a private sentinel error, so it rolls back. The token is SHA-256 over `PublishHash` of the approved menu before adding, the import's ID and locales, and each row's ID, version and state in ID order; `Apply` computes it under the locks, before adding.
+- [x] `translation.publish` takes capacity `restaurant_approver` for an actor that is not internal; `AddImported` treats such an actor as `pass.Ended`. Quick checks, commit, push.
 
 ### Task 3: The restaurant writes its translations
 

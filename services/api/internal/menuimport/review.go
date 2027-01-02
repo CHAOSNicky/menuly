@@ -69,6 +69,8 @@ type RowEdit struct {
 	Prices        *[]Price   `json:"prices"`
 	CategoryRowID *uuid.UUID `json:"category_row_id"`
 	ReviewState   *string    `json:"review_state"`
+	// Dietary is typed on the restaurant's own upload; all empty removes it.
+	Dietary *Dietary `json:"dietary"`
 }
 
 // NewRow is a section or dish the reader missed.
@@ -256,6 +258,16 @@ func edit(rows []Row, row Row, e RowEdit) (Row, change, error) {
 	if e.PriceMode != nil {
 		row.PriceMode = e.PriceMode
 	}
+	if e.Dietary != nil {
+		if row.Kind != kindItem {
+			return row, c, badField("dietary", "not_allowed")
+		}
+		dietary, err := e.Dietary.normalise()
+		if err != nil {
+			return row, c, err
+		}
+		row.Dietary = dietary
+	}
 	recount := e.Prices != nil && len(*e.Prices) != len(row.Prices)
 	if e.Prices != nil {
 		row.Prices = *e.Prices
@@ -435,6 +447,9 @@ func (s *Service) EditRow(ctx context.Context, rid uuid.UUID, who Who, id, rowID
 	if e.ReviewState != nil && !slices.Contains([]string{reviewPending, reviewAccepted, reviewRejected}, *e.ReviewState) {
 		return Row{}, badField("review_state", "invalid")
 	}
+	if e.Dietary != nil && who.Side != SideRestaurant {
+		return Row{}, badField("dietary", "not_allowed")
+	}
 	var out Row
 	err := s.inRestaurant(ctx, rid, who.User, func(tx pgx.Tx, q *store.Queries) error {
 		_, rows, err := openImport(ctx, q, rid, id, who.side())
@@ -460,7 +475,15 @@ func (s *Service) EditRow(ctx context.Context, rid uuid.UUID, who Who, id, rowID
 		if err != nil {
 			return err
 		}
-		changed := c.changed() || mode != oldMode || string(prices) != string(oldPrices) ||
+		dietary, err := row.Dietary.column()
+		if err != nil {
+			return err
+		}
+		oldDietary, err := old.Dietary.column()
+		if err != nil {
+			return err
+		}
+		changed := c.changed() || mode != oldMode || string(prices) != string(oldPrices) || string(dietary) != string(oldDietary) ||
 			nullUUID(row.ParentRowID) != nullUUID(old.ParentRowID)
 		if changed {
 			row.ReviewState = reviewPending
@@ -484,7 +507,7 @@ func (s *Service) EditRow(ctx context.Context, rid uuid.UUID, who Who, id, rowID
 		added := old.Page == nil
 		corrected := old.corrected || (changed && !added)
 		if err := q.UpdateRow(ctx, store.UpdateRowParams{ParentRowID: nullUUID(row.ParentRowID), PriceMode: mode, Prices: prices,
-			ReviewState: row.ReviewState, Corrected: corrected, RestaurantID: rid, ID: rowID}); err != nil {
+			ReviewState: row.ReviewState, Corrected: corrected, Dietary: dietary, RestaurantID: rid, ID: rowID}); err != nil {
 			return fmt.Errorf("store the row: %w", err)
 		}
 		if e.ReviewState != nil && *e.ReviewState != reviewPending {

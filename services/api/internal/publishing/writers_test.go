@@ -445,6 +445,14 @@ func cases() map[string]func(w *writers) call {
 		imp := w.importReady(w.name("Imported"), w.name("Imported Dosa"))
 		return call{who: w.admin, method: http.MethodPost, path: admin + "/menu-imports/" + imp.String() + "/apply", status: http.StatusOK}
 	}
+	out["POST /api/restaurants/{rid}/menu-imports/{mid}/apply"] = func(w *writers) call {
+		imp := w.importReady(w.name("Own Section"), w.name("Own Dosa"))
+		w.exec(`UPDATE menu_imports SET side = 'restaurant' WHERE id = $1`, imp)
+		url := app + "/menu-imports/" + imp.String()
+		got := w.expect(w.owner, http.MethodGet, url+"/preview", nil, http.StatusOK, "")
+		return call{who: w.owner, method: http.MethodPost, path: url + "/apply", status: http.StatusOK,
+			body: map[string]any{"seen_sha256": got["seen_sha256"], "dietary_confirmed": false}}
+	}
 	out["POST /api/restaurants/{rid}/review-requests/{id}/decisions"] = func(w *writers) call {
 		dish := w.newDish(w.name("Onion Dosa"))
 		id := w.review(dish)
@@ -684,4 +692,58 @@ func TestMenuReadSaysWhereTheLiveMenuStands(t *testing.T) {
 	check("live")
 	a.exec(`UPDATE restaurants SET status = 'paused' WHERE id = $1`, restA)
 	check("paused")
+}
+
+// The menu a restaurant looks at before adding its upload is the one its diners
+// get (D-116, D-117).
+func TestUploadPreviewIsWhatGoesLive(t *testing.T) {
+	t.Parallel()
+	w := newWriters(t)
+	imp := w.importReady("Snacks", "Bonda")
+	w.exec(`UPDATE menu_imports SET side = 'restaurant' WHERE id = $1`, imp)
+	w.exec(`UPDATE menu_import_rows SET dietary =
+		'{"dietary_class":"veg","jain_friendly":true,"vegan":false,"allergen_state":"contains","allergen_codes":["milk"]}'
+		WHERE import_id = $1 AND kind = 'item'`, imp)
+	url := app(restA, "/menu-imports/"+imp.String())
+	got := w.expect(w.owner, http.MethodGet, url+"/preview", nil, http.StatusOK, "")
+	w.expect(w.owner, http.MethodPost, url+"/apply",
+		map[string]any{"seen_sha256": got["seen_sha256"], "dietary_confirmed": true}, http.StatusOK, "")
+	w.render(restA)
+
+	var shown struct {
+		Categories []struct {
+			Names  map[string]string `json:"names"`
+			Dishes []liveDish        `json:"dishes"`
+		} `json:"categories"`
+	}
+	b, err := json.Marshal(got["menu"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &shown); err != nil {
+		t.Fatal(err)
+	}
+	live := w.dishes(restA)
+	seen := 0
+	for _, c := range shown.Categories {
+		for _, d := range c.Dishes {
+			seen++
+			l, ok := live[d.Names["en"]]
+			if !ok {
+				t.Errorf("%s was shown and is not live", d.Names["en"])
+				continue
+			}
+			want, _ := json.Marshal([]any{d.Prices, d.DietaryClass, d.Jain, d.Allergens, d.Codes})
+			have, _ := json.Marshal([]any{l.Prices, l.DietaryClass, l.Jain, l.Allergens, l.Codes})
+			if string(want) != string(have) {
+				t.Errorf("%s: shown %s, live %s", d.Names["en"], want, have)
+			}
+		}
+	}
+	if seen != len(live) || seen < 2 {
+		t.Errorf("%d shown, %d live", seen, len(live))
+	}
+	if b := live["Bonda"]; b.DietaryClass == nil || *b.DietaryClass != "veg" || !b.Jain || b.Allergens != "contains" {
+		t.Errorf("Bonda is live as %+v", b)
+	}
 }

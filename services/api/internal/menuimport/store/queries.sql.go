@@ -200,7 +200,7 @@ func (q *Queries) ImportPages(ctx context.Context, arg ImportPagesParams) ([]Imp
 
 const importRows = `-- name: ImportRows :many
 SELECT id, kind, parent_row_id, page_seq, source_ref, flags, price_mode, prices, price_printed, price_confidence,
-       double_of, review_state, version, corrected, sort_order
+       double_of, review_state, version, corrected, sort_order, dietary
 FROM menu_import_rows
 WHERE restaurant_id = $1 AND import_id = $2
 ORDER BY sort_order, id
@@ -227,6 +227,7 @@ type ImportRowsRow struct {
 	Version         int32
 	Corrected       bool
 	SortOrder       int32
+	Dietary         []byte
 }
 
 func (q *Queries) ImportRows(ctx context.Context, arg ImportRowsParams) ([]ImportRowsRow, error) {
@@ -254,6 +255,7 @@ func (q *Queries) ImportRows(ctx context.Context, arg ImportRowsParams) ([]Impor
 			&i.Version,
 			&i.Corrected,
 			&i.SortOrder,
+			&i.Dietary,
 		); err != nil {
 			return nil, err
 		}
@@ -881,8 +883,8 @@ func (q *Queries) SetTranslating(ctx context.Context, arg SetTranslatingParams) 
 const updateRow = `-- name: UpdateRow :exec
 UPDATE menu_import_rows
 SET parent_row_id = $1, price_mode = $2, prices = $3, review_state = $4,
-    corrected = $5, version = version + 1
-WHERE restaurant_id = $6 AND id = $7
+    corrected = $5, dietary = $6, version = version + 1
+WHERE restaurant_id = $7 AND id = $8
 `
 
 type UpdateRowParams struct {
@@ -891,6 +893,7 @@ type UpdateRowParams struct {
 	Prices       []byte
 	ReviewState  string
 	Corrected    bool
+	Dietary      []byte
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
 }
@@ -902,6 +905,7 @@ func (q *Queries) UpdateRow(ctx context.Context, arg UpdateRowParams) error {
 		arg.Prices,
 		arg.ReviewState,
 		arg.Corrected,
+		arg.Dietary,
 		arg.RestaurantID,
 		arg.ID,
 	)
