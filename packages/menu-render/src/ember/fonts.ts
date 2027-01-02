@@ -6,5 +6,5 @@ import "@fontsource/manrope/latin-ext-600.css";
 import "@fontsource/oswald/latin-600.css";
 import "@fontsource/caveat/latin-600.css";
 import "@fontsource/noto-sans-kannada/kannada-700.css";
-import "@fontsource/noto-sans-devanagari/devanagari-700.css";
+import "../fonts/devanagari-700.css";
 import "@fontsource/noto-sans-tamil/tamil-700.css";

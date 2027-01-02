@@ -283,5 +283,13 @@ Reviews: `/code-review` (medium, as the founder asked), `security-reviewer`, `sp
 - **Fixed, code review:** a failed deploy also puts the previous release's Caddyfile back (`test-menuly-deploy.sh`); the page for a code not in use carries one CSP header; Back after the phone's Forward closes a dish at once; HEAD on a restaurant's address answers; the paused page says when a language did not load.
 - The server runs the `menuly-deploy` of the release before, so the first deploy of this release still switches back without the Caddyfile. No restaurant is live, so nothing more is built for it.
 - **Fixed, security review (two low findings):** the web server's log leaves out printed codes; one address may scan 600 times a minute.
-- **Fixed, specification review:** the plain menu has the privacy link and "Powered by Menuly" (golden page and journey); a scan while the database is down shows the "unavailable" page; documents 02 to 06, 08, 09, 12 and `infra/README.md` corrected. The page weight in the other three languages is an open question in `STATUS.md`.
+- **Fixed, specification review:** the plain menu has the privacy link and "Powered by Menuly" (golden page and journey); a scan while the database is down shows the "unavailable" page; documents 02 to 06, 08, 09, 12 and `infra/README.md` corrected.
 - **Not changed:** the paused page has no foot, because it is neutral and shows no menu (D-04). The laptop trial has no "unavailable" page and its privacy link opens the dashboard: it is for trying ordering only. The main site's page titles stay English, because one page holds all four languages. `.claude/rules/frontend.md` still says "Lighthouse CI"; the founder decides about that file. A link from another site could record a false download of the code: it needs the restaurant's ID and changes nothing else.
+- **Page weight in every language** (the founder chose smaller fonts with the same look): the budget journey holds all four languages to the limits. Two changes: a text in an Indian script takes its spaces from that script's font, because a space alone loaded the Latin handwriting font (44 to 50 KB); Devanagari is split into a file with the signs of Hindi and the published file, which loads only for another sign (`scripts/subset-fonts.py`). Restaurants write freely, so no letter or joined form was left out. 45,865 letter groups shaped with both fonts give the same outlines in both weights, and the 24 locked pictures are unchanged.
+
+| Design, dishes (limit) | English | Kannada | Hindi | Tamil |
+|---|---|---|---|---|
+| Ember, 150 (300 KB) | 281 | 265 | 274 | 253 |
+| Blossom, 150 (300 KB) | 263 | 279 | 296 | 255 |
+| Ember, 300 (360 KB) | 299 | 290 | 299 | 278 |
+| Blossom, 300 (360 KB) | 282 | 304 | 321 | 280 |

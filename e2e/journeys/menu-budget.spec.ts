@@ -147,11 +147,12 @@ for (const design of ["ember", "blossom"] as const) {
       expect.soft(english.answers, "the app uses the answer the page preloaded").toBe(1);
       expect.soft(english.lcp, "largest contentful paint").toBeLessThanOrEqual(LCP_MS);
       expect.soft(english.script, "script").toBeLessThanOrEqual(SCRIPT);
-      expect.soft(english.total, "everything").toBeLessThanOrEqual(totalBudget[dishes]);
       expect.soft(english.images, "first pictures").toBeLessThanOrEqual(IMAGES);
-      // QR-4 measures the answer in English and in English plus one language.
+      // QR-4 measures the answer in English and in English plus one language, and holds
+      // the page to its weight in every language.
       for (const [lang, w] of [["en", english], ...Object.entries(others)] as const) {
         expect.soft(w.answer, `the answer (${lang})`).toBeLessThanOrEqual(answerBudget[dishes]);
+        expect.soft(w.total, `everything (${lang})`).toBeLessThanOrEqual(totalBudget[dishes]);
       }
     });
   }

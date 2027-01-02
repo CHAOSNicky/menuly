@@ -18,6 +18,12 @@
     radial-gradient(300px 200px at -60px 320px, rgb(230 59 18 / 16%), transparent 65%), var(--mr-bg);
 }
 
+/* A text in an Indian script takes its spaces from that script's font too: a space alone
+   would load the Latin handwriting font. */
+.mr-ember:not(:lang(en)) {
+  --mr-script: var(--mr-indic), caveat, cursive;
+}
+
 .mr-ember h1,
 .mr-ember h2,
 .mr-ember h3,

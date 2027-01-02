@@ -222,7 +222,6 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 - **Monitoring:** keeps the budget figures of each release in S3 (doc 09 M12), which needs `release.yml`; checks the codes and menus of pilot restaurants (doc 09 §5.5).
 - **Ordering on the diner's phone:** adds to the privacy notice what it collects, and holds its own code and pictures to the page budget.
 - **Launch checks:** the native speakers read the new texts (`make texts-list`), and a real Android phone and iPhone scan the test restaurant's code.
-- **Open:** with a menu of 150 dishes the page is over its 300 KB in Kannada, Hindi and one design in Tamil, up to 365 KB, and with 300 dishes over its 360 KB in Hindi, up to 390 KB (doc 08 QR-4), by the fonts of these scripts. The founder decides ([STATUS](STATUS.md), open questions).
 
 **Left by Kitchen screen** for later tasks:
 

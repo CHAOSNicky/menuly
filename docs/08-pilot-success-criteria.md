@@ -137,7 +137,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 **[R]** QR-4's snapshot size is measured on what a diner receives, the menu in English plus one language, not on the stored snapshot, which holds every language.
 
-**[R]** QR-4 is measured by `e2e/journeys/menu-budget.spec.ts`: Lighthouse's phone on simulated slow 4G, through the web server with its compression, on made-up menus of 150 and 300 dishes with pictures in both designs, the median of three runs. Page weight, script, pictures and speed are held to the budgets on the English page; the pictures counted are all that the page loads before anyone scrolls. The pages in Kannada, Hindi and Tamil are measured, and the run does not fail on their page weight: the budget is not met there yet (doc 06 §1, "Left by Public menu and QR").
+**[R]** QR-4 is measured by `e2e/journeys/menu-budget.spec.ts`: Lighthouse's phone on simulated slow 4G, through the web server with its compression, on made-up menus of 150 and 300 dishes with pictures in both designs, the median of three runs. Speed, script and pictures are held to the budgets on the English page, page weight and the answer in all four languages; the pictures counted are all that the page loads before anyone scrolls.
 
 ### 4.6 Menu update and republishing workflow
 
