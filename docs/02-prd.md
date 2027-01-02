@@ -167,7 +167,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E5 — AI menu reader — **Phase 2** (AI menu reader) **[C]** D-137
 
-- FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team gets this first. Owners and Managers get it after the team and before the first restaurant (task Restaurant's own menu upload).
+- FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team does this in the admin dashboard, and Owners and Managers in the restaurant dashboard; each side sees only its own uploads. **[C]** D-116, D-202.
 - FR-5.2 It reads printed menus in English, Kannada, Hindi and Tamil. Handwritten boards are typed in.
 - FR-5.3 Each dish or section without printed English gets an English draft, also on a mixed menu, because English is the base text (D-17); the page tells the person so. Text printed in Kannada, Hindi or Tamil is kept as a translation draft and is not translated again. **[C]** D-137
 - FR-5.3a Before the reading starts, the person ticks the languages this menu needs; the restaurant's saved menu languages are ticked at the start. AI drafts are made only for the ticked languages, and at onboarding from English that a person has checked; they go live only with the Owner's or a Manager's approval of the whole menu (D-143). The page shows the estimated number of pages and characters first. **[C]** D-137
@@ -179,7 +179,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 **AC**
 - An accepted row is public only after the restaurant publishes it, approves it at onboarding, or asked for it (§4.3).
-- An item created by the reader has no confirmed dietary class or allergen state.
+- The reader never suggests diet or allergen details. A person may type them for a dish while checking the restaurant's own upload, and only the Owner's or a Manager's tick before adding confirms them; without it, and in every dish the team uploads, none is confirmed (D-117).
 - Accepting twice creates one item.
 - An upload over the daily page limit is refused before any page is sent to the provider.
 
