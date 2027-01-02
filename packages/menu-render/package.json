@@ -17,7 +17,7 @@
   "dependencies": {
     "@menuly/api-client": "workspace:*",
     "@fontsource/caveat": "^6.0.1",
-    "@fontsource/great-vibes": "^6.0.1",
+    "@fontsource/great-vibes": "^6.0.2",
     "@fontsource/manrope": "^6.0.0",
     "@fontsource/marcellus": "^6.0.0",
     "@fontsource/noto-sans-devanagari": "^6.0.0",
