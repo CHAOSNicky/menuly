@@ -17,6 +17,7 @@
     "@menuly/dashboard-shell": "workspace:*",
     "@menuly/i18n": "workspace:*",
     "@menuly/menu-editor": "workspace:*",
+    "@menuly/menu-import": "workspace:*",
     "@menuly/ordering": "workspace:*",
     "@menuly/publishing": "workspace:*",
     "react": "19.3.1",

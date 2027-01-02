@@ -5,8 +5,7 @@ import { formatIst } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
+import { LoadError, useLoad } from "@menuly/dashboard-shell";
 import { getQueue } from "./reviewsApi";
 import type { AssigneeFilter, StateFilter } from "./reviewsApi";
 

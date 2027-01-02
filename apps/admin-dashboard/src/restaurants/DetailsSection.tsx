@@ -5,8 +5,8 @@ import type { MessageKey } from "@menuly/i18n";
 import { FormError, useAuth } from "@menuly/auth-ui";
 import { KINDS, listAssignees, patchRestaurant } from "../adminApi";
 import type { Assignee, RestaurantDetail, RestaurantKind } from "../adminApi";
-import { useLoad } from "../useLoad";
 import { useCallback } from "react";
+import { useLoad } from "@menuly/dashboard-shell";
 
 // Status, access, kind and assignee. The display name is governed (D-105): shown here,
 // never edited; its change comes with the branding approval in T10.

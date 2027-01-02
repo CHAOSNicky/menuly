@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link } from "react-router";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
+import { LoadError, useLoad } from "@menuly/dashboard-shell";
 import { AddResult, AddToMenu } from "./AddToMenu";
 import type { Onboarding } from "./AddToMenu";
 import { failureKey } from "./codes";
@@ -19,9 +18,8 @@ import "./import.css";
 
 const POLL_MS = 2000;
 
-export function CheckPage() {
-  const { rid = "", mid = "" } = useParams();
-  return <Check key={`${rid}/${mid}`} rid={rid} mid={mid} />;
+export function CheckPage(props: { rid: string; mid: string; base: string }) {
+  return <Check key={`${props.rid}/${props.mid}`} {...props} />;
 }
 
 // Sections first, each with its dishes; dishes without a section last.
@@ -40,7 +38,7 @@ function ordered(rows: ImportRow[]) {
   ];
 }
 
-function Check({ rid, mid }: { rid: string; mid: string }) {
+function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
   const t = useT();
   const { client } = useAuth();
   const fetcher = useCallback(() => importApi(client, rid).read(mid), [client, rid, mid]);
@@ -236,12 +234,12 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
     </li>
   );
 
-  const byHand = <Link to={`/restaurants/${rid}/menu`}>{t("menuImport.type_by_hand")}</Link>;
+  const byHand = <Link to={`${base}/menu`}>{t("menuImport.type_by_hand")}</Link>;
 
   return (
     <>
       <p>
-        <Link to={`/restaurants/${rid}/import`}>{t("menuImport.title")}</Link>
+        <Link to={`${base}/import`}>{t("menuImport.title")}</Link>
       </p>
       <h1>{t(drafts ? "menuImport.step_translations" : "menuImport.step_read")}</h1>
       <p>

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { languagesApi } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import { uploadFile } from "@menuly/menu-editor";
 import type { MessageKey, Vars } from "@menuly/i18n";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
+import { LoadError, useLoad } from "@menuly/dashboard-shell";
 import { rejectionKey } from "./codes";
 import { importApi, MENU_LOCALES } from "./importApi";
 import type { MenuLocale } from "./importApi";
@@ -30,12 +29,12 @@ type Estimate = {
   pages_left: number;
 };
 
-export function UploadPage() {
-  const { rid = "" } = useParams();
-  return <Upload key={rid} rid={rid} />;
+// `base` is the path of the restaurant's screens: the upload screens stand under it.
+export function UploadPage(props: { rid: string; base: string }) {
+  return <Upload key={props.rid} {...props} />;
 }
 
-function Upload({ rid }: { rid: string }) {
+function Upload({ rid, base }: { rid: string; base: string }) {
   const t = useT();
   const { locale } = useLocale();
   const { client } = useAuth();
@@ -146,7 +145,7 @@ function Upload({ rid }: { rid: string }) {
     try {
       const result = await importApi(client, rid).start(assets, ticked);
       if (result.ok && result.data) {
-        navigate(`/restaurants/${rid}/import/${result.data.id}`);
+        navigate(`${base}/import/${result.data.id}`);
         return;
       }
       if (result.code === "daily_page_limit") setRefused(asked);
@@ -164,7 +163,7 @@ function Upload({ rid }: { rid: string }) {
   return (
     <div className="import-upload">
       <p>
-        <Link to={`/restaurants/${rid}`}>{t("menuImport.back")}</Link>
+        <Link to={base}>{t("menuImport.back")}</Link>
       </p>
       <h1>{t("menuImport.title")}</h1>
       <div className="auth-field">
@@ -243,8 +242,7 @@ function Upload({ rid }: { rid: string }) {
       ) : null}
       {over ? (
         <p role="alert" className="auth-error">
-          {t("menuImport.limit")}{" "}
-          <Link to={`/restaurants/${rid}/menu`}>{t("menuImport.type_by_hand")}</Link>
+          {t("menuImport.limit")} <Link to={`${base}/menu`}>{t("menuImport.type_by_hand")}</Link>
         </p>
       ) : null}
       {error ? (
@@ -270,7 +268,7 @@ function Upload({ rid }: { rid: string }) {
           <ul>
             {state.data.imports.map((i) => (
               <li key={i.id}>
-                <Link to={`/restaurants/${rid}/import/${i.id}`}>
+                <Link to={`${base}/import/${i.id}`}>
                   {t("menuImport.open", {
                     date: new Date(i.created_at).toLocaleString(`${locale}-IN`, {
                       timeZone: "Asia/Kolkata",

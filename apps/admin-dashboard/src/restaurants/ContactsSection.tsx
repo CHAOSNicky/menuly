@@ -1,10 +1,8 @@
 import { useCallback } from "react";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
-import { ContactsForm, outcome } from "@menuly/dashboard-shell";
+import { ContactsForm, outcome, LoadError, useLoad } from "@menuly/dashboard-shell";
 import { namingRequest, useChangeRequest } from "@menuly/menu-editor";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
 
 // A restaurant's contact details for the team. A diner reads and orders by them, so after
 // onboarding the team's save names the restaurant's recorded request (D-144).

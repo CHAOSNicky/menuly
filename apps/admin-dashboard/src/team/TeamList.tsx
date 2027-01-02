@@ -1,6 +1,6 @@
 import { useCallback, useId, useState } from "react";
 import { useT } from "@menuly/i18n";
-import { TableRegion } from "@menuly/dashboard-shell";
+import { TableRegion, LoadError, useLoad } from "@menuly/dashboard-shell";
 import type { MessageKey } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
 import { useSession } from "@menuly/dashboard-shell";
@@ -14,8 +14,6 @@ import {
   setRoles,
 } from "../adminApi";
 import type { InternalUser, TeamRole, VerificationMethod } from "../adminApi";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
 import { TeamInvite } from "./TeamInvite";
 
 type Pending = { id: string; kind: "disable" | "reset" } | null;

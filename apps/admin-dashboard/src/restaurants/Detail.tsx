@@ -2,12 +2,16 @@ import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useT } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
-import { MembersPanel, RoleSwitches, useSession } from "@menuly/dashboard-shell";
+import {
+  MembersPanel,
+  RoleSwitches,
+  useSession,
+  LoadError,
+  useLoad,
+} from "@menuly/dashboard-shell";
 import { DietaryConfirm } from "@menuly/menu-editor";
 import { QrCode, RestaurantStanding, VersionsSection } from "@menuly/publishing";
 import { getRestaurant } from "../adminApi";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
 import { ContactsSection } from "./ContactsSection";
 import { DetailsSection } from "./DetailsSection";
 import { OrderingSection } from "./OrderingSection";

@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { problem } from "@menuly/auth-ui/testing";
 import { en } from "@menuly/i18n/en";
-import { RID, TEAM_CAPS, mount, setup } from "../testkit";
-import { failureKey, fieldKey, rejectionKey } from "./codes";
+import { RID, TEAM_CAPS, mount, setup } from "./testkit";
+import { failureKey, fieldKey, rejectionKey } from "@menuly/menu-import";
 
 setup();
 afterEach(() => vi.unstubAllGlobals());

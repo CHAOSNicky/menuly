@@ -4,8 +4,7 @@ import { ReviewList, ReviewScreen, approvalsApi } from "@menuly/approvals";
 import type { ReviewRequest } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
+import { LoadError, useLoad } from "@menuly/dashboard-shell";
 import { Queue } from "./Queue";
 import { cancelReview } from "./reviewsApi";
 

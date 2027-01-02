@@ -4,10 +4,8 @@ import type { Outcome } from "@menuly/dashboard-shell";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { outcome } from "@menuly/dashboard-shell";
+import { outcome, LoadError, useLoad } from "@menuly/dashboard-shell";
 import { listAssignees } from "../adminApi";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
 
 type Assignee = NonNullable<Awaited<ReturnType<typeof listAssignees>>["data"]>["assignees"][number];
 type Approval = components["schemas"]["OnboardingApproval"];

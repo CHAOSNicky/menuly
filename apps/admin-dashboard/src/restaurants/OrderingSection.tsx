@@ -4,9 +4,7 @@ import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import { namingRequest, useChangeRequest } from "@menuly/menu-editor";
 import { OrderingSettings, Tables } from "@menuly/ordering";
-import { outcome } from "@menuly/dashboard-shell";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
+import { outcome, LoadError, useLoad } from "@menuly/dashboard-shell";
 
 // A restaurant's tables and ordering settings for the team (D-121, D-122). After onboarding
 // a change names the restaurant's recorded request, and the cancel setting is the Owner's
