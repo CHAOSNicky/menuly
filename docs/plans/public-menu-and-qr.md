@@ -8,8 +8,8 @@
 
 ## Now
 
-- **Phase:** Review finished; close waits for the pull request.
-- **Next action:** open the pull request when the founder asks, CI green, the founder's own try (Exit check); then delete this file.
+- **Phase:** Review finished; pull request 50 is open.
+- **Next action:** pull request 50 is open; CI green, the founder's own try (Exit check); then delete this file.
 - **Checks:** passed: the Go tests (uncached, with database and storage), `make infra-check`, `make security-check` and all browser journeys in Chromium (124 passed, 38 skipped by design) after the review fixes. After the font change, which touches no Go code: `pnpm check`, `make secrets-scan`, and the journeys `menu-budget`, `menu-designs` and `public-menu` at 360 px and the last two on desktop. The migration is unchanged since `make migrate` and `make rlscheck` passed. Firefox, WebKit and CI: not run.
 
 ## For the founder
@@ -285,13 +285,13 @@ Reviews: `/code-review` (medium, as the founder asked), `security-reviewer`, `sp
 - **Fixed, security review (two low findings):** the web server's log leaves out printed codes; one address may scan 600 times a minute.
 - **Fixed, specification review:** the plain menu has the privacy link and "Powered by Menuly" (golden page and journey); a scan while the database is down shows the "unavailable" page; documents 02 to 06, 08, 09, 12 and `infra/README.md` corrected.
 - **Not changed:** the paused page has no foot, because it is neutral and shows no menu (D-04). The laptop trial has no "unavailable" page and its privacy link opens the dashboard: it is for trying ordering only. The main site's page titles stay English, because one page holds all four languages. `.claude/rules/frontend.md` still says "Lighthouse CI"; the founder decides about that file. A link from another site could record a false download of the code: it needs the restaurant's ID and changes nothing else.
-- **Page weight in every language** (the founder chose smaller fonts with the same look): the budget journey holds all four languages to the limits. Two changes: a text in an Indian script takes its spaces from that script's font, because a space alone loaded the Latin handwriting font (44 to 50 KB); Devanagari is split into a file with the signs of Hindi and the published file, which loads only for another sign (`scripts/subset-fonts.py`). Restaurants write freely, so no letter or joined form was left out. 45,865 letter groups shaped with both fonts give the same outlines in both weights, and the 24 locked pictures are unchanged.
+- **Page weight in every language** (the founder chose smaller fonts with the same look): the budget journey holds all four languages to the limits. Two changes: the space of each Latin handwriting font is in a file of its own (0.5 and 2.4 KB), because a space between Kannada, Hindi or Tamil words loaded the whole font (44 to 50 KB); Devanagari is split into a file with the signs of Hindi and the published file, which loads only for another sign (`scripts/subset-fonts.py`). Restaurants write freely, so no letter or joined form was left out. 45,865 letter groups shaped with both fonts give the same outlines in both weights, and the 24 locked pictures pass as they are. At the top of the menu, where the slogan stands, the page differs from the one with the published fonts by at most 70 pixels. The picture tests also fail when the browser refuses a font.
 
 | Design, dishes (limit) | English | Kannada | Hindi | Tamil |
 |---|---|---|---|---|
 | Ember, 150 (300 KB) | 281 | 265 | 274 | 253 |
-| Blossom, 150 (300 KB) | 263 | 279 | 296 | 255 |
-| Ember, 300 (360 KB) | 299 | 290 | 299 | 278 |
-| Blossom, 300 (360 KB) | 282 | 304 | 321 | 280 |
+| Blossom, 150 (300 KB) | 266 | 282 | 298 | 257 |
+| Ember, 300 (360 KB) | 299 | 291 | 299 | 279 |
+| Blossom, 300 (360 KB) | 284 | 307 | 323 | 283 |
 
 - **claude-security, "scan changes"** (medium, this branch against `main`, 181 files): no findings; all nine readings returned.

@@ -36,3 +36,15 @@ describe.each([400, 700])("the Devanagari font in weight %i", (weight) => {
     expect(signs.filter((sign) => published?.has(sign) && !hindi?.has(sign))).toEqual([]);
   });
 });
+
+// A space stands between Kannada, Hindi and Tamil words too, so it may not load the whole font.
+it.each([
+  ["caveat", 600],
+  ["great-vibes", 400],
+])("%s has its space in a file of its own", (name, weight) => {
+  const published = faces(`node_modules/@fontsource/${name}/latin-${weight}.css`)[0];
+  const [space, rest] = faces(`src/fonts/${name}-${weight}.css`);
+  expect(space).toEqual(new Set([0x20]));
+  expect(rest?.has(0x20)).toBe(false);
+  expect(new Set([0x20, ...(rest ?? [])])).toEqual(published);
+});

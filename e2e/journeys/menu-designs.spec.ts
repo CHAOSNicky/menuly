@@ -23,6 +23,11 @@ async function ready(page: Page) {
     await Promise.all(images.map((image) => image.decode().catch(() => {})));
     await document.fonts.ready;
   });
+  // A font the browser refuses only changes the look a little, so a picture may not show it.
+  const refused = await page.evaluate(() =>
+    [...document.fonts].filter((font) => font.status === "error").map((font) => font.family),
+  );
+  expect(refused, "fonts the browser refuses").toEqual([]);
 }
 
 async function expectUsable(page: Page) {
