@@ -22,12 +22,13 @@ The only place that records status; every other file links here. Decisions and g
 - Branding and menu designs, merged (pull request 46): both menu designs, more dish details and Menuly's brand on the dashboards
 - Kitchen screen, merged on 2026-12-29 (pull request 47); not yet tried on a tablet and a phone
 - Publishing, merged on 2026-12-30 (pull request 48); the founder's own try is left
+- Public menu and QR, merged on 2027-01-02 (pull request 50); the founder's own try is left
 
 ## Current task
 
-**Public menu and QR** (Session 1): the build and the reviews are finished; the pull request and the founder's own try are left. Plan: [`plans/public-menu-and-qr.md`](plans/public-menu-and-qr.md).
+**Restaurant's own menu upload** (Session 1): the plan waits for the founder's approval. Plan: [`plans/restaurant-menu-upload.md`](plans/restaurant-menu-upload.md).
 
-**Next:** Bills and payments (Session 2); Restaurant's own menu upload (Session 1) after Public menu and QR. Each task needs the founder's go-ahead.
+**Next:** Bills and payments (Session 2); Owner report (Session 1) after Restaurant's own menu upload. Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
