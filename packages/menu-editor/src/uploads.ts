@@ -3,7 +3,7 @@ import type { MessageKey } from "@menuly/i18n";
 import { outcome } from "@menuly/dashboard-shell";
 import type { MenuApiKind } from "./menuApi";
 
-// What a file is uploaded as: a page of a printed menu (the team's only), a dish photo,
+// What a file is uploaded as: a page of a printed menu, a dish photo,
 // the screenshot of a restaurant's request (the team's only), or the restaurant's logo or
 // cover. Each has its own paths, because each needs another capability.
 export type UploadTarget = "menu" | "photo" | "proof" | "logo" | "cover";
@@ -38,6 +38,17 @@ type Body = components["schemas"]["UploadRequest"];
 function paths(client: ApiClient, target: UploadTarget, api: MenuApiKind, rid: string) {
   const params = { path: { rid } };
   const one = (aid: string) => ({ params: { path: { rid, aid } } });
+  if (target === "menu" && api === "restaurant") {
+    // The restaurant's own files have a purpose and paths of their own (D-202).
+    return {
+      purpose: "menu_source_own" as const,
+      request: (body: Body) =>
+        client.POST("/api/restaurants/{rid}/menu-import-files", { params, body }),
+      complete: (aid: string) =>
+        client.POST("/api/restaurants/{rid}/menu-import-files/{aid}/complete", one(aid)),
+      read: (aid: string) => client.GET("/api/restaurants/{rid}/menu-import-files/{aid}", one(aid)),
+    };
+  }
   if (target === "menu") {
     return {
       purpose: "menu_source" as const,
@@ -163,7 +174,11 @@ async function send(
       }),
     );
     if (!asked.ok || !asked.data) {
-      if (asked.code === "photo_limit" || asked.code === "branding_upload_limit") {
+      if (
+        asked.code === "photo_limit" ||
+        asked.code === "branding_upload_limit" ||
+        asked.code === "menu_file_limit"
+      ) {
         return fail(asked.code);
       }
       const code = asked.errors?.["content_type"] ?? asked.errors?.["byte_size"];

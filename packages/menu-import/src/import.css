@@ -172,3 +172,27 @@
   min-height: 2.75rem;
   min-width: 2.75rem;
 }
+
+/* The restaurant's check page on a phone (D-202): the page picture stays above the rows.
+   The page's buttons scroll away, so that the picture alone takes the room. */
+@media (max-width: 47.99rem) {
+  .import-own {
+    display: block;
+  }
+
+  .import-own .import-page {
+    display: contents;
+  }
+
+  .import-own .import-scroll {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    max-height: 35vh;
+  }
+
+  .import-own .import-row,
+  .import-own .import-editor :is(input, textarea, select, button) {
+    scroll-margin-top: calc(35vh + 0.5rem);
+  }
+}

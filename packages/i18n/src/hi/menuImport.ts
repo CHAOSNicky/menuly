@@ -4,6 +4,9 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.error.heic_not_supported":
     "यह फ़ोटो फ़ॉर्मैट समर्थित नहीं है। इसे अपने iPhone से अपलोड करें, या पहले इसे JPEG या PDF के रूप में सेव करें।",
   "menuImport.link": "छपा हुआ मेन्यू पढ़वाएँ",
+  "menuImport.own.link": "अपना छपा हुआ मेनू अपलोड करें",
+  "menuImport.own.title": "अपना मेनू अपलोड करें",
+  "menuImport.own.back": "शुरुआती पेज पर वापस",
   "menuImport.title": "छपा हुआ मेन्यू पढ़वाएँ",
   "menuImport.back": "रेस्तराँ पर वापस",
   "menuImport.files": "मेन्यू की फ़ोटो या PDF",
@@ -98,6 +101,7 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.failure.provider_not_configured": "पढ़ने की सेवा चालू नहीं की गई है।",
   "menuImport.failure.page_missing": "पन्ने की तस्वीर नहीं मिली।",
   "menuImport.failure.read_failed": "पढ़ना विफल रहा।",
+  "menuImport.failure.daily_translation_limit": "आज की अनुवाद सीमा पूरी हो गई है।",
   "menuImport.failure.translate_failed": "अनुवाद विफल रहा।",
   "menuImport.failure.texts_refused": "कुछ टेक्स्ट का अनुवाद नहीं हो सका। उन्हें खुद टाइप करें।",
   "menuImport.rejected.too_large": "फ़ाइल 25 MB से बड़ी है।",

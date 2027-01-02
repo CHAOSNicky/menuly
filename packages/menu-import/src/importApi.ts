@@ -1,5 +1,6 @@
 import { outcome } from "@menuly/dashboard-shell";
 import type { ApiClient, components } from "@menuly/api-client";
+import type { MenuApiKind } from "@menuly/menu-editor";
 
 export type MenuImport = components["schemas"]["MenuImport"];
 export type ImportRow = components["schemas"]["MenuImportRow"];
@@ -13,44 +14,50 @@ export type MenuLocale = TextEdit["locale"];
 
 export const MENU_LOCALES: MenuLocale[] = ["en", "kn", "hi", "ta"];
 
-// The calls of one restaurant's menu upload (D-137).
-export function importApi(client: ApiClient, rid: string) {
+// The calls of one restaurant's menu upload (D-137), through the restaurant's own
+// endpoints (D-202) or the Menuly team's: the same paths, bodies and answers.
+export function importApi(client: ApiClient, api: MenuApiKind, rid: string) {
+  const at = <P extends string>(path: P) =>
+    (api === "admin" ? path : path.replace("/api/admin/", "/api/")) as P;
   const base = { params: { path: { rid } } };
   const one = (mid: string) => ({ params: { path: { rid, mid } } });
   return {
     estimate: async (assets: string[]) =>
       outcome(
-        await client.GET("/api/admin/restaurants/{rid}/menu-imports/estimate", {
+        await client.GET(at("/api/admin/restaurants/{rid}/menu-imports/estimate"), {
           params: { path: { rid }, query: { asset_ids: assets } },
           querySerializer: { array: { style: "form", explode: false } },
         }),
       ),
     start: async (assets: string[], locales: MenuLocale[]) =>
       outcome(
-        await client.POST("/api/admin/restaurants/{rid}/menu-imports", {
+        await client.POST(at("/api/admin/restaurants/{rid}/menu-imports"), {
           ...base,
           body: { asset_ids: assets, locales },
         }),
       ),
-    list: async () => outcome(await client.GET("/api/admin/restaurants/{rid}/menu-imports", base)),
+    list: async () =>
+      outcome(await client.GET(at("/api/admin/restaurants/{rid}/menu-imports"), base)),
     read: async (mid: string) =>
-      outcome(await client.GET("/api/admin/restaurants/{rid}/menu-imports/{mid}", one(mid))),
+      outcome(await client.GET(at("/api/admin/restaurants/{rid}/menu-imports/{mid}"), one(mid))),
     retry: async (mid: string) =>
-      outcome(await client.POST("/api/admin/restaurants/{rid}/menu-imports/{mid}/retry", one(mid))),
+      outcome(
+        await client.POST(at("/api/admin/restaurants/{rid}/menu-imports/{mid}/retry"), one(mid)),
+      ),
     discard: async (mid: string) =>
       outcome(
-        await client.POST("/api/admin/restaurants/{rid}/menu-imports/{mid}/discard", one(mid)),
+        await client.POST(at("/api/admin/restaurants/{rid}/menu-imports/{mid}/discard"), one(mid)),
       ),
     addRow: async (mid: string, body: NewRow) =>
       outcome(
-        await client.POST("/api/admin/restaurants/{rid}/menu-imports/{mid}/rows", {
+        await client.POST(at("/api/admin/restaurants/{rid}/menu-imports/{mid}/rows"), {
           ...one(mid),
           body,
         }),
       ),
     editRow: async (mid: string, row: string, body: RowEdit) =>
       outcome(
-        await client.PATCH("/api/admin/restaurants/{rid}/menu-imports/{mid}/rows/{row}", {
+        await client.PATCH(at("/api/admin/restaurants/{rid}/menu-imports/{mid}/rows/{row}"), {
           params: { path: { rid, mid, row } },
           body,
         }),
@@ -58,15 +65,20 @@ export function importApi(client: ApiClient, rid: string) {
     translationEstimate: async (mid: string) =>
       outcome(
         await client.GET(
-          "/api/admin/restaurants/{rid}/menu-imports/{mid}/translation-estimate",
+          at("/api/admin/restaurants/{rid}/menu-imports/{mid}/translation-estimate"),
           one(mid),
         ),
       ),
     translate: async (mid: string) =>
       outcome(
-        await client.POST("/api/admin/restaurants/{rid}/menu-imports/{mid}/translate", one(mid)),
+        await client.POST(
+          at("/api/admin/restaurants/{rid}/menu-imports/{mid}/translate"),
+          one(mid),
+        ),
       ),
     apply: async (mid: string) =>
-      outcome(await client.POST("/api/admin/restaurants/{rid}/menu-imports/{mid}/apply", one(mid))),
+      outcome(
+        await client.POST(at("/api/admin/restaurants/{rid}/menu-imports/{mid}/apply"), one(mid)),
+      ),
   };
 }

@@ -13,6 +13,8 @@ export const upload = {
   "upload.error.unreadable": "The file could not be read. Choose another one.",
   "upload.error.photo_limit":
     "This restaurant has reached the limit of 400 photos in 24 hours. Try again later.",
+  "upload.error.menu_file_limit":
+    "This restaurant has uploaded 100 menu files in the last 24 hours. Try again later.",
   "upload.ready": "The file is ready.",
   "upload.error.branding_upload_limit":
     "This restaurant has uploaded 40 logos and cover pictures in the last 24 hours. Try again later.",

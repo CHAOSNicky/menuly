@@ -142,6 +142,9 @@ importers:
       '@menuly/menu-editor':
         specifier: workspace:*
         version: link:../../packages/menu-editor
+      '@menuly/menu-import':
+        specifier: workspace:*
+        version: link:../../packages/menu-import
       '@menuly/ordering':
         specifier: workspace:*
         version: link:../../packages/ordering

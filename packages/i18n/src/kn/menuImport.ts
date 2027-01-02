@@ -4,6 +4,9 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.error.heic_not_supported":
     "ಈ ಫೋಟೋ ಫಾರ್ಮ್ಯಾಟ್ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ನಿಮ್ಮ iPhone ನಿಂದ ಇದನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ, ಅಥವಾ ಮೊದಲು ಇದನ್ನು JPEG ಅಥವಾ PDF ಆಗಿ ಸೇವ್ ಮಾಡಿ.",
   "menuImport.link": "ಮುದ್ರಿತ ಮೆನು ಓದಿಸಿ",
+  "menuImport.own.link": "ನಿಮ್ಮ ಮುದ್ರಿತ ಮೆನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+  "menuImport.own.title": "ನಿಮ್ಮ ಮೆನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+  "menuImport.own.back": "ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ",
   "menuImport.title": "ಮುದ್ರಿತ ಮೆನು ಓದಿಸಿ",
   "menuImport.back": "ರೆಸ್ಟೋರೆಂಟ್‌ಗೆ ಹಿಂತಿರುಗಿ",
   "menuImport.files": "ಮೆನುವಿನ ಫೋಟೋಗಳು ಅಥವಾ PDF",
@@ -99,6 +102,7 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.failure.provider_not_configured": "ಓದುವ ಸೇವೆಯನ್ನು ಹೊಂದಿಸಿಲ್ಲ.",
   "menuImport.failure.page_missing": "ಪುಟದ ಚಿತ್ರ ಕಾಣೆಯಾಗಿದೆ.",
   "menuImport.failure.read_failed": "ಓದುವುದು ವಿಫಲವಾಯಿತು.",
+  "menuImport.failure.daily_translation_limit": "ಇಂದಿನ ಅನುವಾದ ಮಿತಿ ತಲುಪಿದೆ.",
   "menuImport.failure.translate_failed": "ಅನುವಾದ ವಿಫಲವಾಯಿತು.",
   "menuImport.failure.texts_refused": "ಕೆಲವು ಪಠ್ಯಗಳನ್ನು ಅನುವಾದಿಸಲು ಆಗಲಿಲ್ಲ. ಅವುಗಳನ್ನು ನೀವೇ ಟೈಪ್ ಮಾಡಿ.",
   "menuImport.rejected.too_large": "ಫೈಲ್ 25 MB ಗಿಂತ ದೊಡ್ಡದಾಗಿದೆ.",

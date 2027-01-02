@@ -18,6 +18,8 @@ type Props = {
   sections: { id: string; name: string }[];
   problems: Problems;
   busy: boolean;
+  // The name field takes the focus: the person opened the row themselves.
+  focus: boolean;
   onChange: (draft: Draft) => void;
   onAccept: () => void;
   onReject: () => void;
@@ -118,7 +120,13 @@ export function RowEditor(props: Props) {
       {row.double_of ? <p>{t("menuImport.double", { name: row.double_of.name })}</p> : null}
       {row.box === null && row.page !== null ? <p>{t("menuImport.not_on_page")}</p> : null}
       {localesOf(draft, ticked, "name", 0).map((l, i) =>
-        textField("name", 0, l, t("menuImport.name", { language: language(l) }), i === 0),
+        textField(
+          "name",
+          0,
+          l,
+          t("menuImport.name", { language: language(l) }),
+          props.focus && i === 0,
+        ),
       )}
       {row.kind === "item" ? (
         <>

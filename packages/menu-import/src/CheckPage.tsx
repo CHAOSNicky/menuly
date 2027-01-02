@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { LoadError, useLoad } from "@menuly/dashboard-shell";
+import type { MenuApiKind } from "@menuly/menu-editor";
+import { LoadError, useLoad, useReadOnly } from "@menuly/dashboard-shell";
 import { AddResult, AddToMenu } from "./AddToMenu";
 import type { Onboarding } from "./AddToMenu";
 import { failureKey } from "./codes";
@@ -18,7 +19,15 @@ import "./import.css";
 
 const POLL_MS = 2000;
 
-export function CheckPage(props: { rid: string; mid: string; base: string }) {
+// Brings the row the page opened at into view, below the page picture (import.css).
+const seen = new WeakSet<Element>();
+function scrollTo(row: HTMLElement | null) {
+  if (!row || seen.has(row)) return;
+  seen.add(row);
+  row.scrollIntoView?.({ block: "start" });
+}
+
+export function CheckPage(props: { api: MenuApiKind; rid: string; mid: string; base: string }) {
   return <Check key={`${props.rid}/${props.mid}`} {...props} />;
 }
 
@@ -38,13 +47,26 @@ function ordered(rows: ImportRow[]) {
   ];
 }
 
-function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
+function Check({
+  api,
+  rid,
+  mid,
+  base,
+}: {
+  api: MenuApiKind;
+  rid: string;
+  mid: string;
+  base: string;
+}) {
+  const own = api === "restaurant";
+  // A read-only restaurant (D-31) looks at its uploads; the team is not read-only.
+  const readOnly = useReadOnly() && own;
   const t = useT();
   const { client } = useAuth();
-  const fetcher = useCallback(() => importApi(client, rid).read(mid), [client, rid, mid]);
+  const fetcher = useCallback(() => importApi(client, api, rid).read(mid), [client, api, rid, mid]);
   const { state, reload, retry } = useLoad<MenuImport>(fetcher);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [seq, setSeq] = useState(1);
+  const [seq, setSeq] = useState<number | null>(null);
   // What was typed and is not saved, by row; it outlives a reload.
   const [typed, setTyped] = useState<Record<string, Typed>>({});
   const [problems, setProblems] = useState<Problems>({});
@@ -57,7 +79,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
   } | null>(null);
 
   const data = state.status === "ready" ? state.data : null;
-  const open = data !== null && data.state !== "discarded" && data.state !== "applied";
+  const open = !readOnly && data !== null && data.state !== "discarded" && data.state !== "applied";
   const working =
     data !== null && (data.state === "uploaded" || data.state === "reading" || data.translating);
   useEffect(() => {
@@ -74,7 +96,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
   useEffect(() => {
     if (revision === "") return;
     let current = true;
-    importApi(client, rid)
+    importApi(client, api, rid)
       .translationEstimate(mid)
       .then((r) => {
         if (current && r.ok && r.data) setEstimate(r.data);
@@ -83,7 +105,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
     return () => {
       current = false;
     };
-  }, [client, rid, mid, revision]);
+  }, [client, api, rid, mid, revision]);
 
   if (state.status === "loading") return <p role="status">{t("common.loading")}</p>;
   if (state.status === "error") {
@@ -95,7 +117,11 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
   const sections = groups.flatMap((g) =>
     g.section ? [{ id: g.section.id, name: nameOf(g.section) || t("menuImport.no_name") }] : [],
   );
-  const row = inOrder.find((r) => r.id === chosen) ?? null;
+  // The restaurant's page opens where they stopped: at the first row not checked.
+  const resumed = own && open && chosen === null;
+  const shownId = resumed ? inOrder.find((r) => r.review_state === "pending")?.id : chosen;
+  const row = inOrder.find((r) => r.id === shownId) ?? null;
+  const shownSeq = seq ?? row?.page ?? upload.pages[0]?.seq ?? 1;
   const done = upload.rows.filter((r) => r.review_state !== "pending").length;
   const drafts = upload.rows.some((r) => r.texts.some((x) => x.origin === "ai_draft"));
   const characters = Object.entries(estimate?.characters ?? {});
@@ -142,7 +168,9 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
             ? "menuImport.conflict"
             : result.code === "daily_page_limit"
               ? "menuImport.limit"
-              : "menuImport.closed",
+              : result.code === "daily_translation_limit"
+                ? "menuImport.failure.daily_translation_limit"
+                : "menuImport.closed",
         );
         reload();
       } else {
@@ -165,7 +193,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
     // What changed since they began is refused once, so that they look at it first.
     const body = { ...edit.body, version: mine?.seen ?? target.version };
     void call(
-      () => importApi(client, rid).editRow(mid, target.id, body),
+      () => importApi(client, api, rid).editRow(mid, target.id, body),
       () => {
         forget(target.id);
         const at = inOrder.findIndex((r) => r.id === target.id);
@@ -186,7 +214,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
 
   function add(kind: "category" | "item", section?: string) {
     void call(async () => {
-      const result = await importApi(client, rid).addRow(mid, {
+      const result = await importApi(client, api, rid).addRow(mid, {
         kind,
         ...(section ? { category_row_id: section } : {}),
       });
@@ -200,7 +228,8 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
       <button
         type="button"
         className="import-row"
-        aria-expanded={r.id === chosen}
+        aria-expanded={r.id === shownId}
+        ref={resumed && r.id === shownId ? scrollTo : undefined}
         onClick={() => choose(r)}
       >
         <span className="import-name">{nameOf(r) || t("menuImport.no_name")}</span>
@@ -212,7 +241,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
           </span>
         ) : null}
       </button>
-      {r.id === chosen && open ? (
+      {r.id === shownId && open ? (
         <RowEditor
           row={r}
           draft={over(r, typed[r.id])}
@@ -220,6 +249,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
           sections={sections}
           problems={problems}
           busy={busy}
+          focus={chosen !== null}
           onChange={(draft) =>
             setTyped((old) => {
               // After a conflict the newest row is what they go on from.
@@ -239,7 +269,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
   return (
     <>
       <p>
-        <Link to={`${base}/import`}>{t("menuImport.title")}</Link>
+        <Link to={`${base}/import`}>{t(own ? "menuImport.own.title" : "menuImport.title")}</Link>
       </p>
       <h1>{t(drafts ? "menuImport.step_translations" : "menuImport.step_read")}</h1>
       <p>
@@ -264,11 +294,11 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
               })}
             </p>
           ))}
-          {upload.state === "ready" || upload.state === "failed" ? (
+          {!readOnly && (upload.state === "ready" || upload.state === "failed") ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => void call(() => importApi(client, rid).retry(mid))}
+              onClick={() => void call(() => importApi(client, api, rid).retry(mid))}
             >
               {t("menuImport.retry_pages")}
             </button>
@@ -302,7 +332,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void call(() => importApi(client, rid).translate(mid))}
+                onClick={() => void call(() => importApi(client, api, rid).translate(mid))}
               >
                 {t("menuImport.translate", { characters: String(total) })}
               </button>
@@ -321,12 +351,13 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
           rows={upload.rows}
         />
       ) : null}
-      <div className="import-split">
+      <div className={own ? "import-split import-own" : "import-split"}>
         <PageView
           pages={upload.pages}
-          seq={seq}
-          box={row && row.page === seq ? row.box : null}
+          seq={shownSeq}
+          box={row && row.page === shownSeq ? row.box : null}
           onPage={setSeq}
+          follow={own}
         />
         <div>
           {upload.rows.length === 0 ? <p>{t("menuImport.empty")}</p> : null}
@@ -349,7 +380,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
                 : []),
             ])}
           </ul>
-          {upload.state === "ready" && !upload.translating && !added ? (
+          {!own && upload.state === "ready" && !upload.translating && !added ? (
             <AddToMenu
               rid={rid}
               upload={upload}
@@ -371,7 +402,7 @@ function Check({ rid, mid, base }: { rid: string; mid: string; base: string }) {
                 disabled={busy}
                 onClick={() => {
                   if (window.confirm(t("menuImport.discard_confirm"))) {
-                    void call(() => importApi(client, rid).discard(mid));
+                    void call(() => importApi(client, api, rid).discard(mid));
                   }
                 }}
               >

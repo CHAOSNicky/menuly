@@ -3,6 +3,9 @@ export const menuImport = {
   "menuImport.error.heic_not_supported":
     "This photo format is not supported. Upload it from your iPhone, or save it as JPEG or PDF first.",
   "menuImport.link": "Read a printed menu",
+  "menuImport.own.link": "Upload your printed menu",
+  "menuImport.own.title": "Upload your menu",
+  "menuImport.own.back": "Back to the start page",
   "menuImport.title": "Read a printed menu",
   "menuImport.back": "Back to the restaurant",
   "menuImport.files": "Photos or a PDF of the menu",
@@ -99,6 +102,7 @@ export const menuImport = {
   "menuImport.failure.provider_not_configured": "The reading service is not set up.",
   "menuImport.failure.page_missing": "The page picture is missing.",
   "menuImport.failure.read_failed": "Reading failed.",
+  "menuImport.failure.daily_translation_limit": "The translation limit for today is reached.",
   "menuImport.failure.translate_failed": "Translating failed.",
   "menuImport.failure.texts_refused": "Some texts could not be translated. Type them yourself.",
   "menuImport.rejected.too_large": "The file is larger than 25 MB.",

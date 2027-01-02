@@ -129,6 +129,11 @@ export function RestaurantHome() {
           <li>
             <Link to={`${base}/quick`}>{t("menu.link.quick")}</Link>
           </li>
+          {held.includes("menu.import") ? (
+            <li>
+              <Link to={`${base}/import`}>{t("menuImport.own.link")}</Link>
+            </li>
+          ) : null}
           {held.includes("content.draft.edit") ? (
             <li>
               <Link to={`${base}/menu`}>{t("menu.link.edit")}</Link>

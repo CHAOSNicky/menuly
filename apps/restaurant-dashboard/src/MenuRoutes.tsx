@@ -1,5 +1,6 @@
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { MenuPreview } from "@menuly/branding";
+import { useSession } from "@menuly/dashboard-shell";
 import { ItemForm, MenuScreen, MenuSettings, PhotosScreen, QuickScreen } from "@menuly/menu-editor";
 import { useRestaurant } from "./RestaurantRoute";
 
@@ -7,11 +8,16 @@ import { useRestaurant } from "./RestaurantRoute";
 // route table; the screens show only the controls the person's capabilities allow.
 export function MenuRoute() {
   const restaurant = useRestaurant();
+  const { session } = useSession();
+  const mayUpload = session.memberships
+    .find((m) => m.restaurant_id === restaurant.id)
+    ?.capabilities.includes("menu.import");
   return (
     <MenuScreen
       rid={restaurant.id}
       api="restaurant"
       itemPath={(iid) => `/r/${restaurant.id}/menu/items/${iid}`}
+      {...(mayUpload ? { uploadPath: `/r/${restaurant.id}/import` } : {})}
       aside={(round) => <MenuPreview rid={restaurant.id} api="restaurant" round={round} />}
     />
   );

@@ -13,6 +13,8 @@ export const upload: Record<keyof typeof english, string> = {
   "upload.error.too_many_pixels": "ಚಿತ್ರ ತುಂಬಾ ದೊಡ್ಡದಾಗಿದೆ. ಚಿಕ್ಕದನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
   "upload.error.unreadable": "ಫೈಲ್ ಓದಲಾಗಲಿಲ್ಲ. ಬೇರೆ ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ.",
   "upload.error.photo_limit": "ಈ ರೆಸ್ಟೋರೆಂಟ್ 24 ಗಂಟೆಗಳಲ್ಲಿ 400 ಫೋಟೋಗಳ ಮಿತಿಯನ್ನು ತಲುಪಿದೆ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "upload.error.menu_file_limit":
+    "ಈ ರೆಸ್ಟೋರೆಂಟ್ ಕಳೆದ 24 ಗಂಟೆಗಳಲ್ಲಿ 100 ಮೆನು ಫೈಲ್‌ಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿದೆ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   "upload.ready": "ಫೈಲ್ ಸಿದ್ಧವಾಗಿದೆ.",
   "upload.error.branding_upload_limit":
     "ಕಳೆದ 24 ಗಂಟೆಗಳಲ್ಲಿ ಈ ರೆಸ್ಟೋರೆಂಟ್ 40 ಲೋಗೋ ಮತ್ತು ಮುಖಪುಟ ಚಿತ್ರಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿದೆ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",

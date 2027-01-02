@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Plan approved by the founder on 2027-01-02, the limits included (D-202); Build comes next.
-- **Next action:** Build, Task 4 (Sonnet 5.6, `medium`).
-- **Checks:** after Task 3, Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
+- **Next action:** Build, Task 5 (Sonnet 5.6, `medium`).
+- **Checks:** after Task 4, front-end tests, axe at 360 px and desktop (against a faked server), Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
 
 ## Global Constraints
 
@@ -145,10 +145,10 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 
 **Produces:** `<UploadPage api rid base />`, `<CheckPage api rid mid base />`; `importApi(client, api, rid)`. `base` is the path of the upload screens, `/restaurants/:rid` or `/r/:rid`.
 
-- [ ] Move the files and their tests first, with the admin dashboard green, in a commit of its own.
-- [ ] Failing page tests: the restaurant's pages call only `/api/restaurants/…`; `opens at the first row not checked`; the limits' messages; a read-only restaurant sees no button that changes anything; the links on the start and menu pages only with `menu.import`; the empty menu offers the upload.
-- [ ] A phone first: at 360 px the page picture stays in view above the open row, and every button is at least 44 px high. The file field takes several files and offers the camera; HEIC is refused with the text of D-181.
-- [ ] Texts for a restaurant where the team's wording does not fit ("Back to the restaurant", "Read a printed menu"). Browser check at 360 px and desktop with axe. Commit, push.
+- [x] Move the files and their tests first, with the admin dashboard green, in a commit of its own.
+- [x] Failing page tests: the restaurant's pages call only `/api/restaurants/…`; `opens at the first row not checked`; the limits' messages; a read-only restaurant sees no button that changes anything; the links on the start and menu pages only with `menu.import`; the empty menu offers the upload.
+- [x] A phone first: at 360 px the page picture stays in view above the open row, and every button is at least 44 px high. The file field takes several files and offers the camera; HEIC is refused with the text of D-181.
+- [x] Texts for a restaurant where the team's wording does not fit ("Back to the restaurant", "Read a printed menu"). Browser check at 360 px and desktop with axe. Commit, push.
 
 ### Task 5: Diet details and Publish
 

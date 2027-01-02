@@ -2,6 +2,7 @@ import type { ShellRoute } from "@menuly/dashboard-shell";
 import { ApprovalRoute } from "./ApprovalRoute";
 import { BrandingRoute, PreviewRoute } from "./BrandingRoutes";
 import { DietaryRoute } from "./DietaryRoute";
+import { CheckRoute, UploadRoute } from "./ImportRoutes";
 import { NoticesRoute } from "./NoticesRoute";
 import { KitchenRoute, OrdersRoute, TablesRoute, TakeOrderRoute } from "./OrdersRoute";
 import { RoleSwitchesRoute } from "./RoleSwitchesRoute";
@@ -92,6 +93,24 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <MenuRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/import",
+    capability: "menu.import",
+    element: (
+      <RestaurantRoute>
+        <UploadRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/import/:mid",
+    capability: "menu.import",
+    element: (
+      <RestaurantRoute>
+        <CheckRoute />
       </RestaurantRoute>
     ),
   },
