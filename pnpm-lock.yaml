@@ -89,6 +89,9 @@ importers:
       '@menuly/publishing':
         specifier: workspace:*
         version: link:../../packages/publishing
+      '@menuly/translations':
+        specifier: workspace:*
+        version: link:../../packages/translations
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -494,6 +497,30 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+
+  packages/translations:
+    dependencies:
+      '@menuly/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@menuly/approvals':
+        specifier: workspace:*
+        version: link:../approvals
+      '@menuly/auth-ui':
+        specifier: workspace:*
+        version: link:../auth-ui
+      '@menuly/dashboard-shell':
+        specifier: workspace:*
+        version: link:../dashboard-shell
+      '@menuly/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@menuly/menu-editor':
+        specifier: workspace:*
+        version: link:../menu-editor
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
 
 packages:
 

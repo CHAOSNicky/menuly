@@ -1,0 +1,22 @@
+{
+  "name": "@menuly/translations",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The translation sheet of a restaurant in one language, shared by the two dashboards (D-111, D-202).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@menuly/api-client": "workspace:*",
+    "@menuly/approvals": "workspace:*",
+    "@menuly/auth-ui": "workspace:*",
+    "@menuly/dashboard-shell": "workspace:*",
+    "@menuly/i18n": "workspace:*",
+    "@menuly/menu-editor": "workspace:*",
+    "react": "19.3.1"
+  }
+}

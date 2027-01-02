@@ -20,6 +20,7 @@
     "@menuly/menu-import": "workspace:*",
     "@menuly/ordering": "workspace:*",
     "@menuly/publishing": "workspace:*",
+    "@menuly/translations": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.4"
