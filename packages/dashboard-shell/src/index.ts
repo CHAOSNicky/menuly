@@ -15,3 +15,6 @@ export type { ShellRoute } from "./routes";
 export { useLeaveGuard } from "./useLeaveGuard";
 export { RoleSwitches } from "./RoleSwitches";
 export { ReadOnlyContext, useReadOnly } from "./readOnly";
+export { LoadError } from "./LoadError";
+export { useLoad } from "./useLoad";
+export type { LoadState } from "./useLoad";

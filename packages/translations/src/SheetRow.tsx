@@ -30,6 +30,8 @@ export function SheetRow({
   row,
   locale,
   language,
+  own,
+  readOnly,
   value,
   dirty,
   errors,
@@ -40,6 +42,9 @@ export function SheetRow({
   row: SheetRowData;
   locale: TranslationLocale;
   language: string;
+  // The restaurant's own sheet: what it saves goes live (D-202).
+  own: boolean;
+  readOnly: boolean;
   value: TranslationText;
   dirty: boolean;
   errors: Record<string, string>;
@@ -82,7 +87,7 @@ export function SheetRow({
       id: `${id}-${field}`,
       lang: locale,
       value: typed,
-      readOnly: locked,
+      readOnly: locked || readOnly,
       "aria-invalid": message ? true : undefined,
       "aria-describedby": message ? `${id}-${field}-error` : undefined,
     };
@@ -188,7 +193,7 @@ export function SheetRow({
           {t("translation.error.english_changed")}
         </p>
       ) : null}
-      {asking ? (
+      {readOnly ? null : asking ? (
         <div className="shell-confirm">
           <span>{t("translation.discard.confirm")}</span>
           <button
@@ -215,10 +220,12 @@ export function SheetRow({
               disabled={busy || (!dirty && !stale)}
               onClick={() => onAction("save")}
             >
-              {t("translation.save")}
+              {t(own ? "translation.own.save" : "translation.save")}
             </button>
           )}
-          {open?.state === "draft" ? action("check", "translation.check", !ready) : null}
+          {open?.state === "draft" || (own && open?.state === "checked")
+            ? action("check", own ? "translation.own.check" : "translation.check", !ready)
+            : null}
           {state === "outdated" ? action("confirm", "translation.still_correct", dirty) : null}
           {open && !locked ? (
             <button

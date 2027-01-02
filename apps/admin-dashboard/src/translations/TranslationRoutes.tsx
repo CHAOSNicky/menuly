@@ -4,7 +4,7 @@ import { LanguagesScreen, languagesApi } from "@menuly/approvals";
 import type { TranslationLocale } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { outcome } from "@menuly/dashboard-shell";
-import { LOCALES, Sheet } from "./Sheet";
+import { LOCALES, Sheet } from "@menuly/translations";
 import { namingRequest, useChangeRequest } from "@menuly/menu-editor";
 import { useSession } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
@@ -114,7 +114,13 @@ export function TranslationSheetRoute() {
           <Link to={`/restaurants/${rid}/languages`}>{t("send_menu.pick_link")}</Link>
         </>
       ) : (
-        <Sheet key={`${rid}-${locale}`} rid={rid} locale={locale} onboarding={scope.onboarding} />
+        <Sheet
+          key={`${rid}-${locale}`}
+          api="admin"
+          rid={rid}
+          locale={locale}
+          onboarding={scope.onboarding}
+        />
       )}
     </>
   );

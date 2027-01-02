@@ -23,7 +23,7 @@ const REFUSALS: Record<string, MessageKey> = {
   onboarding_approval_open: "change_request.waiting",
 };
 
-// Adds the accepted rows to the restaurant's menu. Once onboarding has ended this needs the
+// The team's adding of the accepted rows to the restaurant's menu. Once onboarding has ended this needs the
 // restaurant's recorded request, as every change of the team does (D-144).
 export function AddToMenu({
   rid,
@@ -86,7 +86,7 @@ export function AddToMenu({
     setBusy(true);
     try {
       const sender = request.requestId === null ? client : namingRequest(client, request.requestId);
-      const result = await importApi(sender, rid).apply(upload.id);
+      const result = await importApi(sender, "admin", rid).apply(upload.id);
       if (result.ok && result.data) onAdded(result.data, scope?.onboarding);
       else if (result.status === 422) refused(result.errors ?? {});
       else setProblem({ key: REFUSALS[result.code ?? ""] ?? "auth.error.generic" });

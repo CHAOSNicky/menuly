@@ -1,6 +1,6 @@
 package menuimport
 
-// The import as the team sees it: start, estimate, read, try again, discard.
+// An upload as its side sees it: start, estimate, read, try again, discard.
 
 import (
 	"context"
@@ -30,6 +30,35 @@ import (
 // calendar day in India (D-137).
 const DailyPageLimit = 30
 
+// DailyTranslationLimit is the characters of one restaurant's own uploads sent
+// for translating in 24 hours (D-202). The text menuImport.error of the
+// dashboards names it.
+const DailyTranslationLimit = 200_000
+
+// The sides of an upload: the Menuly team's and the restaurant's own. Each
+// sees only its own.
+const (
+	SideTeam       = "team"
+	SideRestaurant = "restaurant"
+)
+
+// Who is the person acting and the side whose uploads they see.
+type Who struct {
+	User uuid.UUID
+	Side string
+}
+
+// purpose is the purpose of the side's files.
+func (w Who) purpose() string {
+	if w.Side == SideRestaurant {
+		return media.PurposeMenuSourceOwn
+	}
+	return media.PurposeMenuSource
+}
+
+// side filters a query to the side's uploads.
+func (w Who) side() pgtype.Text { return pgtype.Text{String: w.Side, Valid: true} }
+
 // Characters per page that the estimate shows, lowest and highest.
 const (
 	charactersPerPageFrom = 300
@@ -48,6 +77,9 @@ const (
 	stateDiscarded = "discarded"
 )
 
+// errTranslateLimitCode is also the reason a translating job stops with.
+const errTranslateLimitCode = "daily_translation_limit"
+
 var ist = time.FixedZone("IST", 5*3600+30*60)
 
 var (
@@ -55,6 +87,8 @@ var (
 	errClosed         = apperr.New(apperr.Conflict, "import_closed", "This menu upload is closed.")
 	errNothingToRetry = apperr.New(apperr.Conflict, "nothing_to_retry", "No page is waiting to be read again.")
 	errNoStorage      = errors.New("object storage is not configured (MENULY_S3_BUCKET)")
+	errTranslateLimit = apperr.New(apperr.Conflict, errTranslateLimitCode,
+		"This restaurant reached its limit of 200,000 translated characters in 24 hours.")
 )
 
 func limitReached(left int) error {
@@ -106,6 +140,16 @@ func sentToday(ctx context.Context, q *store.Queries, rid uuid.UUID, now time.Ti
 	return int(n), nil
 }
 
+// ownCharacters counts the characters of the restaurant's own uploads sent for
+// translating in the last 24 hours. The caller holds lockLimit.
+func ownCharacters(ctx context.Context, q *store.Queries, rid uuid.UUID, now time.Time) (int, error) {
+	n, err := q.OwnCharactersSince(ctx, store.OwnCharactersSinceParams{RestaurantID: rid, Since: timestamp(now.Add(-24 * time.Hour))})
+	if err != nil {
+		return 0, fmt.Errorf("count the translated characters: %w", err)
+	}
+	return int(n), nil
+}
+
 // pagesLeft is what a new start may still send today: pages already waiting to
 // be read are taken off.
 func (s *Service) pagesLeft(ctx context.Context, q *store.Queries, rid uuid.UUID) (int, error) {
@@ -126,11 +170,11 @@ type pageRef struct {
 }
 
 // uploadPages returns the pages of the uploads, in the order given.
-func uploadPages(ctx context.Context, tx pgx.Tx, rid uuid.UUID, assets []uuid.UUID) ([]pageRef, error) {
+func uploadPages(ctx context.Context, tx pgx.Tx, rid uuid.UUID, purpose string, assets []uuid.UUID) ([]pageRef, error) {
 	if len(assets) == 0 || len(assets) > DailyPageLimit {
 		return nil, apperr.Invalid("validation", map[string]string{"asset_ids": "invalid"})
 	}
-	pages, err := media.CheckedPages(ctx, tx, rid, assets, media.PurposeMenuSource)
+	pages, err := media.CheckedPages(ctx, tx, rid, assets, purpose)
 	if err != nil {
 		return nil, err
 	}
@@ -173,10 +217,10 @@ type Estimate struct {
 }
 
 // Estimate counts the pages of the uploads and the pages left today.
-func (s *Service) Estimate(ctx context.Context, rid, user uuid.UUID, assets []uuid.UUID) (Estimate, error) {
+func (s *Service) Estimate(ctx context.Context, rid uuid.UUID, who Who, assets []uuid.UUID) (Estimate, error) {
 	var out Estimate
-	err := s.inRestaurant(ctx, rid, user, func(tx pgx.Tx, q *store.Queries) error {
-		pages, err := uploadPages(ctx, tx, rid, assets)
+	err := s.inRestaurant(ctx, rid, who.User, func(tx pgx.Tx, q *store.Queries) error {
+		pages, err := uploadPages(ctx, tx, rid, who.purpose(), assets)
 		if err != nil {
 			return err
 		}
@@ -189,17 +233,17 @@ func (s *Service) Estimate(ctx context.Context, rid, user uuid.UUID, assets []uu
 }
 
 // Start records an import of the uploads and has it read.
-func (s *Service) Start(ctx context.Context, rid, user uuid.UUID, assets []uuid.UUID, asked []string) (uuid.UUID, error) {
+func (s *Service) Start(ctx context.Context, rid uuid.UUID, who Who, assets []uuid.UUID, asked []string) (uuid.UUID, error) {
 	wanted, err := menuLocales(asked)
 	if err != nil {
 		return uuid.Nil, err
 	}
 	id := ids.New()
-	err = s.inRestaurant(ctx, rid, user, func(tx pgx.Tx, q *store.Queries) error {
+	err = s.inRestaurant(ctx, rid, who.User, func(tx pgx.Tx, q *store.Queries) error {
 		if err := lockLimit(ctx, q, rid); err != nil {
 			return err
 		}
-		pages, err := uploadPages(ctx, tx, rid, assets)
+		pages, err := uploadPages(ctx, tx, rid, who.purpose(), assets)
 		if err != nil {
 			return err
 		}
@@ -213,8 +257,8 @@ func (s *Service) Start(ctx context.Context, rid, user uuid.UUID, assets []uuid.
 		if len(pages) > left {
 			return limitReached(left)
 		}
-		if err := q.InsertImport(ctx, store.InsertImportParams{ID: id, RestaurantID: rid, Locales: wanted,
-			CreatedBy: user, CreatedAt: timestamp(clock(s.Now))}); err != nil {
+		if err := q.InsertImport(ctx, store.InsertImportParams{ID: id, RestaurantID: rid, Side: who.Side, Locales: wanted,
+			CreatedBy: who.User, CreatedAt: timestamp(clock(s.Now))}); err != nil {
 			return fmt.Errorf("record the import: %w", err)
 		}
 		var files []uuid.UUID
@@ -236,7 +280,7 @@ func (s *Service) Start(ctx context.Context, rid, user uuid.UUID, assets []uuid.
 		}
 		_, err = audit.Default.Record(ctx, tx, audit.Event{Name: "import.created", RestaurantID: rid,
 			TargetType: "menu_import", TargetID: id,
-			Payload: map[string]any{"files": len(files), "pages": len(pages), "locales": wanted}})
+			Payload: map[string]any{"files": len(files), "pages": len(pages), "locales": wanted, "side": who.Side}})
 		return err
 	})
 	if err != nil {
@@ -256,10 +300,10 @@ type Summary struct {
 }
 
 // List returns the restaurant's latest imports.
-func (s *Service) List(ctx context.Context, rid, user uuid.UUID) ([]Summary, error) {
+func (s *Service) List(ctx context.Context, rid uuid.UUID, who Who) ([]Summary, error) {
 	out := []Summary{}
-	err := s.inRestaurant(ctx, rid, user, func(_ pgx.Tx, q *store.Queries) error {
-		rows, err := q.ListImports(ctx, rid)
+	err := s.inRestaurant(ctx, rid, who.User, func(_ pgx.Tx, q *store.Queries) error {
+		rows, err := q.ListImports(ctx, store.ListImportsParams{RestaurantID: rid, Side: who.Side})
 		if err != nil {
 			return fmt.Errorf("list the imports: %w", err)
 		}
@@ -313,6 +357,7 @@ type Row struct {
 	Box           *[4]float64 `json:"box"`
 	PriceBox      *[4]float64 `json:"price_box"`
 	DoubleOf      *Double     `json:"double_of"`
+	Dietary       *Dietary    `json:"dietary,omitempty"` // nil: none typed
 	ReviewState   string      `json:"review_state"`
 	Version       int         `json:"version"`
 	Texts         []Text      `json:"texts"`
@@ -356,13 +401,13 @@ func optional[T any](valid bool, v T) *T {
 }
 
 // Get returns one import with signed links to its page pictures.
-func (s *Service) Get(ctx context.Context, rid, user, id uuid.UUID) (Detail, error) {
+func (s *Service) Get(ctx context.Context, rid uuid.UUID, who Who, id uuid.UUID) (Detail, error) {
 	if s.Storage == nil {
 		return Detail{}, errNoStorage
 	}
 	var out Detail
-	err := s.inRestaurant(ctx, rid, user, func(tx pgx.Tx, q *store.Queries) error {
-		imp, err := q.GetImport(ctx, store.GetImportParams{RestaurantID: rid, ID: id})
+	err := s.inRestaurant(ctx, rid, who.User, func(tx pgx.Tx, q *store.Queries) error {
+		imp, err := q.GetImport(ctx, store.GetImportParams{RestaurantID: rid, ID: id, Side: who.side()})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errImportNotFound
 		}
@@ -436,7 +481,7 @@ func readRows(ctx context.Context, q *store.Queries, rid, id uuid.UUID) ([]Row, 
 			PriceMode: optional(r.PriceMode.Valid, r.PriceMode.String), PricePrinted: optional(r.PricePrinted.Valid, r.PricePrinted.String),
 			ReviewState: r.ReviewState, Version: int(r.Version), Texts: byRow[r.ID], corrected: r.Corrected, order: r.SortOrder}
 		var source sourceRef
-		if err := errors.Join(unmarshalIf(r.Prices, &row.Prices), unmarshalIf(r.SourceRef, &source), unmarshalIf(r.DoubleOf, &row.DoubleOf)); err != nil {
+		if err := errors.Join(unmarshalIf(r.Prices, &row.Prices), unmarshalIf(r.SourceRef, &source), unmarshalIf(r.DoubleOf, &row.DoubleOf), unmarshalIf(r.Dietary, &row.Dietary)); err != nil {
 			return nil, err
 		}
 		row.Box, row.PriceBox = source.Box, source.PriceBox
@@ -465,8 +510,9 @@ type State struct {
 	State string    `json:"state"`
 }
 
-func forUpdate(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (store.ImportForUpdateRow, error) {
-	imp, err := q.ImportForUpdate(ctx, store.ImportForUpdateParams{RestaurantID: rid, ID: id})
+// forUpdate locks the import of the side; the jobs name none.
+func forUpdate(ctx context.Context, q *store.Queries, rid, id uuid.UUID, side pgtype.Text) (store.ImportForUpdateRow, error) {
+	imp, err := q.ImportForUpdate(ctx, store.ImportForUpdateParams{RestaurantID: rid, ID: id, Side: side})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return imp, errImportNotFound
 	}
@@ -477,12 +523,12 @@ func forUpdate(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (store.
 }
 
 // Retry has the failed pages read again, within today's limit.
-func (s *Service) Retry(ctx context.Context, rid, user, id uuid.UUID) (State, error) {
-	err := s.inRestaurant(ctx, rid, user, func(tx pgx.Tx, q *store.Queries) error {
+func (s *Service) Retry(ctx context.Context, rid uuid.UUID, who Who, id uuid.UUID) (State, error) {
+	err := s.inRestaurant(ctx, rid, who.User, func(tx pgx.Tx, q *store.Queries) error {
 		if err := lockLimit(ctx, q, rid); err != nil {
 			return err
 		}
-		imp, err := forUpdate(ctx, q, rid, id)
+		imp, err := forUpdate(ctx, q, rid, id, who.side())
 		if err != nil {
 			return err
 		}
@@ -518,9 +564,9 @@ func (s *Service) Retry(ctx context.Context, rid, user, id uuid.UUID) (State, er
 }
 
 // Discard closes an import: nothing of it is read or added after this.
-func (s *Service) Discard(ctx context.Context, rid, user, id uuid.UUID) (State, error) {
-	err := s.inRestaurant(ctx, rid, user, func(_ pgx.Tx, q *store.Queries) error {
-		imp, err := forUpdate(ctx, q, rid, id)
+func (s *Service) Discard(ctx context.Context, rid uuid.UUID, who Who, id uuid.UUID) (State, error) {
+	err := s.inRestaurant(ctx, rid, who.User, func(_ pgx.Tx, q *store.Queries) error {
+		imp, err := forUpdate(ctx, q, rid, id, who.side())
 		if err != nil {
 			return err
 		}

@@ -1,12 +1,11 @@
 import { useCallback, useState } from "react";
 import type { TranslationLocale } from "@menuly/approvals";
 import { useChangeRequest } from "@menuly/menu-editor";
+import type { MenuApiKind } from "@menuly/menu-editor";
 import { useAuth } from "@menuly/auth-ui";
-import { useLeaveGuard } from "@menuly/dashboard-shell";
+import { useLeaveGuard, LoadError, useLoad, useReadOnly } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
 import { FILTERS, baseText, isComplete, keyOf, matches, sameText } from "./rows";
 import type { Filter } from "./rows";
 import { SheetRow } from "./SheetRow";
@@ -35,12 +34,15 @@ type Notice = { kind: "ok" | "error"; message: MessageKey } | null;
 type FieldErrors = Record<string, Record<string, string>>;
 
 // The translation sheet of one restaurant in one language: the English beside what is typed,
-// with its check (D-64, D-112, D-113).
+// with its check (D-64, D-112, D-113). What the restaurant saves is approved with the save
+// (D-202); the team's names a change request after onboarding.
 export function Sheet({
+  api,
   rid,
   locale,
   onboarding,
 }: {
+  api: MenuApiKind;
   rid: string;
   locale: TranslationLocale;
   onboarding: "open" | "waiting" | "ended" | undefined;
@@ -48,8 +50,8 @@ export function Sheet({
   const t = useT();
   const { client } = useAuth();
   const fetcher = useCallback(
-    () => translationsApi(client, rid, locale).sheet(),
-    [client, rid, locale],
+    () => translationsApi(client, api, rid, locale).sheet(),
+    [client, api, rid, locale],
   );
   const { state: load, reload, retry } = useLoad(fetcher);
   // What was typed and is not saved, by row; it outlives a reload of the sheet.
@@ -59,7 +61,9 @@ export function Sheet({
   const [filter, setFilter] = useState<Filter>("all");
   const [busy, setBusy] = useState(false);
 
-  const request = useChangeRequest("admin", rid, onboarding);
+  const request = useChangeRequest(api, rid, onboarding);
+  const own = api === "restaurant";
+  const readOnly = useReadOnly();
   const language = t(`language.name.${locale}`);
   const rows = load.status === "ready" ? load.data.rows : [];
   const valueOf = (row: SheetRowData) => typed[keyOf(row)] ?? baseText(row);
@@ -115,21 +119,22 @@ export function Sheet({
     }
   }
 
-  const api = () => translationsApi(client, rid, locale, request.requestId);
+  const calls = () => translationsApi(client, api, rid, locale, request.requestId);
   const entry = (row: SheetRowData) => ({
     id: row.open?.id ?? "",
     content_sha256: row.open?.content_sha256 ?? "",
   });
   const batch = (action: BatchAction, list: SheetRowData[], done: MessageKey) =>
-    run(() => api().batch(action, list.map(entry)), list, done);
+    run(() => calls().batch(action, list.map(entry)), list, done);
 
   function act(row: SheetRowData, action: RowAction) {
     const key = keyOf(row);
-    if (action === "save") {
+    // A checked row has no check left to pass: the restaurant's own Save makes it live.
+    if (action === "save" || (action === "check" && row.open?.state === "checked")) {
       const value = valueOf(row);
       void run(
         () =>
-          api().save({
+          calls().save({
             subject_type: row.subject_type,
             ...(row.subject_id !== null ? { subject_id: row.subject_id } : {}),
             ...(row.label !== null ? { label: row.label } : {}),
@@ -148,7 +153,7 @@ export function Sheet({
       if (!row.live) return;
       const { id, content_sha256 } = row.live;
       void run(
-        () => api().confirm({ id, content_sha256, source_sha256: row.source_sha256 }),
+        () => calls().confirm({ id, content_sha256, source_sha256: row.source_sha256 }),
         [row],
         "translation.done",
         () => forget(key),
@@ -156,7 +161,7 @@ export function Sheet({
       return;
     }
     void run(
-      () => api().batch(action, [entry(row)]),
+      () => calls().batch(action, [entry(row)]),
       [row],
       "translation.done",
       action === "discard" ? () => forget(key) : undefined,
@@ -178,6 +183,7 @@ export function Sheet({
   return (
     <>
       {request.bar}
+      {own ? <p>{t("translation.own.intro")}</p> : null}
       {sheet.waiting_for_english > 0 ? (
         <p className="shell-notice">
           {t("translation.waiting_for_english", { n: String(sheet.waiting_for_english) })}
@@ -211,14 +217,16 @@ export function Sheet({
             ))}
           </div>
           <div className="translation-actions">
-            {toCheck.length > 0 ? (
+            {toCheck.length > 0 && !readOnly ? (
               <button
                 type="button"
                 className="auth-primary"
                 disabled={busy || request.locked}
                 onClick={() => void batch("check", toCheck, "translation.done")}
               >
-                {t("translation.check_all", { n: String(toCheck.length) })}
+                {t(own ? "translation.own.check_all" : "translation.check_all", {
+                  n: String(toCheck.length),
+                })}
               </button>
             ) : null}
           </div>
@@ -230,6 +238,8 @@ export function Sheet({
                 row={row}
                 locale={locale}
                 language={language}
+                own={own}
+                readOnly={readOnly}
                 value={valueOf(row)}
                 dirty={isDirty(row)}
                 errors={errors[keyOf(row)] ?? {}}

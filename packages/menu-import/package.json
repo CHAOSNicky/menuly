@@ -1,0 +1,25 @@
+{
+  "name": "@menuly/menu-import",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Uploading a printed menu and checking what was read (D-137, D-202), shared by the two dashboards.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@menuly/api-client": "workspace:*",
+    "@menuly/approvals": "workspace:*",
+    "@menuly/auth-ui": "workspace:*",
+    "@menuly/branding": "workspace:*",
+    "@menuly/dashboard-shell": "workspace:*",
+    "@menuly/i18n": "workspace:*",
+    "@menuly/menu-editor": "workspace:*",
+    "@menuly/publishing": "workspace:*",
+    "react": "19.3.1",
+    "react-router": "8.5.4"
+  }
+}

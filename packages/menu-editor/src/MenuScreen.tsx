@@ -21,11 +21,14 @@ export function MenuScreen({
   rid,
   api,
   itemPath,
+  uploadPath,
   aside,
 }: {
   rid: string;
   api: MenuApiKind;
   itemPath: (iid: string) => string;
+  // The upload of a printed menu, for a person who may (D-202).
+  uploadPath?: string;
   // Shown beside the dishes where there is room; `round` changes when the menu is read again.
   aside?: (round: number) => ReactNode;
 }) {
@@ -181,6 +184,11 @@ export function MenuScreen({
         ) : null}
         {request.bar}
         {categories.length === 0 ? <p>{t("menu.empty")}</p> : null}
+        {uploadPath ? (
+          <p>
+            <Link to={uploadPath}>{t("menuImport.own.link")}</Link>
+          </p>
+        ) : null}
         {categories.length > 0 ? (
           <div className="menu-chips" role="group" aria-label={t("menu.categories_label")}>
             {chip(null, t("menu.all"))}

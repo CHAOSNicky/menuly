@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { en } from "../../packages/i18n/src/en";
 import { OwnerApi } from "../lib/api";
-import { setUILocale } from "../lib/db";
+import { menuLanguages, setUILocale } from "../lib/db";
 import { ADMIN_ORIGIN, APP_ORIGIN, FAKE_SARVAM, USERS } from "../lib/env";
 import { fits, inEveryLanguage, LOCALES, STRINGS } from "../lib/languages";
 import { expect, test } from "../lib/test";
@@ -84,6 +84,59 @@ async function photo(page: Page, heading: string): Promise<Buffer> {
   await printed.close();
   return picture;
 }
+
+test("languages-layout: the restaurant's own menu upload", async ({ page }) => {
+  await fetch(`${FAKE_SARVAM}/control`);
+  menuLanguages("e2e-cafe", ["kn"]);
+  await fillLogin(page, APP_ORIGIN, USERS.owner);
+  await expectHome(page, "restaurant");
+  const home = page.url();
+  const files = [
+    { name: "page-1.jpg", mimeType: "image/jpeg", buffer: await photo(page, "Dosas") },
+  ];
+  await inEveryLanguage(page, USERS.owner, "own-upload", `${home}/import`, async (strings) => {
+    await page.getByLabel(strings["menuImport.files"]).setInputFiles(files);
+    await expect(page.getByRole("button", { name: strings["menuImport.start"] })).toBeEnabled();
+  });
+
+  setUILocale(USERS.owner, "en");
+  await page.goto(`${home}/import`);
+  await page.getByLabel(en["menuImport.files"]).setInputFiles(files);
+  await page.getByRole("button", { name: en["menuImport.start"] }).click();
+  const row = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}`) });
+  const accept = page.getByRole("button", { name: en["menuImport.accept"], exact: true });
+  await expect(row("Dosas")).toHaveAttribute("aria-expanded", "true");
+  const check = page.url();
+  await accept.click();
+  await expect(row("Masala Dosa")).toHaveAttribute("aria-expanded", "true");
+
+  // A dish open with its diet and allergen fields.
+  await inEveryLanguage(page, USERS.owner, "own-check", check, async () => {
+    await expect(row("Masala Dosa")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  // The menu as diners will see it, a row that stays out, and the tick.
+  setUILocale(USERS.owner, "en");
+  await page.goto(check);
+  await page.getByLabel(en["item.dietary"]).selectOption("veg");
+  await accept.click();
+  await expect(row("Set Dosa")).toHaveAttribute("aria-expanded", "true");
+  await inEveryLanguage(page, USERS.owner, "own-publish", `${check}/publish`, async (strings) => {
+    await expect(page.getByLabel(strings["dietary.tick"])).toBeVisible();
+  });
+
+  await inEveryLanguage(
+    page,
+    USERS.owner,
+    "own-translations",
+    `${home}/translations/kn`,
+    async (strings) => {
+      await expect(
+        page.getByRole("heading", { level: 1, name: strings["translation.title"] }),
+      ).toBeVisible();
+    },
+  );
+});
 
 test("languages-layout: the admin dashboard and the menu reader", async ({ page }) => {
   // The provider stand-in starts from its first page, whatever ran before.

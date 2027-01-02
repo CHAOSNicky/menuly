@@ -167,19 +167,19 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E5 — AI menu reader — **Phase 2** (AI menu reader) **[C]** D-137
 
-- FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team gets this first. Owners and Managers get it after the team and before the first restaurant (task Restaurant's own menu upload).
+- FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team does this in the admin dashboard, and Owners and Managers in the restaurant dashboard; each side sees only its own uploads. **[C]** D-116, D-202.
 - FR-5.2 It reads printed menus in English, Kannada, Hindi and Tamil. Handwritten boards are typed in.
 - FR-5.3 Each dish or section without printed English gets an English draft, also on a mixed menu, because English is the base text (D-17); the page tells the person so. Text printed in Kannada, Hindi or Tamil is kept as a translation draft and is not translated again. **[C]** D-137
 - FR-5.3a Before the reading starts, the person ticks the languages this menu needs; the restaurant's saved menu languages are ticked at the start. AI drafts are made only for the ticked languages, and at onboarding from English that a person has checked; they go live only with the Owner's or a Manager's approval of the whole menu (D-143). The page shows the estimated number of pages and characters first. **[C]** D-137
 - FR-5.4 The draft is shown beside the source, with the text as read. Fields read with low confidence are highlighted. **[C]** D-137. A person accepts, corrects or rejects each row; only accepted rows become items **[C]**.
 - FR-5.5 AI never confirms dietary or allergen details (D-117). Nothing publishes itself (D-64, D-145).
-- FR-5.6 Each restaurant may have 30 pages read a day. **[C]** D-137. A provider failure or a reached limit shows a clear message; typing the menu in by hand always works **[C]**.
+- FR-5.6 Each restaurant may have 30 pages read a day. **[C]** D-137. Of its own uploads it may have at most 100 menu files and 200,000 translated characters in 24 hours. **[C]** D-202. A provider failure or a reached limit shows a clear message; typing the menu in by hand always works **[C]**.
 - FR-5.7 The provider is Sarvam AI, Document AI Extract, with a JSON schema; it stays replaceable. **[C]** D-25. How it is used: doc 03 §11.
 - FR-5.8 A restaurant's upload never changes a live menu by itself: the draft goes live when the Owner or Manager publishes it. **[C]** D-116. Dishes that are already on the menu are shown as possible doubles, and nothing is replaced without a choice **[C]**.
 
 **AC**
 - An accepted row is public only after the restaurant publishes it, approves it at onboarding, or asked for it (§4.3).
-- An item created by the reader has no confirmed dietary class or allergen state.
+- The reader never suggests diet or allergen details. A person may type them for a dish while checking the restaurant's own upload, and only the Owner's or a Manager's tick before adding confirms them; without it, and in every dish the team uploads, none is confirmed (D-117).
 - Accepting twice creates one item.
 - An upload over the daily page limit is refused before any page is sent to the provider.
 
@@ -228,7 +228,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E8 — Translations — Thin release: **Yes** (D-53)
 
-- FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17 The team translates items, category names, custom price labels and the restaurant's name, description and slogan, beside the English, in the admin dashboard, and translates approved English only. **[C]** D-111. Until onboarding ends it may also translate its own English draft, only into the picked languages; both are approved together. **[C]** D-161. Owners and Managers get the same for their own menu with Restaurant's own menu upload **[C]**.
+- FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17 The team translates items, category names, custom price labels and the restaurant's name, description and slogan, beside the English, in the admin dashboard, and translates approved English only. **[C]** D-111. Until onboarding ends it may also translate its own English draft, only into the picked languages; both are approved together. **[C]** D-161. Owners and Managers translate their own menu the same way on the restaurant's routes: the picked languages only, approved English only, and each save is approved by that person and live at once on a published menu. **[C]** D-202.
 - FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. AI drafts are made only for the languages the menu needs: for a ticked language at a menu upload, for a language picked later (only dishes that do not have it), and for one dish after its English text is edited. **[C]** D-120, D-137. The last two come with the task Adding a language later; until then a person types them. A person can always write a translation instead.
 - FR-8.3 The Owner or a Manager picks the languages the menu shows; the team can set them at onboarding and, on request, later (D-101 (c), D-144) **[C]**. An Owner's or Manager's own translation goes live with their Save; the team's follows the menu rules (§4.3). Each language has its own status; only approved translations are published. **[C]** D-120
 - FR-8.4 A change to English source content marks affected translations as potentially outdated; they must be saved again or confirmed before publication. **[C]** D-17. Only a change of the English text (name, description, ingredients, portion) does this, not a price, offer, dietary or allergen change; an Owner, a Manager or the team can confirm an outdated translation as "Still correct" without retyping it. **[C]** D-111, D-120. Binding each translation to the English text it translates **[R]**.

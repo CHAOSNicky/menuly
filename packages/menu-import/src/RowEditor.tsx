@@ -2,6 +2,7 @@ import { useId } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { fieldKey } from "./codes";
+import { DietFields } from "./DietFields";
 import { localesOf, textKey } from "./draft";
 import type { Draft } from "./draft";
 import type { ImportRow, ImportText, MenuLocale, TextEdit } from "./importApi";
@@ -18,6 +19,10 @@ type Props = {
   sections: { id: string; name: string }[];
   problems: Problems;
   busy: boolean;
+  // The name field takes the focus: the person opened the row themselves.
+  focus: boolean;
+  // The restaurant types diet and allergens; the team does not (D-117).
+  withDiet: boolean;
   onChange: (draft: Draft) => void;
   onAccept: () => void;
   onReject: () => void;
@@ -118,7 +123,13 @@ export function RowEditor(props: Props) {
       {row.double_of ? <p>{t("menuImport.double", { name: row.double_of.name })}</p> : null}
       {row.box === null && row.page !== null ? <p>{t("menuImport.not_on_page")}</p> : null}
       {localesOf(draft, ticked, "name", 0).map((l, i) =>
-        textField("name", 0, l, t("menuImport.name", { language: language(l) }), i === 0),
+        textField(
+          "name",
+          0,
+          l,
+          t("menuImport.name", { language: language(l) }),
+          props.focus && i === 0,
+        ),
       )}
       {row.kind === "item" ? (
         <>
@@ -219,6 +230,13 @@ export function RowEditor(props: Props) {
             {error("price_mode")}
           </fieldset>
         </>
+      ) : null}
+      {props.withDiet && row.kind === "item" ? (
+        <DietFields
+          value={draft.diet}
+          onChange={(diet) => onChange({ ...draft, diet })}
+          problems={problems}
+        />
       ) : null}
       <div className="import-tools">
         <button type="submit" disabled={busy}>

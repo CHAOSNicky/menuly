@@ -209,6 +209,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	photoUploadRoutes(routes.App, uploads)
 	brandingUploadRoutes(routes.App, uploads)
+	menuImportRoutes(routes.App, menuImports, uploads)
 	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier, Live: live}}
 	photoRoutes(routes.App, pictures)
 	brand := &branding.Handlers{Service: &branding.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier,
@@ -593,17 +594,33 @@ func adminUploadRoutes(rs *authz.Routes, h *media.Handlers) {
 func adminMenuImportRoutes(rs *authz.Routes, h *menuimport.Handlers) {
 	edit := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsDraftEdit}
 	const base = "/api/admin/restaurants/{rid}/menu-imports"
-	rs.Handle(http.MethodPost, base, edit, http.HandlerFunc(h.Start))
-	rs.Handle(http.MethodGet, base, edit, http.HandlerFunc(h.List))
-	rs.Handle(http.MethodGet, base+"/estimate", edit, http.HandlerFunc(h.Estimate))
-	rs.Handle(http.MethodGet, base+"/{mid}", edit, http.HandlerFunc(h.Get))
-	rs.Handle(http.MethodPost, base+"/{mid}/retry", edit, http.HandlerFunc(h.Retry))
-	rs.Handle(http.MethodPost, base+"/{mid}/discard", edit, http.HandlerFunc(h.Discard))
-	rs.Handle(http.MethodPost, base+"/{mid}/rows", edit, http.HandlerFunc(h.AddRow))
-	rs.Handle(http.MethodPatch, base+"/{mid}/rows/{row}", edit, http.HandlerFunc(h.EditRow))
-	rs.Handle(http.MethodGet, base+"/{mid}/translation-estimate", edit, http.HandlerFunc(h.TranslationEstimate))
-	rs.Handle(http.MethodPost, base+"/{mid}/translate", edit, http.HandlerFunc(h.Translate))
+	checkRoutes(rs, base, edit, h)
 	rs.Handle(http.MethodPost, base+"/{mid}/apply", edit, http.HandlerFunc(h.Apply))
+}
+
+// menuImportRoutes declares the restaurant's own menu upload (D-116), files
+// included: the Owner and Managers upload and check it.
+func menuImportRoutes(rs *authz.Routes, h *menuimport.Handlers, files *media.Handlers) {
+	own := authz.Rule{Access: authz.Restaurant, Capability: authz.MenuImport}
+	const base = "/api/restaurants/{rid}/menu-imports"
+	uploadRoutes(rs, "/api/restaurants/{rid}/menu-import-files", own, files.For(media.PurposeMenuSourceOwn))
+	checkRoutes(rs, base, own, h)
+	rs.Handle(http.MethodGet, base+"/{mid}/preview", own, http.HandlerFunc(h.Preview))
+	rs.Handle(http.MethodPost, base+"/{mid}/apply", own, http.HandlerFunc(h.Apply))
+}
+
+// checkRoutes declares what both sides do with an upload of their own.
+func checkRoutes(rs *authz.Routes, base string, rule authz.Rule, h *menuimport.Handlers) {
+	rs.Handle(http.MethodPost, base, rule, http.HandlerFunc(h.Start))
+	rs.Handle(http.MethodGet, base, rule, http.HandlerFunc(h.List))
+	rs.Handle(http.MethodGet, base+"/estimate", rule, http.HandlerFunc(h.Estimate))
+	rs.Handle(http.MethodGet, base+"/{mid}", rule, http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodPost, base+"/{mid}/retry", rule, http.HandlerFunc(h.Retry))
+	rs.Handle(http.MethodPost, base+"/{mid}/discard", rule, http.HandlerFunc(h.Discard))
+	rs.Handle(http.MethodPost, base+"/{mid}/rows", rule, http.HandlerFunc(h.AddRow))
+	rs.Handle(http.MethodPatch, base+"/{mid}/rows/{row}", rule, http.HandlerFunc(h.EditRow))
+	rs.Handle(http.MethodGet, base+"/{mid}/translation-estimate", rule, http.HandlerFunc(h.TranslationEstimate))
+	rs.Handle(http.MethodPost, base+"/{mid}/translate", rule, http.HandlerFunc(h.Translate))
 }
 
 // catalogRoutes declares the menu endpoints of the restaurant dashboard
@@ -731,6 +748,14 @@ func translationRoutes(rs *authz.Routes, h *translation.Handlers) {
 	selectLanguages := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationLanguagesSelect}
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.Languages))
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.SetEnabled))
+	// The restaurant writes its own translations (D-202).
+	translate := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationApprove}
+	sheet := "/api/restaurants/{rid}/translations/{locale}"
+	rs.Handle(http.MethodGet, sheet, translate, http.HandlerFunc(h.Sheet))
+	rs.Handle(http.MethodPut, sheet, translate, http.HandlerFunc(h.Save))
+	rs.Handle(http.MethodPost, sheet+"/check", translate, http.HandlerFunc(h.Check))
+	rs.Handle(http.MethodPost, sheet+"/discard", translate, http.HandlerFunc(h.Discard))
+	rs.Handle(http.MethodPost, sheet+"/confirm", translate, http.HandlerFunc(h.Confirm))
 }
 
 // vocabularyRoutes declares the endpoints of the platform's fixed public words

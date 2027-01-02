@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Outcome } from "@menuly/dashboard-shell";
+import type { Outcome } from "./membersApi";
 
 export type LoadState<T> =
   { status: "loading" } | { status: "error" } | { status: "ready"; data: T };

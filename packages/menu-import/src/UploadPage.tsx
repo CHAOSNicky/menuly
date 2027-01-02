@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { languagesApi } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import { uploadFile } from "@menuly/menu-editor";
+import type { MenuApiKind } from "@menuly/menu-editor";
 import type { MessageKey, Vars } from "@menuly/i18n";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
+import { LoadError, useLoad, useReadOnly } from "@menuly/dashboard-shell";
 import { rejectionKey } from "./codes";
 import { importApi, MENU_LOCALES } from "./importApi";
 import type { MenuLocale } from "./importApi";
@@ -30,17 +30,20 @@ type Estimate = {
   pages_left: number;
 };
 
-export function UploadPage() {
-  const { rid = "" } = useParams();
-  return <Upload key={rid} rid={rid} />;
+// `base` is the path of the restaurant's screens: the upload screens stand under it.
+export function UploadPage(props: { api: MenuApiKind; rid: string; base: string }) {
+  return <Upload key={props.rid} {...props} />;
 }
 
-function Upload({ rid }: { rid: string }) {
+function Upload({ api, rid, base }: { api: MenuApiKind; rid: string; base: string }) {
+  const own = api === "restaurant";
+  // A read-only restaurant (D-31) looks at its uploads; the team is not read-only.
+  const readOnly = useReadOnly() && own;
   const t = useT();
   const { locale } = useLocale();
   const { client } = useAuth();
   const navigate = useNavigate();
-  const fetcher = useCallback(() => importApi(client, rid).list(), [client, rid]);
+  const fetcher = useCallback(() => importApi(client, api, rid).list(), [client, api, rid]);
   const { state, retry } = useLoad(fetcher);
   const [files, setFiles] = useState<FileRow[]>([]);
   // The restaurant's saved menu languages (D-120); null until read.
@@ -68,7 +71,7 @@ function Upload({ rid }: { rid: string }) {
     const use = (locales: MenuLocale[]) => {
       if (current) setSaved(MENU_LOCALES.filter((l) => l === "en" || locales.includes(l)));
     };
-    languagesApi(client, "admin", rid)
+    languagesApi(client, api, rid)
       .list()
       .then(
         (r) => use(r.data?.languages.filter((l) => l.enabled).map((l) => l.locale) ?? []),
@@ -77,14 +80,14 @@ function Upload({ rid }: { rid: string }) {
     return () => {
       current = false;
     };
-  }, [client, rid]);
+  }, [client, api, rid]);
 
   const update = (key: number, change: Partial<FileRow>) =>
     setFiles((old) => old.map((f) => (f.key === key ? { ...f, ...change } : f)));
 
   // Uploads one file and waits for its check.
   async function take(file: File, key: number) {
-    const result = await uploadFile(client, "menu", "admin", rid, file, {
+    const result = await uploadFile(client, "menu", api, rid, file, {
       checking: () => update(key, { status: "checking" }),
       slow: () => update(key, { message: "menuImport.still_checking" }),
       stopped: () => !alive.current || removed.current.has(key),
@@ -128,7 +131,7 @@ function Upload({ rid }: { rid: string }) {
     const failed = () => {
       if (current) setUncounted(asked);
     };
-    importApi(client, rid)
+    importApi(client, api, rid)
       .estimate(asked.split(","))
       .then((r) => {
         if (!r.ok || !r.data) return failed();
@@ -138,15 +141,15 @@ function Upload({ rid }: { rid: string }) {
     return () => {
       current = false;
     };
-  }, [client, rid, asked, tooMany, attempt]);
+  }, [client, api, rid, asked, tooMany, attempt]);
 
   async function start() {
     setBusy(true);
     setError(null);
     try {
-      const result = await importApi(client, rid).start(assets, ticked);
+      const result = await importApi(client, api, rid).start(assets, ticked);
       if (result.ok && result.data) {
-        navigate(`/restaurants/${rid}/import/${result.data.id}`);
+        navigate(`${base}/import/${result.data.id}`);
         return;
       }
       if (result.code === "daily_page_limit") setRefused(asked);
@@ -164,102 +167,106 @@ function Upload({ rid }: { rid: string }) {
   return (
     <div className="import-upload">
       <p>
-        <Link to={`/restaurants/${rid}`}>{t("menuImport.back")}</Link>
+        <Link to={base}>{t(own ? "menuImport.own.back" : "menuImport.back")}</Link>
       </p>
-      <h1>{t("menuImport.title")}</h1>
-      <div className="auth-field">
-        <label htmlFor="menu-files">{t("menuImport.files")}</label>
-        <input
-          id="menu-files"
-          type="file"
-          multiple
-          accept={ACCEPT}
-          aria-describedby="menu-files-hint"
-          onChange={(e) => {
-            add(e.target.files);
-            e.target.value = "";
-          }}
-        />
-        <p id="menu-files-hint" className="import-note">
-          {t("menuImport.files_hint")}
-        </p>
-      </div>
-      <ul className="import-files" aria-live="polite">
-        {files.map((f) => (
-          <li key={f.key}>
-            <span className="import-name">{f.name}</span>
-            <span className={f.status === "failed" ? "auth-error" : undefined}>
-              {f.message
-                ? t(f.message, f.vars)
-                : t(f.status === "uploading" ? "menuImport.uploading" : "menuImport.checking")}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                removed.current.add(f.key);
-                setFiles((old) => old.filter((x) => x.key !== f.key));
-              }}
-            >
-              {t("menuImport.remove")}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <fieldset>
-        <legend>{t("menuImport.languages")}</legend>
-        {MENU_LOCALES.map((l) => (
-          <label key={l} className="import-choice">
-            <input
-              type="checkbox"
-              checked={ticked.includes(l)}
-              disabled={l === "en"}
-              onChange={() => tick(l)}
-            />
-            {t(`language.name.${l}`)}
-          </label>
-        ))}
-        <p className="import-note">{t("menuImport.english_always")}</p>
-      </fieldset>
-      {estimate ? (
+      <h1>{t(own ? "menuImport.own.title" : "menuImport.title")}</h1>
+      {readOnly ? null : (
         <>
-          <p>
-            {t("menuImport.estimate", {
-              pages: String(estimate.pages),
-              from: String(estimate.characters_from),
-              to: String(estimate.characters_to),
-            })}
-          </p>
-          <p>{t("menuImport.pages_left", { left: String(estimate.pages_left) })}</p>
+          <div className="auth-field">
+            <label htmlFor="menu-files">{t("menuImport.files")}</label>
+            <input
+              id="menu-files"
+              type="file"
+              multiple
+              accept={ACCEPT}
+              aria-describedby="menu-files-hint"
+              onChange={(e) => {
+                add(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <p id="menu-files-hint" className="import-note">
+              {t("menuImport.files_hint")}
+            </p>
+          </div>
+          <ul className="import-files" aria-live="polite">
+            {files.map((f) => (
+              <li key={f.key}>
+                <span className="import-name">{f.name}</span>
+                <span className={f.status === "failed" ? "auth-error" : undefined}>
+                  {f.message
+                    ? t(f.message, f.vars)
+                    : t(f.status === "uploading" ? "menuImport.uploading" : "menuImport.checking")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    removed.current.add(f.key);
+                    setFiles((old) => old.filter((x) => x.key !== f.key));
+                  }}
+                >
+                  {t("menuImport.remove")}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <fieldset>
+            <legend>{t("menuImport.languages")}</legend>
+            {MENU_LOCALES.map((l) => (
+              <label key={l} className="import-choice">
+                <input
+                  type="checkbox"
+                  checked={ticked.includes(l)}
+                  disabled={l === "en"}
+                  onChange={() => tick(l)}
+                />
+                {t(`language.name.${l}`)}
+              </label>
+            ))}
+            <p className="import-note">{t("menuImport.english_always")}</p>
+          </fieldset>
+          {estimate ? (
+            <>
+              <p>
+                {t("menuImport.estimate", {
+                  pages: String(estimate.pages),
+                  from: String(estimate.characters_from),
+                  to: String(estimate.characters_to),
+                })}
+              </p>
+              <p>{t("menuImport.pages_left", { left: String(estimate.pages_left) })}</p>
+            </>
+          ) : null}
+          {asked !== "" && uncounted === asked && !estimate && !tooMany ? (
+            <LoadError
+              message="menuImport.estimate_failed"
+              onRetry={() => {
+                setUncounted(null);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          ) : null}
+          {over ? (
+            <p role="alert" className="auth-error">
+              {t("menuImport.limit")}{" "}
+              <Link to={`${base}/menu`}>{t("menuImport.type_by_hand")}</Link>
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="auth-error">
+              {t(error)}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="auth-primary"
+            disabled={busy || waiting || over || assets.length === 0 || !estimate || saved === null}
+            onClick={() => void start()}
+          >
+            {t("menuImport.start")}
+          </button>
         </>
-      ) : null}
-      {asked !== "" && uncounted === asked && !estimate && !tooMany ? (
-        <LoadError
-          message="menuImport.estimate_failed"
-          onRetry={() => {
-            setUncounted(null);
-            setAttempt((n) => n + 1);
-          }}
-        />
-      ) : null}
-      {over ? (
-        <p role="alert" className="auth-error">
-          {t("menuImport.limit")}{" "}
-          <Link to={`/restaurants/${rid}/menu`}>{t("menuImport.type_by_hand")}</Link>
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="auth-error">
-          {t(error)}
-        </p>
-      ) : null}
-      <button
-        type="button"
-        className="auth-primary"
-        disabled={busy || waiting || over || assets.length === 0 || !estimate || saved === null}
-        onClick={() => void start()}
-      >
-        {t("menuImport.start")}
-      </button>
+      )}
       {state.status === "loading" ? <p role="status">{t("common.loading")}</p> : null}
       {state.status === "error" ? (
         <LoadError message="menuImport.load_failed" onRetry={retry} />
@@ -270,7 +277,7 @@ function Upload({ rid }: { rid: string }) {
           <ul>
             {state.data.imports.map((i) => (
               <li key={i.id}>
-                <Link to={`/restaurants/${rid}/import/${i.id}`}>
+                <Link to={`${base}/import/${i.id}`}>
                   {t("menuImport.open", {
                     date: new Date(i.created_at).toLocaleString(`${locale}-IN`, {
                       timeZone: "Asia/Kolkata",

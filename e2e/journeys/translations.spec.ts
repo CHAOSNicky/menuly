@@ -95,9 +95,11 @@ test("the team translates and the Owner approves once", async ({ page }) => {
   await fillLogin(page, APP_ORIGIN, USERS.owner);
   await expectHome(page, "restaurant");
   await openOwnerLanguages(page);
-  const approved = (n: string) =>
-    page.getByText(fill(en["languages.count.approved"], { n, total: "5" })).first();
-  await expect(approved("0")).toBeVisible();
+  // The Owner's counts are of approved English (D-111): the two categories until the three
+  // dishes are approved.
+  const approved = (n: string, total: string) =>
+    page.getByText(fill(en["languages.count.approved"], { n, total })).first();
+  await expect(approved("0", "2")).toBeVisible();
   await expectAccessible(page);
 
   await page.goto(`${ADMIN_ORIGIN}/restaurants`);
@@ -110,7 +112,7 @@ test("the team translates and the Owner approves once", async ({ page }) => {
   await page.getByRole("button", { name: en["menu_approval.approve"] }).click();
   await expect(page.getByText(en["menu_approval.approved"])).toBeVisible();
   await openOwnerLanguages(page);
-  await expect(approved("5")).toBeVisible();
+  await expect(approved("5", "5")).toBeVisible();
 });
 
 // New English from the Owner leaves a checked translation waiting for a new save (D-111).

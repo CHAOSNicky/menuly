@@ -20,7 +20,7 @@ const COUNTS: { field: "waiting" | "outdated" | "missing"; message: MessageKey }
 ];
 
 // The translation languages with their progress. `sheetPath` gives the route of a language's
-// translation sheet, for the team.
+// translation sheet, for a person who may write in it.
 export function LanguagesScreen({
   api,
   rid,
@@ -125,7 +125,8 @@ export function LanguagesScreen({
                   ))}
                 </>
               )}
-              {sheetPath ? (
+              {/* The restaurant writes only in the languages its menu shows. */}
+              {sheetPath && (api === "admin" || language.enabled) ? (
                 <Link to={sheetPath(locale)}>{t("languages.open", { language: name })}</Link>
               ) : null}
             </li>

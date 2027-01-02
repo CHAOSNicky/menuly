@@ -66,6 +66,7 @@ const (
 	OrdersCancel                 Capability = "orders.cancel"
 	CancelRuleManage             Capability = "orders.cancel_rule.manage"
 	CounterAccessManage          Capability = "members.counter_access.manage"
+	MenuImport                   Capability = "menu.import"
 )
 
 // Internal capabilities (doc 04 §6.1). A row has one capability, except the rows
@@ -130,7 +131,7 @@ var registry = []CapabilityInfo{
 	{Name: ContentDraftEdit, Scope: ScopeRestaurant, MatrixRow: "Edit the menu, offers included (D-20), with one Save and no review by Menuly (D-116)"},
 	{Name: ContentApprove, Scope: ScopeRestaurant, MatrixRow: "Approve the menu the team prepared; save an edit as approved (D-116, D-143)"},
 	{Name: TranslationLanguagesSelect, Scope: ScopeRestaurant, MatrixRow: "Pick the menu languages (D-120)"},
-	{Name: TranslationApprove, Scope: ScopeRestaurant, MatrixRow: "Confirm the translations in the picked languages (D-161)"},
+	{Name: TranslationApprove, Scope: ScopeRestaurant, MatrixRow: "Write and confirm the translations in the picked languages (D-120, D-161)"},
 	{Name: BrandingDraftEdit, Scope: ScopeRestaurant, MatrixRow: "Edit branding drafts"},
 	{Name: BrandingApprove, Scope: ScopeRestaurant, MatrixRow: "Approve branding"},
 	{Name: PhotosSuppliedUpload, Scope: ScopeRestaurant, MatrixRow: "Upload restaurant-supplied photos"},
@@ -148,6 +149,7 @@ var registry = []CapabilityInfo{
 	{Name: OrdersCancel, Scope: ScopeRestaurant, MatrixRow: "Cancel an ordered item (D-126)"},
 	{Name: CancelRuleManage, Scope: ScopeRestaurant, MatrixRow: "The cancel setting (D-126)"},
 	{Name: CounterAccessManage, Scope: ScopeRestaurant, MatrixRow: "Give or take Counter access (D-176)"},
+	{Name: MenuImport, Scope: ScopeRestaurant, MatrixRow: "Upload a menu and publish it (D-116)"},
 
 	{Name: RestaurantsAccessAll, Scope: ScopeInternal, MatrixRow: "Access all restaurants (D-08)"},
 	{Name: RestaurantsCreate, Scope: ScopeInternal, MatrixRow: "Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners"},

@@ -2,6 +2,7 @@ import type { ShellRoute } from "@menuly/dashboard-shell";
 import { ApprovalRoute } from "./ApprovalRoute";
 import { BrandingRoute, PreviewRoute } from "./BrandingRoutes";
 import { DietaryRoute } from "./DietaryRoute";
+import { CheckRoute, PublishUploadRoute, UploadRoute } from "./ImportRoutes";
 import { NoticesRoute } from "./NoticesRoute";
 import { KitchenRoute, OrdersRoute, TablesRoute, TakeOrderRoute } from "./OrdersRoute";
 import { RoleSwitchesRoute } from "./RoleSwitchesRoute";
@@ -15,6 +16,7 @@ import { RestaurantHome } from "./RestaurantHome";
 import { RestaurantRoute } from "./RestaurantRoute";
 import { ReviewRoute, ReviewsRoute } from "./ReviewRoutes";
 import { Start } from "./Start";
+import { TranslationRoute } from "./TranslationRoute";
 
 // The restaurant dashboard's route table (T6 and T7 design notes). Every screen under /r/:rid
 // opens the restaurant first; the navigation lists Members only with `members.manage` and the
@@ -92,6 +94,33 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <MenuRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/import",
+    capability: "menu.import",
+    element: (
+      <RestaurantRoute>
+        <UploadRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/import/:mid",
+    capability: "menu.import",
+    element: (
+      <RestaurantRoute>
+        <CheckRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/import/:mid/publish",
+    capability: "menu.import",
+    element: (
+      <RestaurantRoute>
+        <PublishUploadRoute />
       </RestaurantRoute>
     ),
   },
@@ -192,6 +221,15 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <ReviewRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/translations/:locale",
+    capability: "translation.approve",
+    element: (
+      <RestaurantRoute>
+        <TranslationRoute />
       </RestaurantRoute>
     ),
   },

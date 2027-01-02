@@ -42,6 +42,45 @@ func (q *Queries) ApproveVocabularyLabel(ctx context.Context, arg ApproveVocabul
 	return result.RowsAffected(), nil
 }
 
+const approvedLabelTexts = `-- name: ApprovedLabelTexts :many
+SELECT id, content_sha256
+FROM translations
+WHERE restaurant_id = $1 AND subject_type = 'price_label_custom' AND label_text = ANY($2::text[])
+  AND state = 'approved'
+ORDER BY id
+`
+
+type ApprovedLabelTextsParams struct {
+	RestaurantID uuid.UUID
+	Labels       []string
+}
+
+type ApprovedLabelTextsRow struct {
+	ID            uuid.UUID
+	ContentSha256 []byte
+}
+
+// The approved translations of price labels, by the label and its language.
+func (q *Queries) ApprovedLabelTexts(ctx context.Context, arg ApprovedLabelTextsParams) ([]ApprovedLabelTextsRow, error) {
+	rows, err := q.db.Query(ctx, approvedLabelTexts, arg.RestaurantID, arg.Labels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ApprovedLabelTextsRow
+	for rows.Next() {
+		var i ApprovedLabelTextsRow
+		if err := rows.Scan(&i.ID, &i.ContentSha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const approvedTranslations = `-- name: ApprovedTranslations :many
 SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version, subject_key FROM translations WHERE restaurant_id = $1 AND state = 'approved' ORDER BY id
 `

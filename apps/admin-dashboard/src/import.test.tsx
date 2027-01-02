@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { problem } from "@menuly/auth-ui/testing";
 import { en } from "@menuly/i18n/en";
-import { RID, TEAM_CAPS, mount, setup } from "../testkit";
-import { failureKey, fieldKey, rejectionKey } from "./codes";
+import { RID, TEAM_CAPS, mount, setup } from "./testkit";
+import { failureKey, fieldKey, rejectionKey } from "@menuly/menu-import";
 
 setup();
 afterEach(() => vi.unstubAllGlobals());
@@ -593,5 +593,15 @@ describe("failure codes", () => {
       for (const key of keys) expect(en[key]).toBeTruthy();
       expect(keys).not.toContain("menuImport.field.other");
     }
+  });
+});
+
+describe("the team's upload", () => {
+  it("has no diet or allergen fields: only the restaurant types them", async () => {
+    check();
+    await choose("Vada");
+    expect(screen.getByLabelText("Name in English")).toBeDefined();
+    expect(screen.queryByLabelText(en["item.dietary"])).toBeNull();
+    expect(screen.queryByRole("group", { name: en["allergen.title"] })).toBeNull();
   });
 });

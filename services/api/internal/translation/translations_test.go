@@ -184,7 +184,7 @@ func (f *migFx) sheet(rid uuid.UUID) translation.Sheet {
 	f.t.Helper()
 	var out translation.Sheet
 	err := f.tenant(rid, func(ctx context.Context, tx pgx.Tx) (err error) {
-		out, err = translation.LoadSheet(ctx, tx, rid, "kn")
+		out, err = translation.LoadSheet(ctx, tx, rid, teamActor(f.staff), "kn")
 		return err
 	})
 	if err != nil {
@@ -882,7 +882,7 @@ func TestSheetQueryCount(t *testing.T) {
 	f.exec(`UPDATE menu_items i SET approved_revision_id = r.id FROM menu_item_revisions r WHERE r.item_id = i.id AND i.approved_revision_id IS NULL`)
 	n := 0
 	err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
-		sheet, err := translation.LoadSheet(ctx, countingTx{tx, &n}, f.a, "kn")
+		sheet, err := translation.LoadSheet(ctx, countingTx{tx, &n}, f.a, teamActor(f.staff), "kn")
 		if len(sheet.Rows) != 302 {
 			t.Errorf("%d rows", len(sheet.Rows))
 		}

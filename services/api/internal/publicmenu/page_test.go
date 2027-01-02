@@ -184,12 +184,14 @@ func TestPageEscapes(t *testing.T) {
 func TestPagePaused(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	for name, sql := range map[string]string{
-		"paused": `UPDATE restaurants SET status = 'paused' WHERE id = $1`,
-		"churned": `UPDATE restaurants SET status = 'churned', churned_at = now(), churn_reason = 'test',
-			dashboard_access = 'none', dashboard_access_reason = 'churned' WHERE id = $1`,
+	// In this order: a churned restaurant cannot be set to paused.
+	for _, tc := range []struct{ name, sql string }{
+		{"paused", `UPDATE restaurants SET status = 'paused' WHERE id = $1`},
+		{"churned", `UPDATE restaurants SET status = 'churned', churned_at = now(), churn_reason = 'test',
+			dashboard_access = 'none', dashboard_access_reason = 'churned' WHERE id = $1`},
 	} {
-		e.exec(sql, restA)
+		name := tc.name
+		e.exec(tc.sql, restA)
 		rec := e.page("alpha", "")
 		expectStatus(t, name, rec, http.StatusOK)
 		body := rec.Body.String()

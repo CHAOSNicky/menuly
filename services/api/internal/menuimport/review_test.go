@@ -99,7 +99,13 @@ func dish(price string, texts map[string]string) menuimport.PageItem {
 // newCheck reads one page with the section "Dosa" and the dishes.
 func newCheck(t *testing.T, locales []string, dishes ...menuimport.PageItem) *check {
 	t.Helper()
-	s := newSuite(t)
+	return checkOf(newSuite(t), locales, dishes...)
+}
+
+// checkOf is newCheck for whoever acts in s.
+func checkOf(s *suite, locales []string, dishes ...menuimport.PageItem) *check {
+	t := s.t
+	t.Helper()
 	asset := s.upload(restA, 1, "valid")
 	page := section("Dosa")
 	page.Categories[0].Items = dishes
@@ -141,7 +147,7 @@ func (c *check) patch(id string, body map[string]any) *httptest.ResponseRecorder
 	if _, ok := body["version"]; !ok {
 		body["version"] = c.rowVersion(id)
 	}
-	return c.send(c.admin, http.MethodPatch, path(restA, "/", c.id.String(), "/rows/", id), body)
+	return c.send(c.by, http.MethodPatch, c.at(restA, "/", c.id.String(), "/rows/", id), body)
 }
 
 func (c *check) accept(ids ...string) {
@@ -166,7 +172,7 @@ func (c *check) acceptAll() {
 
 func (c *check) startTranslating() {
 	c.t.Helper()
-	expect(c.t, "translate", c.send(c.admin, http.MethodPost, path(restA, "/", c.id.String(), "/translate"), nil), http.StatusAccepted, "")
+	expect(c.t, "translate", c.send(c.by, http.MethodPost, c.at(restA, "/", c.id.String(), "/translate"), nil), http.StatusAccepted, "")
 }
 
 func (c *check) workTranslate(attempt int) error {
@@ -229,7 +235,7 @@ type estimate struct {
 
 func (c *check) estimate() estimate {
 	c.t.Helper()
-	rec := c.send(c.admin, http.MethodGet, path(restA, "/", c.id.String(), "/translation-estimate"), nil)
+	rec := c.send(c.by, http.MethodGet, c.at(restA, "/", c.id.String(), "/translation-estimate"), nil)
 	expect(c.t, "estimate", rec, http.StatusOK, "")
 	var e estimate
 	unmarshal(c.t, rec, &e)
@@ -715,7 +721,7 @@ func TestChecksOfOtherRestaurantNotFound(t *testing.T) {
 	expect(t, "add", c.send(c.admin, http.MethodPost, other+"/rows", map[string]any{"kind": "category"}), http.StatusNotFound, "")
 	expect(t, "estimate", c.send(c.admin, http.MethodGet, other+"/translation-estimate", nil), http.StatusNotFound, "")
 	expect(t, "translate", c.send(c.admin, http.MethodPost, other+"/translate", nil), http.StatusNotFound, "")
-	expect(t, "unknown row", c.send(c.admin, http.MethodPatch, path(restA, "/", c.id.String(), "/rows/", uuid.NewString()), body), http.StatusNotFound, "")
+	expect(t, "unknown row", c.send(c.by, http.MethodPatch, c.at(restA, "/", c.id.String(), "/rows/", uuid.NewString()), body), http.StatusNotFound, "")
 	support := c.internalUser("support")
 	mine := path(restA, "/", c.id.String())
 	expect(t, "support changes", c.send(support, http.MethodPatch, mine+"/rows/"+id, body), http.StatusForbidden, "")

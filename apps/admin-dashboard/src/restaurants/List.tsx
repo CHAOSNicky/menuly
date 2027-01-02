@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { useT } from "@menuly/i18n";
-import { TableRegion } from "@menuly/dashboard-shell";
+import { TableRegion, LoadError } from "@menuly/dashboard-shell";
 import { Field, useAuth } from "@menuly/auth-ui";
 import { listAssignees, listRestaurants, KINDS } from "../adminApi";
 import type { Assignee, RestaurantKind, RestaurantSummary } from "../adminApi";
-import { LoadError } from "../LoadError";
 
 type Filters = { assignee: string; kind: "" | RestaurantKind; q: string };
 

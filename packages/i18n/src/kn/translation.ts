@@ -55,4 +55,9 @@ export const translation: Record<keyof typeof english, string> = {
   "translation.error.text_too_long": "ಪಠ್ಯ ತುಂಬಾ ಉದ್ದವಾಗಿದೆ.",
   "translation.error.ingredients_count": "ಪ್ರತಿಯೊಂದು ಪದಾರ್ಥವನ್ನೂ ಅನುವಾದಿಸಿ.",
   "translation.error.english_changed": "ಇಂಗ್ಲಿಷ್ ಬದಲಾಗಿದೆ. ಅನುವಾದವನ್ನು ತಿದ್ದಿ ಉಳಿಸಿ.",
+  "translation.own.intro":
+    "ಉಳಿಸಿದ ಪಠ್ಯ ಅನುಮೋದನೆಯಾಗಿ ನಿಮ್ಮ ಸಾರ್ವಜನಿಕ ಮೆನುವಿನಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ. ಮೊದಲ ಬಾರಿ ಪ್ರಕಟಿಸುವ ಮೊದಲು, ನೀವು ಪ್ರಕಟಿಸಿದಾಗ ಕಾಣಿಸುತ್ತದೆ.",
+  "translation.own.save": "ಉಳಿಸಿ ಲೈವ್ ಮಾಡಿ",
+  "translation.own.check": "ಲೈವ್ ಮಾಡಿ",
+  "translation.own.check_all": "ಎಲ್ಲವನ್ನೂ ಲೈವ್ ಮಾಡಿ ({n})",
 };

@@ -3,6 +3,9 @@ export const menuImport = {
   "menuImport.error.heic_not_supported":
     "This photo format is not supported. Upload it from your iPhone, or save it as JPEG or PDF first.",
   "menuImport.link": "Read a printed menu",
+  "menuImport.own.link": "Upload your printed menu",
+  "menuImport.own.title": "Upload your menu",
+  "menuImport.own.back": "Back to the start page",
   "menuImport.title": "Read a printed menu",
   "menuImport.back": "Back to the restaurant",
   "menuImport.files": "Photos or a PDF of the menu",
@@ -99,6 +102,8 @@ export const menuImport = {
   "menuImport.failure.provider_not_configured": "The reading service is not set up.",
   "menuImport.failure.page_missing": "The page picture is missing.",
   "menuImport.failure.read_failed": "Reading failed.",
+  "menuImport.failure.daily_translation_limit":
+    "The limit of 200,000 translated characters in 24 hours is reached. Try again later.",
   "menuImport.failure.translate_failed": "Translating failed.",
   "menuImport.failure.texts_refused": "Some texts could not be translated. Type them yourself.",
   "menuImport.rejected.too_large": "The file is larger than 25 MB.",
@@ -118,6 +123,21 @@ export const menuImport = {
   "menuImport.field.category_not_accepted": "Accept the section of this dish first.",
   "menuImport.field.category_missing": "Choose the section of this dish.",
   "menuImport.field.other": "This could not be saved.",
+  "menuImport.publish.see": "See the menu before adding it",
+  "menuImport.publish.title": "Your menu as diners will see it",
+  "menuImport.publish.back": "Back to checking",
+  "menuImport.publish.live_intro": "Diners see this as soon as you press Publish.",
+  "menuImport.publish.draft_intro":
+    "The dishes are added to your menu. Diners see it after you publish the menu.",
+  "menuImport.publish.approval_waiting":
+    "The menu Menuly sent you is still waiting for your approval.",
+  "menuImport.publish.left_out": "What stays out",
+  "menuImport.publish.hidden": "Hidden from diners: these go into a hidden section",
+  "menuImport.publish.doubles": "These may repeat a dish: look again",
+  "menuImport.publish.details": "Diet and allergen details you typed",
+  "menuImport.publish.then_publish": "Publish your menu",
+  "menuImport.publish.missing": "Translations still missing",
+  "menuImport.publish.missing_in": "{language}: {count} still missing",
   "menuImport.add.title": "Add to the menu",
   "menuImport.add.ready": "Dishes to add: {dishes}.",
   "menuImport.add.left":

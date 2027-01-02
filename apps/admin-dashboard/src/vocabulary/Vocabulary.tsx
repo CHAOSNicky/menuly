@@ -3,9 +3,8 @@ import type { components } from "@menuly/api-client";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
+import { LoadError, useLoad } from "@menuly/dashboard-shell";
 import { approveVocabulary, getVocabulary } from "../adminApi";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
 
 type Term = components["schemas"]["VocabularyTerm"];
 type Locale = keyof Term["labels"];

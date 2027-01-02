@@ -100,7 +100,7 @@ func (w *ReadWorker) giveUp(ctx context.Context, a ReadArgs) error {
 	defer cancel()
 	return db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID)
+		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID, pgtype.Text{})
 		if errors.Is(err, errImportNotFound) {
 			return nil
 		}
@@ -208,7 +208,7 @@ func (w *ReadWorker) prepare(ctx context.Context, a ReadArgs) (*sending, error) 
 		if err := lockLimit(ctx, q, a.RestaurantID); err != nil {
 			return err
 		}
-		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID)
+		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID, pgtype.Text{})
 		if errors.Is(err, errImportNotFound) {
 			return nil
 		}
@@ -292,7 +292,7 @@ func (w *ReadWorker) finishRun(ctx context.Context, tx pgx.Tx, a ReadArgs, s *se
 func (w *ReadWorker) settle(ctx context.Context, a ReadArgs, s *sending, res PageResult, code string) error {
 	return db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID)
+		imp, err := forUpdate(ctx, q, a.RestaurantID, a.ImportID, pgtype.Text{})
 		if err != nil {
 			return err
 		}

@@ -119,6 +119,7 @@ func lacksLabel(r Row) bool {
 func newItem(r Row, section uuid.UUID) catalog.ItemInput {
 	in := catalog.ItemInput{CategoryID: section, PriceMode: modeListed, Content: content.ItemContent{
 		NameEN: r.textOf(fieldName, 0, "en").Text, DescriptionEN: r.textOf(fieldDescription, 0, "en").Text}}
+	r.Dietary.into(&in.Content)
 	if r.PriceMode != nil {
 		in.PriceMode = *r.PriceMode
 	}
@@ -149,8 +150,12 @@ func rowError(row uuid.UUID, err error) error {
 }
 
 // Apply adds the accepted rows of an import to the menu and closes it. Nothing
-// is written unless everything is.
-func (s *Service) Apply(ctx context.Context, rid uuid.UUID, a teamchange.Actor, id uuid.UUID) (Applied, error) {
+// is written unless everything is. The restaurant names what it saw (Preview);
+// what it adds is approved, and live on a published menu.
+func (s *Service) Apply(ctx context.Context, rid uuid.UUID, a teamchange.Actor, id uuid.UUID, in ApplyInput) (Applied, error) {
+	if !a.Internal && in.Seen == nil {
+		return Applied{}, badField("seen_sha256", "required")
+	}
 	a.Notify = s.Menu.Notifier
 	var out Applied
 	err := db.InRestaurantTx(ctx, s.Pool, db.Scope{RestaurantID: rid, UserID: a.UserID}, func(tx pgx.Tx) (err error) {
@@ -159,7 +164,7 @@ func (s *Service) Apply(ctx context.Context, rid uuid.UUID, a teamchange.Actor, 
 		if err != nil {
 			return err
 		}
-		out, err = s.apply(ctx, tx, rid, a, pass, id)
+		out, _, err = s.apply(ctx, tx, rid, a, pass, id, in, false)
 		return err
 	})
 	if err != nil {
@@ -168,26 +173,50 @@ func (s *Service) Apply(ctx context.Context, rid uuid.UUID, a teamchange.Actor, 
 	return out, nil
 }
 
-func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pass teamchange.Pass, id uuid.UUID) (Applied, error) {
+// apply adds the accepted rows in the caller's transaction. For the restaurant
+// it also returns the token of what went in, and, unless preview, refuses
+// another one than in.Seen.
+func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pass teamchange.Pass, id uuid.UUID,
+	in ApplyInput, preview bool) (Applied, [32]byte, error) {
 	var none Applied
+	var seen [32]byte
 	q := store.New(tx)
-	imp, rows, err := openImport(ctx, q, rid, id)
+	side := SideRestaurant
+	if a.Internal {
+		side = SideTeam
+	}
+	imp, rows, err := openImport(ctx, q, rid, id, Who{Side: side}.side())
 	if err != nil {
-		return none, err
+		return none, seen, err
 	}
 	now := clock(s.Now)
 	switch {
 	case imp.State != stateReady:
-		return none, errNotReady
+		return none, seen, errNotReady
 	case translating(imp.TranslateUntil, now):
-		return none, errTranslating
+		return none, seen, errTranslating
 	}
 	sections, dishes, notAdded := choose(rows)
 	out := Applied{State: stateApplied, NotAdded: notAdded}
 
 	menu, err := s.Menu.LockSections(ctx, tx, rid)
 	if err != nil {
-		return none, err
+		return none, seen, err
+	}
+	if !a.Internal {
+		// Nothing of the menu changes between the comparison and the adding.
+		if _, err := content.LockForPublish(ctx, tx, rid); err != nil {
+			return none, seen, err
+		}
+		if seen, err = seenToken(ctx, tx, rid, id, imp.Locales, rows); err != nil {
+			return none, seen, err
+		}
+		if !preview && seen != *in.Seen {
+			return none, seen, errContentChanged
+		}
+		if !in.DietaryConfirmed && slices.ContainsFunc(dishes, func(r Row) bool { return r.Dietary != nil }) {
+			return none, seen, badField("dietary_confirmed", "required")
+		}
 	}
 	// A section of the same name takes the dishes, so no second one appears.
 	byName := map[string]uuid.UUID{}
@@ -196,19 +225,19 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 	}
 	newName := func(r Row) bool { _, ok := byName[strings.ToLower(r.textOf(fieldName, 0, "en").Text)]; return !ok }
 	if len(dishes) == 0 && !slices.ContainsFunc(sections, newName) {
-		return none, errNothingToAdd
+		return none, seen, errNothingToAdd
 	}
 
 	// Languages first: before onboarding only a picked language takes a
 	// translation.
 	event, err := translation.AddEnabled(ctx, tx, rid, imp.Locales)
 	if err != nil {
-		return none, err
+		return none, seen, err
 	}
 	if event != uuid.Nil {
 		if err := pass.Tell(ctx, tx, rid, a, teamchange.Change{Kind: teamchange.KindLanguages, SubjectType: "restaurant",
 			SubjectID: rid, EventID: event}, now); err != nil {
-			return none, err
+			return none, seen, err
 		}
 	}
 
@@ -224,23 +253,28 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 		cid, ok := byName[strings.ToLower(name)]
 		if !ok {
 			if cid, err = s.Menu.AddSection(ctx, tx, pass, rid, a, name); err != nil {
-				return none, rowError(r.ID, err)
+				return none, seen, rowError(r.ID, err)
 			}
 			byName[strings.ToLower(name)] = cid
 			out.Sections++
 		}
 		sectionOf[r.ID] = cid
 		if err := made(r.ID, cid); err != nil {
-			return none, err
+			return none, seen, err
 		}
 	}
 	items := make([]catalog.MenuItem, len(dishes))
 	for i, r := range dishes {
-		if items[i], err = s.Menu.AddItem(ctx, tx, pass, rid, a, newItem(r, sectionOf[*r.ParentRowID])); err != nil {
-			return none, rowError(r.ID, err)
+		item := newItem(r, sectionOf[*r.ParentRowID])
+		if r.Dietary != nil {
+			// The tick was checked above; the team's rows have no details.
+			item.Confirmation = catalog.Confirmation{MayConfirm: in.MayConfirm, Confirm: true}
+		}
+		if items[i], err = s.Menu.AddItem(ctx, tx, pass, rid, a, item); err != nil {
+			return none, seen, rowError(r.ID, err)
 		}
 		if err := made(r.ID, items[i].ID); err != nil {
-			return none, err
+			return none, seen, err
 		}
 		out.Dishes++
 	}
@@ -254,13 +288,13 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 			}
 			return nil
 		}
-		in := translation.Imported{Locale: locale, Subject: subject, Text: translation.Text{Name: name.Text},
+		text := translation.Imported{Locale: locale, Subject: subject, Text: translation.Text{Name: name.Text},
 			FromAI: name.Origin != originHuman}
 		if d := r.textOf(fieldDescription, 0, locale); field == fieldName && d.Text != "" {
-			in.Text.Description = d.Text
-			in.FromAI = in.FromAI || d.Origin != originHuman
+			text.Text.Description = d.Text
+			text.FromAI = text.FromAI || d.Origin != originHuman
 		}
-		result, err := translation.AddImported(ctx, tx, rid, a, pass, in, now)
+		result, err := translation.AddImported(ctx, tx, rid, a, pass, text, now)
 		switch {
 		case err != nil:
 			return rowError(r.ID, err)
@@ -278,13 +312,13 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 		}
 		for _, r := range sections {
 			if err := add(r, translation.Subject{Type: translation.SubjectCategory, ID: sectionOf[r.ID]}, fieldName, 0, locale); err != nil {
-				return none, err
+				return none, seen, err
 			}
 		}
 		labelled := map[string]bool{}
 		for i, r := range dishes {
 			if err := add(r, translation.Subject{Type: translation.SubjectItem, ID: items[i].ID}, fieldName, 0, locale); err != nil {
-				return none, err
+				return none, seen, err
 			}
 			for n, p := range items[i].Prices {
 				if p.LabelCustom == "" || labelled[p.LabelCustom] || r.textOf(fieldPriceLabel, n, locale).Text == "" {
@@ -292,7 +326,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 				}
 				labelled[p.LabelCustom] = true
 				if err := add(r, translation.Subject{Type: translation.SubjectLabel, Label: p.LabelCustom}, fieldPriceLabel, n, locale); err != nil {
-					return none, err
+					return none, seen, err
 				}
 			}
 		}
@@ -300,16 +334,16 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 
 	if err := q.SetImportApplied(ctx, store.SetImportAppliedParams{AppliedAt: timestamp(now), AppliedBy: nullUUID(&a.UserID),
 		RestaurantID: rid, ID: id}); err != nil {
-		return none, fmt.Errorf("close the import: %w", err)
+		return none, seen, fmt.Errorf("close the import: %w", err)
 	}
 	event, err = audit.Default.Record(ctx, tx, audit.Event{Name: "import.applied", RestaurantID: rid, TargetType: "menu_import",
 		TargetID: id, Payload: map[string]any{"categories": out.Sections, "items": out.Dishes, "translations": out.Translations,
-			"not_added": len(out.NotAdded)}})
+			"not_added": len(out.NotAdded), "side": imp.Side}})
 	if err != nil {
-		return none, err
+		return none, seen, err
 	}
 	// Last: what the import approved reaches the live menu (the menu's writers
 	// and this one share it).
-	return out, s.Menu.Live.Changed(ctx, tx, rid,
+	return out, seen, s.Menu.Live.Changed(ctx, tx, rid,
 		livemenu.Change{Kind: livemenu.KindSave, Actor: a, Request: pass.Request, EventID: event}, now)
 }

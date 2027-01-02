@@ -1,4 +1,5 @@
 import { parseRupees, toInputRupees } from "@menuly/menu-editor";
+import type { DietValue } from "@menuly/menu-editor";
 import { MENU_LOCALES } from "./importApi";
 import type { ImportRow, MenuLocale, RowEdit, TextEdit } from "./importApi";
 
@@ -10,6 +11,8 @@ export type Draft = {
   mode: "listed" | "on_request";
   prices: PriceDraft[];
   category: string;
+  // Typed by the restaurant only; the team's screens never change it.
+  diet: DietValue;
 };
 
 export const textKey = (field: TextEdit["field"], position: number, locale: MenuLocale) =>
@@ -26,6 +29,15 @@ export function draftOf(row: ImportRow): Draft {
       amount: p.amount_paise === 0 ? "" : toInputRupees(p.amount_paise),
     })),
     category: row.parent_row_id ?? "",
+    diet: {
+      dietary: row.dietary?.dietary_class ?? "",
+      jain: row.dietary?.jain_friendly ?? false,
+      vegan: row.dietary?.vegan ?? false,
+      allergens: {
+        state: row.dietary?.allergen_state ?? "not_provided",
+        codes: row.dietary?.allergen_codes ?? [],
+      },
+    },
   };
 }
 
@@ -59,6 +71,7 @@ export function over(row: ImportRow, typed: Typed | undefined): Draft {
     mode: draft.mode === base.mode ? now.mode : draft.mode,
     prices: same(draft.prices, base.prices) ? now.prices : draft.prices,
     category: draft.category === base.category ? now.category : draft.category,
+    diet: same(draft.diet, base.diet) ? now.diet : draft.diet,
   };
 }
 
@@ -106,6 +119,17 @@ export function editOf(row: ImportRow, draft: Draft, state: "accepted" | "reject
   if (row.kind !== "item") return { body };
   if (draft.category === "") return { errors: { category_row_id: "category_missing" } };
   if (draft.category !== before.category) body.category_row_id = draft.category;
+  // All empty removes what was there.
+  if (JSON.stringify(draft.diet) !== JSON.stringify(before.diet)) {
+    const { dietary, jain, vegan, allergens } = draft.diet;
+    body.dietary = {
+      dietary_class: dietary === "" ? null : dietary,
+      jain_friendly: jain,
+      vegan,
+      allergen_state: allergens.state,
+      allergen_codes: allergens.codes,
+    };
+  }
   const onRequest = draft.mode === "on_request";
   const prices = onRequest ? [] : draft.prices;
   if (draft.mode === before.mode && JSON.stringify(prices) === JSON.stringify(before.prices)) {

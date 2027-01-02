@@ -435,6 +435,35 @@ func cases() map[string]func(w *writers) call {
 		return call{who: w.admin, method: http.MethodPost, path: admin + "/translations/kn/confirm", status: http.StatusNoContent,
 			body: map[string]any{"translations": []map[string]any{{"id": id, "content_sha256": sha, "source_sha256": source}}}}
 	}
+	// The restaurant's own translations are the same three writes on its routes.
+	const own = "/api/restaurants/{rid}/translations/{locale}"
+	sheetOfKannada := "/api/restaurants/" + restA.String() + "/translations/kn"
+	out["PUT "+own] = func(w *writers) call {
+		w.enableKannada()
+		dish := w.newDish(w.name("Rava Idli"))
+		sheet := w.expect(w.owner, http.MethodGet, sheetOfKannada, nil, http.StatusOK, "")
+		var source any
+		for _, r := range sheet["rows"].([]any) {
+			if row := r.(map[string]any); row["subject_id"] == dish.String() {
+				source = row["source_sha256"]
+			}
+		}
+		return call{who: w.owner, method: http.MethodPut, path: sheetOfKannada, status: http.StatusOK,
+			body: map[string]any{"subject_type": "item", "subject_id": dish, "source_sha256": source, "open_id": nil, "version": 0,
+				"name": "ರವೆ ಇಡ್ಲಿ"}}
+	}
+	out["POST "+own+"/check"] = func(w *writers) call {
+		w.enableKannada()
+		id, sha, _ := w.draftTranslation(w.newDish(w.name("Kanchi Idli")), "draft")
+		return call{who: w.owner, method: http.MethodPost, path: sheetOfKannada + "/check", status: http.StatusNoContent,
+			body: map[string]any{"translations": []map[string]any{{"id": id, "content_sha256": sha}}}}
+	}
+	out["POST "+own+"/confirm"] = func(w *writers) call {
+		w.enableKannada()
+		id, sha, source := w.draftTranslation(w.newDish(w.name("Benne Dosa")), "outdated")
+		return call{who: w.owner, method: http.MethodPost, path: sheetOfKannada + "/confirm", status: http.StatusNoContent,
+			body: map[string]any{"translations": []map[string]any{{"id": id, "content_sha256": sha, "source_sha256": source}}}}
+	}
 	out["POST /api/admin/restaurants/{rid}/publications/{no}/restore"] = func(w *writers) call {
 		then := w.newest()
 		w.newDish(w.name("Rasam Vada"))
@@ -444,6 +473,14 @@ func cases() map[string]func(w *writers) call {
 	out["POST /api/admin/restaurants/{rid}/menu-imports/{mid}/apply"] = func(w *writers) call {
 		imp := w.importReady(w.name("Imported"), w.name("Imported Dosa"))
 		return call{who: w.admin, method: http.MethodPost, path: admin + "/menu-imports/" + imp.String() + "/apply", status: http.StatusOK}
+	}
+	out["POST /api/restaurants/{rid}/menu-imports/{mid}/apply"] = func(w *writers) call {
+		imp := w.importReady(w.name("Own Section"), w.name("Own Dosa"))
+		w.exec(`UPDATE menu_imports SET side = 'restaurant' WHERE id = $1`, imp)
+		url := app + "/menu-imports/" + imp.String()
+		got := w.expect(w.owner, http.MethodGet, url+"/preview", nil, http.StatusOK, "")
+		return call{who: w.owner, method: http.MethodPost, path: url + "/apply", status: http.StatusOK,
+			body: map[string]any{"seen_sha256": got["seen_sha256"], "dietary_confirmed": false}}
 	}
 	out["POST /api/restaurants/{rid}/review-requests/{id}/decisions"] = func(w *writers) call {
 		dish := w.newDish(w.name("Onion Dosa"))
@@ -478,6 +515,7 @@ var noChange = map[string]string{
 
 	"POST /api/admin/restaurants/{rid}/translations/{locale}/discard": "drops drafts, never the approved text",
 	"POST /api/admin/vocabulary/{locale}/approve":                     "the platform's words: publishing.due takes them up",
+	"POST /api/restaurants/{rid}/translations/{locale}/discard":       "drops drafts, never the approved text",
 
 	"POST /api/restaurants/{rid}/photos/uploads":                               "an upload is not on the menu",
 	"POST /api/restaurants/{rid}/photos/uploads/{aid}/complete":                "an upload is not on the menu",
@@ -504,6 +542,14 @@ var noChange = map[string]string{
 	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/rows":        "a row of the import",
 	"PATCH /api/admin/restaurants/{rid}/menu-imports/{mid}/rows/{row}": "a row of the import",
 	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/translate":   "drafts of the import's rows",
+	"POST /api/restaurants/{rid}/menu-import-files":                    "an upload is not on the menu",
+	"POST /api/restaurants/{rid}/menu-import-files/{aid}/complete":     "an upload is not on the menu",
+	"POST /api/restaurants/{rid}/menu-imports":                         "reads a printed menu into rows, not into the menu",
+	"POST /api/restaurants/{rid}/menu-imports/{mid}/retry":             "reads pages again",
+	"POST /api/restaurants/{rid}/menu-imports/{mid}/discard":           "discards the rows",
+	"POST /api/restaurants/{rid}/menu-imports/{mid}/rows":              "a row of the import",
+	"PATCH /api/restaurants/{rid}/menu-imports/{mid}/rows/{row}":       "a row of the import",
+	"POST /api/restaurants/{rid}/menu-imports/{mid}/translate":         "drafts of the import's rows",
 
 	"POST /api/admin/restaurants":                          "a new restaurant has no menu",
 	"PATCH /api/admin/restaurants/{rid}":                   "the kind and who looks after it",
@@ -676,4 +722,58 @@ func TestMenuReadSaysWhereTheLiveMenuStands(t *testing.T) {
 	check("live")
 	a.exec(`UPDATE restaurants SET status = 'paused' WHERE id = $1`, restA)
 	check("paused")
+}
+
+// The menu a restaurant looks at before adding its upload is the one its diners
+// get (D-116, D-117).
+func TestUploadPreviewIsWhatGoesLive(t *testing.T) {
+	t.Parallel()
+	w := newWriters(t)
+	imp := w.importReady("Snacks", "Bonda")
+	w.exec(`UPDATE menu_imports SET side = 'restaurant' WHERE id = $1`, imp)
+	w.exec(`UPDATE menu_import_rows SET dietary =
+		'{"dietary_class":"veg","jain_friendly":true,"vegan":false,"allergen_state":"contains","allergen_codes":["milk"]}'
+		WHERE import_id = $1 AND kind = 'item'`, imp)
+	url := app(restA, "/menu-imports/"+imp.String())
+	got := w.expect(w.owner, http.MethodGet, url+"/preview", nil, http.StatusOK, "")
+	w.expect(w.owner, http.MethodPost, url+"/apply",
+		map[string]any{"seen_sha256": got["seen_sha256"], "dietary_confirmed": true}, http.StatusOK, "")
+	w.render(restA)
+
+	var shown struct {
+		Categories []struct {
+			Names  map[string]string `json:"names"`
+			Dishes []liveDish        `json:"dishes"`
+		} `json:"categories"`
+	}
+	b, err := json.Marshal(got["menu"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &shown); err != nil {
+		t.Fatal(err)
+	}
+	live := w.dishes(restA)
+	seen := 0
+	for _, c := range shown.Categories {
+		for _, d := range c.Dishes {
+			seen++
+			l, ok := live[d.Names["en"]]
+			if !ok {
+				t.Errorf("%s was shown and is not live", d.Names["en"])
+				continue
+			}
+			want, _ := json.Marshal([]any{d.Prices, d.DietaryClass, d.Jain, d.Allergens, d.Codes})
+			have, _ := json.Marshal([]any{l.Prices, l.DietaryClass, l.Jain, l.Allergens, l.Codes})
+			if string(want) != string(have) {
+				t.Errorf("%s: shown %s, live %s", d.Names["en"], want, have)
+			}
+		}
+	}
+	if seen != len(live) || seen < 2 {
+		t.Errorf("%d shown, %d live", seen, len(live))
+	}
+	if b := live["Bonda"]; b.DietaryClass == nil || *b.DietaryClass != "veg" || !b.Jain || b.Allergens != "contains" {
+		t.Errorf("Bonda is live as %+v", b)
+	}
 }

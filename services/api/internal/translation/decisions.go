@@ -92,7 +92,7 @@ func Send(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, list []u
 	for i, id := range list {
 		seen[i] = Seen{ID: id}
 	}
-	b, err := lockBatch(ctx, tx, rid, locale, seen, withUse)
+	b, err := lockBatch(ctx, tx, rid, locale, seen, withUse, true)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +128,7 @@ func Lock(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, list []u
 	for i, id := range list {
 		seen[i] = Seen{ID: id}
 	}
-	_, err := lockBatch(ctx, tx, rid, locale, seen, withEnglish)
+	_, err := lockBatch(ctx, tx, rid, locale, seen, withEnglish, true)
 	return err
 }
 

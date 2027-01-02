@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "@menuly/i18n";
 import type { ImportPage } from "./importApi";
 
@@ -11,14 +11,27 @@ export function PageView({
   seq,
   box,
   onPage,
+  follow,
 }: {
   pages: ImportPage[];
   seq: number;
   box: number[] | null;
   onPage: (seq: number) => void;
+  // Scroll the picture to the marked place: a phone shows only a strip of it.
+  follow?: boolean;
 }) {
   const t = useT();
   const [zoom, setZoom] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  // Counts the pictures that have arrived: only then has the page a height.
+  const [loaded, setLoaded] = useState(0);
+  const markTop = box?.[1];
+  useEffect(() => {
+    const view = scroller.current;
+    const picture = view?.firstElementChild;
+    if (!follow || markTop === undefined || !view || !picture) return;
+    view.scrollTop = picture.clientHeight * markTop - view.clientHeight / 3;
+  }, [follow, markTop, seq, zoom, loaded]);
   const index = Math.max(
     0,
     pages.findIndex((p) => p.seq === seq),
@@ -56,9 +69,14 @@ export function PageView({
           {t("menuImport.zoom_in")}
         </button>
       </div>
-      <div className="import-scroll" tabIndex={0}>
+      <div className="import-scroll" tabIndex={0} ref={scroller}>
         <div className="import-picture" style={{ width: percent(ZOOMS[zoom] ?? 1) }}>
-          <Picture key={page.seq} url={page.url} alt={t("menuImport.picture", vars)} />
+          <Picture
+            key={page.seq}
+            url={page.url}
+            alt={t("menuImport.picture", vars)}
+            onLoad={() => setLoaded((n) => n + 1)}
+          />
           {box ? (
             <div
               data-testid="mark"
@@ -79,7 +97,7 @@ export function PageView({
 
 // Every read of the upload signs a new link. The first one is kept, so the picture is not
 // fetched again after each save; the latest is used when the first has expired.
-function Picture({ url, alt }: { url: string; alt: string }) {
+function Picture({ url, alt, onLoad }: { url: string; alt: string; onLoad: () => void }) {
   const [src, setSrc] = useState(url);
-  return <img src={src} alt={alt} onError={() => setSrc(url)} />;
+  return <img src={src} alt={alt} onLoad={onLoad} onError={() => setSrc(url)} />;
 }

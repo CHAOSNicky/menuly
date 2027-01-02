@@ -54,6 +54,11 @@ type suite struct {
 	reader  *reader
 	worker  *menuimport.ReadWorker
 	now     time.Time
+	// who acts: the team by default, or a person of the restaurant, at the
+	// paths of their dashboard.
+	by      *client
+	at      func(uuid.UUID, ...string) string
+	purpose string // of the files that who uploads
 }
 
 func newSuite(t *testing.T) *suite {
@@ -62,6 +67,7 @@ func newSuite(t *testing.T) *suite {
 	s := &suite{storage: mediatest.New(t), reader: &reader{pages: map[string]menuimport.PageResult{}, errs: map[string]error{}}}
 	s.env = newEnv(t, d, s.storage)
 	s.admin = s.internalUser("menuly_admin")
+	s.by, s.at, s.purpose = s.admin, path, media.PurposeMenuSource
 	queue, err := jobs.NewInsertClient(d.Pools.Platform)
 	if err != nil {
 		t.Fatal(err)
@@ -74,9 +80,14 @@ func newSuite(t *testing.T) *suite {
 // upload adds a checked upload of n pages; page i holds the bytes of key(asset, i).
 func (s *suite) upload(rid uuid.UUID, n int, state string) uuid.UUID {
 	s.t.Helper()
+	return s.uploadOf(s.purpose, rid, n, state)
+}
+
+func (s *suite) uploadOf(purpose string, rid uuid.UUID, n int, state string) uuid.UUID {
+	s.t.Helper()
 	id := uuid.New()
 	s.exec(`INSERT INTO media_assets (id, restaurant_id, purpose, bucket, storage_key, uploaded_by, validation_state, page_count)
-		VALUES ($1, $2, 'menu_source', $3, $4, $5, $6, $7)`, id, rid, s.storage.Bucket(), "media/originals/"+id.String(), s.admin.user, state, n)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, id, rid, purpose, s.storage.Bucket(), "media/originals/"+id.String(), s.admin.user, state, n)
 	if state != "valid" {
 		return id
 	}
@@ -99,7 +110,7 @@ func path(rid uuid.UUID, rest ...string) string {
 
 func (s *suite) start(assets []uuid.UUID, locales ...string) uuid.UUID {
 	s.t.Helper()
-	rec := s.send(s.admin, http.MethodPost, path(restA), map[string]any{"asset_ids": assets, "locales": locales})
+	rec := s.send(s.by, http.MethodPost, s.at(restA), map[string]any{"asset_ids": assets, "locales": locales})
 	expect(s.t, "start an import", rec, http.StatusCreated, "")
 	return uuid.MustParse(decode(s.t, rec)["id"].(string))
 }
@@ -175,7 +186,7 @@ func (r row) name() string {
 
 func (s *suite) detail(id uuid.UUID) detail {
 	s.t.Helper()
-	rec := s.send(s.admin, http.MethodGet, path(restA, "/", id.String()), nil)
+	rec := s.send(s.by, http.MethodGet, s.at(restA, "/", id.String()), nil)
 	expect(s.t, "read an import", rec, http.StatusOK, "")
 	var d detail
 	unmarshal(s.t, rec, &d)

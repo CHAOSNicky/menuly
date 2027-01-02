@@ -3,6 +3,7 @@ import type { MessageKey } from "@menuly/i18n";
 // The text of each code the server can answer with. An unknown code gets a general text.
 const FAILURES = [
   "daily_page_limit",
+  "daily_translation_limit",
   "provider_rate_limited",
   "provider_unavailable",
   "provider_refused",
@@ -47,6 +48,7 @@ export function failureKey(code: string): MessageKey {
 
 export function rejectionKey(code: string): MessageKey {
   if (code === "heic_not_supported") return "menuImport.error.heic_not_supported";
+  if (code === "menu_file_limit") return "upload.error.menu_file_limit";
   const known = REJECTIONS.find((c) => c === code);
   return `menuImport.rejected.${known ?? "unreadable"}`;
 }

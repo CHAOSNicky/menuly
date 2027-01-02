@@ -3,11 +3,15 @@ import type { FormEvent } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, FormError, useAuth } from "@menuly/auth-ui";
-import { InviteLanguage, outcome, useInviteLanguage } from "@menuly/dashboard-shell";
+import {
+  InviteLanguage,
+  outcome,
+  useInviteLanguage,
+  LoadError,
+  useLoad,
+} from "@menuly/dashboard-shell";
 import type { components } from "@menuly/api-client";
 import { inviteOwner } from "../adminApi";
-import { LoadError } from "../LoadError";
-import { useLoad } from "../useLoad";
 
 type Member = components["schemas"]["Member"];
 

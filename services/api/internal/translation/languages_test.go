@@ -56,7 +56,7 @@ func (f *migFx) languages(rid uuid.UUID) []translation.Language {
 	f.t.Helper()
 	var out []translation.Language
 	err := f.tenant(rid, func(ctx context.Context, tx pgx.Tx) (err error) {
-		out, err = translation.Languages(ctx, tx, rid)
+		out, err = translation.Languages(ctx, tx, rid, teamActor(f.staff))
 		return err
 	})
 	if err != nil {

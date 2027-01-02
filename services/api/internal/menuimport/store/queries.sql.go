@@ -78,17 +78,20 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) error {
 }
 
 const getImport = `-- name: GetImport :one
-SELECT id, state, locales, created_at, translate_until, translate_error FROM menu_imports
+SELECT id, side, state, locales, created_at, translate_until, translate_error FROM menu_imports
 WHERE restaurant_id = $1 AND id = $2
+  AND ($3::text IS NULL OR side = $3::text)
 `
 
 type GetImportParams struct {
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
+	Side         pgtype.Text
 }
 
 type GetImportRow struct {
 	ID             uuid.UUID
+	Side           string
 	State          string
 	Locales        []string
 	CreatedAt      pgtype.Timestamptz
@@ -96,11 +99,13 @@ type GetImportRow struct {
 	TranslateError pgtype.Text
 }
 
+// A person of one side does not find the other's upload; a job names no side.
 func (q *Queries) GetImport(ctx context.Context, arg GetImportParams) (GetImportRow, error) {
-	row := q.db.QueryRow(ctx, getImport, arg.RestaurantID, arg.ID)
+	row := q.db.QueryRow(ctx, getImport, arg.RestaurantID, arg.ID, arg.Side)
 	var i GetImportRow
 	err := row.Scan(
 		&i.ID,
+		&i.Side,
 		&i.State,
 		&i.Locales,
 		&i.CreatedAt,
@@ -111,18 +116,21 @@ func (q *Queries) GetImport(ctx context.Context, arg GetImportParams) (GetImport
 }
 
 const importForUpdate = `-- name: ImportForUpdate :one
-SELECT id, state, locales, created_at, translate_until, translate_error FROM menu_imports
+SELECT id, side, state, locales, created_at, translate_until, translate_error FROM menu_imports
 WHERE restaurant_id = $1 AND id = $2
+  AND ($3::text IS NULL OR side = $3::text)
 FOR UPDATE
 `
 
 type ImportForUpdateParams struct {
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
+	Side         pgtype.Text
 }
 
 type ImportForUpdateRow struct {
 	ID             uuid.UUID
+	Side           string
 	State          string
 	Locales        []string
 	CreatedAt      pgtype.Timestamptz
@@ -131,10 +139,11 @@ type ImportForUpdateRow struct {
 }
 
 func (q *Queries) ImportForUpdate(ctx context.Context, arg ImportForUpdateParams) (ImportForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, importForUpdate, arg.RestaurantID, arg.ID)
+	row := q.db.QueryRow(ctx, importForUpdate, arg.RestaurantID, arg.ID, arg.Side)
 	var i ImportForUpdateRow
 	err := row.Scan(
 		&i.ID,
+		&i.Side,
 		&i.State,
 		&i.Locales,
 		&i.CreatedAt,
@@ -191,7 +200,7 @@ func (q *Queries) ImportPages(ctx context.Context, arg ImportPagesParams) ([]Imp
 
 const importRows = `-- name: ImportRows :many
 SELECT id, kind, parent_row_id, page_seq, source_ref, flags, price_mode, prices, price_printed, price_confidence,
-       double_of, review_state, version, corrected, sort_order
+       double_of, review_state, version, corrected, sort_order, dietary
 FROM menu_import_rows
 WHERE restaurant_id = $1 AND import_id = $2
 ORDER BY sort_order, id
@@ -218,6 +227,7 @@ type ImportRowsRow struct {
 	Version         int32
 	Corrected       bool
 	SortOrder       int32
+	Dietary         []byte
 }
 
 func (q *Queries) ImportRows(ctx context.Context, arg ImportRowsParams) ([]ImportRowsRow, error) {
@@ -245,6 +255,7 @@ func (q *Queries) ImportRows(ctx context.Context, arg ImportRowsParams) ([]Impor
 			&i.Version,
 			&i.Corrected,
 			&i.SortOrder,
+			&i.Dietary,
 		); err != nil {
 			return nil, err
 		}
@@ -314,13 +325,14 @@ func (q *Queries) ImportTexts(ctx context.Context, arg ImportTextsParams) ([]Imp
 }
 
 const insertImport = `-- name: InsertImport :exec
-INSERT INTO menu_imports (id, restaurant_id, locales, created_by, created_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO menu_imports (id, restaurant_id, side, locales, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertImportParams struct {
 	ID           uuid.UUID
 	RestaurantID uuid.UUID
+	Side         string
 	Locales      []string
 	CreatedBy    uuid.UUID
 	CreatedAt    pgtype.Timestamptz
@@ -330,6 +342,7 @@ func (q *Queries) InsertImport(ctx context.Context, arg InsertImportParams) erro
 	_, err := q.db.Exec(ctx, insertImport,
 		arg.ID,
 		arg.RestaurantID,
+		arg.Side,
 		arg.Locales,
 		arg.CreatedBy,
 		arg.CreatedAt,
@@ -522,11 +535,16 @@ SELECT i.id, i.state, i.locales, i.created_at,
        count(p.seq)::int AS pages, count(p.seq) FILTER (WHERE p.state = 'failed')::int AS pages_failed
 FROM menu_imports i
 JOIN menu_import_pages p ON p.restaurant_id = i.restaurant_id AND p.import_id = i.id
-WHERE i.restaurant_id = $1
+WHERE i.restaurant_id = $1 AND i.side = $2
 GROUP BY i.id
 ORDER BY i.created_at DESC, i.id DESC
 LIMIT 50
 `
+
+type ListImportsParams struct {
+	RestaurantID uuid.UUID
+	Side         string
+}
 
 type ListImportsRow struct {
 	ID          uuid.UUID
@@ -537,8 +555,8 @@ type ListImportsRow struct {
 	PagesFailed int32
 }
 
-func (q *Queries) ListImports(ctx context.Context, restaurantID uuid.UUID) ([]ListImportsRow, error) {
-	rows, err := q.db.Query(ctx, listImports, restaurantID)
+func (q *Queries) ListImports(ctx context.Context, arg ListImportsParams) ([]ListImportsRow, error) {
+	rows, err := q.db.Query(ctx, listImports, arg.RestaurantID, arg.Side)
 	if err != nil {
 		return nil, err
 	}
@@ -600,6 +618,27 @@ func (q *Queries) NextPendingPage(ctx context.Context, arg NextPendingPageParams
 	var i NextPendingPageRow
 	err := row.Scan(&i.Seq, &i.AssetID, &i.PageNo)
 	return i, err
+}
+
+const ownCharactersSince = `-- name: OwnCharactersSince :one
+SELECT coalesce(sum((a.input_ref->>'characters')::int), 0)::bigint
+FROM ai_runs a
+JOIN menu_imports i ON i.restaurant_id = a.restaurant_id AND i.id::text = a.input_ref->>'import_id'
+WHERE a.restaurant_id = $1 AND a.purpose = 'translation' AND a.started_at >= $2
+  AND i.side = 'restaurant'
+`
+
+type OwnCharactersSinceParams struct {
+	RestaurantID uuid.UUID
+	Since        pgtype.Timestamptz
+}
+
+// Characters of the restaurant's own uploads sent for translating (D-202).
+func (q *Queries) OwnCharactersSince(ctx context.Context, arg OwnCharactersSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, ownCharactersSince, arg.RestaurantID, arg.Since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const pagesSentSince = `-- name: PagesSentSince :one
@@ -844,8 +883,8 @@ func (q *Queries) SetTranslating(ctx context.Context, arg SetTranslatingParams) 
 const updateRow = `-- name: UpdateRow :exec
 UPDATE menu_import_rows
 SET parent_row_id = $1, price_mode = $2, prices = $3, review_state = $4,
-    corrected = $5, version = version + 1
-WHERE restaurant_id = $6 AND id = $7
+    corrected = $5, dietary = $6, version = version + 1
+WHERE restaurant_id = $7 AND id = $8
 `
 
 type UpdateRowParams struct {
@@ -854,6 +893,7 @@ type UpdateRowParams struct {
 	Prices       []byte
 	ReviewState  string
 	Corrected    bool
+	Dietary      []byte
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
 }
@@ -865,6 +905,7 @@ func (q *Queries) UpdateRow(ctx context.Context, arg UpdateRowParams) error {
 		arg.Prices,
 		arg.ReviewState,
 		arg.Corrected,
+		arg.Dietary,
 		arg.RestaurantID,
 		arg.ID,
 	)

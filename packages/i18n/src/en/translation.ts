@@ -54,4 +54,9 @@ export const translation = {
   "translation.error.text_too_long": "The text is too long.",
   "translation.error.ingredients_count": "Translate every ingredient.",
   "translation.error.english_changed": "The English changed. Edit the translation and save it.",
+  "translation.own.intro":
+    "Saved text is approved and shows on your public menu. Before your first publish, it shows once you publish.",
+  "translation.own.save": "Save and make live",
+  "translation.own.check": "Make live",
+  "translation.own.check_all": "Make all live ({n})",
 };

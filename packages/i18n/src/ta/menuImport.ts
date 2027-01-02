@@ -4,6 +4,9 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.error.heic_not_supported":
     "இந்தப் புகைப்பட வடிவம் ஆதரிக்கப்படவில்லை. இதை உங்கள் iPhone-இலிருந்து பதிவேற்றுங்கள், அல்லது முதலில் JPEG அல்லது PDF ஆகச் சேமியுங்கள்.",
   "menuImport.link": "அச்சிட்ட மெனுவைப் படிக்கச் செய்",
+  "menuImport.own.link": "உங்கள் அச்சிட்ட மெனுவைப் பதிவேற்றுங்கள்",
+  "menuImport.own.title": "உங்கள் மெனுவைப் பதிவேற்றுங்கள்",
+  "menuImport.own.back": "தொடக்கப் பக்கத்திற்குத் திரும்பு",
   "menuImport.title": "அச்சிட்ட மெனுவைப் படிக்கச் செய்",
   "menuImport.back": "உணவகத்திற்குத் திரும்பு",
   "menuImport.files": "மெனுவின் புகைப்படங்கள் அல்லது PDF",
@@ -101,6 +104,8 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.failure.provider_not_configured": "படிக்கும் சேவை அமைக்கப்படவில்லை.",
   "menuImport.failure.page_missing": "பக்கத்தின் படம் காணவில்லை.",
   "menuImport.failure.read_failed": "படித்தல் தோல்வியடைந்தது.",
+  "menuImport.failure.daily_translation_limit":
+    "24 மணி நேரத்தில் 2,00,000 எழுத்துகள் என்ற மொழிபெயர்ப்பு வரம்பு எட்டப்பட்டது. பிறகு மீண்டும் முயற்சிக்கவும்.",
   "menuImport.failure.translate_failed": "மொழிபெயர்ப்பு தோல்வியடைந்தது.",
   "menuImport.failure.texts_refused":
     "சில உரைகளை மொழிபெயர்க்க முடியவில்லை. அவற்றை நீங்களே தட்டச்சு செய்யுங்கள்.",
@@ -122,6 +127,21 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.field.category_not_accepted": "முதலில் இந்த உணவின் பிரிவை ஏற்கவும்.",
   "menuImport.field.category_missing": "இந்த உணவின் பிரிவைத் தேர்ந்தெடுக்கவும்.",
   "menuImport.field.other": "இதைச் சேமிக்க முடியவில்லை.",
+  "menuImport.publish.see": "சேர்க்கும் முன் மெனுவைப் பாருங்கள்",
+  "menuImport.publish.title": "வாடிக்கையாளர்கள் காணும் உங்கள் மெனு",
+  "menuImport.publish.back": "சரிபார்ப்புக்குத் திரும்பு",
+  "menuImport.publish.live_intro": "நீங்கள் வெளியிடு அழுத்தியதும் வாடிக்கையாளர்கள் இதைக் காண்பார்கள்.",
+  "menuImport.publish.draft_intro":
+    "உணவுகள் உங்கள் மெனுவில் சேர்க்கப்படும். மெனுவை வெளியிட்ட பிறகு வாடிக்கையாளர்கள் காண்பார்கள்.",
+  "menuImport.publish.approval_waiting":
+    "Menuly அனுப்பிய மெனு இன்னும் உங்கள் ஒப்புதலுக்காகக் காத்திருக்கிறது.",
+  "menuImport.publish.left_out": "வெளியே இருப்பவை",
+  "menuImport.publish.hidden": "வாடிக்கையாளர்களுக்குத் தெரியாது: இவை மறைக்கப்பட்ட பிரிவில் சேரும்",
+  "menuImport.publish.doubles": "இவை ஓர் உணவை மீண்டும் குறிக்கலாம்: மீண்டும் பாருங்கள்",
+  "menuImport.publish.details": "நீங்கள் தட்டச்சு செய்த உணவு மற்றும் ஒவ்வாமை விவரங்கள்",
+  "menuImport.publish.then_publish": "உங்கள் மெனுவை வெளியிடுங்கள்",
+  "menuImport.publish.missing": "இன்னும் இல்லாத மொழிபெயர்ப்புகள்",
+  "menuImport.publish.missing_in": "{language}: இன்னும் இல்லாதவை {count}",
   "menuImport.add.title": "மெனுவில் சேர்க்கவும்",
   "menuImport.add.ready": "சேர்க்கப்படும் உணவுகள்: {dishes}.",
   "menuImport.add.left":

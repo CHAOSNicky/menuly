@@ -92,6 +92,14 @@ FROM menu_item_price_entries p
 JOIN menu_items i ON i.restaurant_id = p.restaurant_id AND i.id = p.item_id
 WHERE p.restaurant_id = @restaurant_id AND p.label_custom = ANY(@labels::text[]) AND i.archived_at IS NULL;
 
+-- name: ApprovedLabelTexts :many
+-- The approved translations of price labels, by the label and its language.
+SELECT id, content_sha256
+FROM translations
+WHERE restaurant_id = @restaurant_id AND subject_type = 'price_label_custom' AND label_text = ANY(@labels::text[])
+  AND state = 'approved'
+ORDER BY id;
+
 -- name: SheetMenu :many
 -- The unarchived categories with their unarchived items, in menu order.
 SELECT c.id AS category_id, c.name_en AS category_name, i.id AS item_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
