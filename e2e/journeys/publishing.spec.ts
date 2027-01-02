@@ -3,6 +3,7 @@ import { en } from "../../packages/i18n/src/en";
 import { expectAccessible } from "../lib/a11y";
 import { tickAt } from "../lib/clock";
 import { approveEnglish, inOnboarding } from "../lib/db";
+import { diner, dish } from "../lib/diner";
 import { APP_ORIGIN, DOMAIN, HTTPS_PORT, USERS } from "../lib/env";
 import { clearMail, subjectsFor, waitForMail } from "../lib/mail";
 import { expect, test } from "../lib/test";
@@ -37,18 +38,6 @@ async function newPerson(browser: Browser): Promise<Page> {
   const context = await browser.newContext();
   return context.newPage();
 }
-
-// What a diner sees at the restaurant's address, read again until it holds: a change is there
-// within a minute (PB-6).
-async function diner(page: Page, holds: () => Promise<void>): Promise<void> {
-  await expect(async () => {
-    await page.reload();
-    await holds();
-  }).toPass({ timeout: 60_000 });
-}
-
-// A dish on the public page or a preview of it: the button that opens it.
-const dish = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
 async function dinerSeesMenu(page: Page, name: string, price: string): Promise<void> {
   await diner(page, async () => {
