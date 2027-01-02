@@ -16,6 +16,7 @@ import { RestaurantHome } from "./RestaurantHome";
 import { RestaurantRoute } from "./RestaurantRoute";
 import { ReviewRoute, ReviewsRoute } from "./ReviewRoutes";
 import { Start } from "./Start";
+import { TranslationRoute } from "./TranslationRoute";
 
 // The restaurant dashboard's route table (T6 and T7 design notes). Every screen under /r/:rid
 // opens the restaurant first; the navigation lists Members only with `members.manage` and the
@@ -220,6 +221,15 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <ReviewRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/translations/:locale",
+    capability: "translation.approve",
+    element: (
+      <RestaurantRoute>
+        <TranslationRoute />
       </RestaurantRoute>
     ),
   },

@@ -489,6 +489,12 @@ fieldset + .review-list {
   }
 }
 
+/* As wide as the one-line fields beside it. */
+.translation-field textarea {
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+
 .translation-english {
   margin: 0;
   overflow-wrap: anywhere;

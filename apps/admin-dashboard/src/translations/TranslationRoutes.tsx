@@ -114,7 +114,13 @@ export function TranslationSheetRoute() {
           <Link to={`/restaurants/${rid}/languages`}>{t("send_menu.pick_link")}</Link>
         </>
       ) : (
-        <Sheet key={`${rid}-${locale}`} rid={rid} locale={locale} onboarding={scope.onboarding} />
+        <Sheet
+          key={`${rid}-${locale}`}
+          api="admin"
+          rid={rid}
+          locale={locale}
+          onboarding={scope.onboarding}
+        />
       )}
     </>
   );

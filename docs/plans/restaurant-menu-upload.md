@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Plan approved by the founder on 2027-01-02, the limits included (D-202); Build comes next.
-- **Next action:** Build, Task 6 (Sonnet 5.6, `medium`).
-- **Checks:** after Task 5, front-end tests, axe at 360 px and desktop (against a faked server), Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
+- **Next action:** Build, Task 7 (Sonnet 5.6, `medium`).
+- **Checks:** after Task 6, front-end tests, axe at 360 px and desktop (against a faked server), Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
 
 ## Global Constraints
 
@@ -165,9 +165,9 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 
 **Produces:** `<Sheet api rid locale … />`, `translationsApi(client, api, rid, locale, changeRequest?)`.
 
-- [ ] Move first, admin green, in a commit of its own.
-- [ ] Failing page tests: the restaurant's sheet calls only its own routes and shows no change-request bar; the button says that the text goes live; "Still correct" on an outdated row; only picked languages are offered, with a link to pick others; the Languages page links to each picked language; a read-only restaurant reads and changes nothing; leaving with unsaved text asks first.
-- [ ] Browser check at 360 px and desktop with axe. Commit, push.
+- [x] Move first, admin green, in a commit of its own.
+- [x] Failing page tests: the restaurant's sheet calls only its own routes and shows no change-request bar; the button says that the text goes live; "Still correct" on an outdated row; only picked languages are offered, with a link to pick others; the Languages page links to each picked language; a read-only restaurant reads and changes nothing; leaving with unsaved text asks first.
+- [x] Browser check at 360 px and desktop with axe. Commit, push.
 
 ### Task 7: Journeys and documents
 

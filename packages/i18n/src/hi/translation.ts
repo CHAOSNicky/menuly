@@ -55,4 +55,9 @@ export const translation: Record<keyof typeof english, string> = {
   "translation.error.text_too_long": "पाठ बहुत लंबा है।",
   "translation.error.ingredients_count": "हर सामग्री का अनुवाद करें।",
   "translation.error.english_changed": "अंग्रेज़ी बदल गई। अनुवाद ठीक करके सहेजें।",
+  "translation.own.intro":
+    "सहेजा गया पाठ स्वीकृत होकर आपके सार्वजनिक मेनू पर दिखता है। पहली बार प्रकाशित करने से पहले सहेजा गया पाठ प्रकाशित करने पर दिखेगा।",
+  "translation.own.save": "सहेजें और लाइव करें",
+  "translation.own.check": "लाइव करें",
+  "translation.own.check_all": "सभी लाइव करें ({n})",
 };

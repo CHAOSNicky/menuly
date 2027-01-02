@@ -57,4 +57,9 @@ export const translation: Record<keyof typeof english, string> = {
   "translation.error.text_too_long": "உரை மிக நீளமானது.",
   "translation.error.ingredients_count": "ஒவ்வொரு பொருளையும் மொழிபெயர்க்கவும்.",
   "translation.error.english_changed": "ஆங்கிலம் மாறியது. மொழிபெயர்ப்பைத் திருத்திச் சேமிக்கவும்.",
+  "translation.own.intro":
+    "சேமித்த உரை ஒப்புதல் பெற்று உங்கள் பொது மெனுவில் காட்டப்படும். முதல் முறை வெளியிடுவதற்கு முன், நீங்கள் வெளியிட்டதும் காட்டப்படும்.",
+  "translation.own.save": "சேமித்து நேரலையாக்கு",
+  "translation.own.check": "நேரலையாக்கு",
+  "translation.own.check_all": "அனைத்தையும் நேரலையாக்கு ({n})",
 };
