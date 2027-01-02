@@ -26,7 +26,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Restaurant's own menu upload** (Session 1): built; review and close comes next. Plan: [`plans/restaurant-menu-upload.md`](plans/restaurant-menu-upload.md).
+**Restaurant's own menu upload** (Session 1): built and reviewed; the pull request and the founder's own try with a phone are left. Not run yet: CI, and the journeys in Firefox and WebKit.
 
 **Next:** Bills and payments (Session 2); Owner report (Session 1) after Restaurant's own menu upload. Each task needs the founder's go-ahead.
 
