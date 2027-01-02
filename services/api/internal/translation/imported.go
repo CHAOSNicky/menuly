@@ -53,7 +53,8 @@ func AddEnabled(ctx context.Context, tx pgx.Tx, rid uuid.UUID, add []string) (uu
 // overwrites a translation.
 func AddImported(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pass teamchange.Pass, in Imported,
 	now time.Time) (ImportResult, error) {
-	english, hash, revision, err := Source(ctx, tx, rid, in.Subject, true)
+	live := liveAtOnce(pass, a)
+	english, hash, revision, err := sourceFor(ctx, tx, rid, in.Subject, true, !live)
 	if err != nil {
 		return 0, err
 	}
@@ -77,7 +78,6 @@ func AddImported(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Act
 	if err != nil {
 		return 0, err
 	}
-	live := pass.Ended || !a.Internal
 	if live && Complete(english, t) != nil {
 		return ImportIncomplete, nil
 	}

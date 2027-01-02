@@ -435,6 +435,35 @@ func cases() map[string]func(w *writers) call {
 		return call{who: w.admin, method: http.MethodPost, path: admin + "/translations/kn/confirm", status: http.StatusNoContent,
 			body: map[string]any{"translations": []map[string]any{{"id": id, "content_sha256": sha, "source_sha256": source}}}}
 	}
+	// The restaurant's own translations are the same three writes on its routes.
+	const own = "/api/restaurants/{rid}/translations/{locale}"
+	sheetOfKannada := "/api/restaurants/" + restA.String() + "/translations/kn"
+	out["PUT "+own] = func(w *writers) call {
+		w.enableKannada()
+		dish := w.newDish(w.name("Rava Idli"))
+		sheet := w.expect(w.owner, http.MethodGet, sheetOfKannada, nil, http.StatusOK, "")
+		var source any
+		for _, r := range sheet["rows"].([]any) {
+			if row := r.(map[string]any); row["subject_id"] == dish.String() {
+				source = row["source_sha256"]
+			}
+		}
+		return call{who: w.owner, method: http.MethodPut, path: sheetOfKannada, status: http.StatusOK,
+			body: map[string]any{"subject_type": "item", "subject_id": dish, "source_sha256": source, "open_id": nil, "version": 0,
+				"name": "ರವೆ ಇಡ್ಲಿ"}}
+	}
+	out["POST "+own+"/check"] = func(w *writers) call {
+		w.enableKannada()
+		id, sha, _ := w.draftTranslation(w.newDish(w.name("Kanchi Idli")), "draft")
+		return call{who: w.owner, method: http.MethodPost, path: sheetOfKannada + "/check", status: http.StatusNoContent,
+			body: map[string]any{"translations": []map[string]any{{"id": id, "content_sha256": sha}}}}
+	}
+	out["POST "+own+"/confirm"] = func(w *writers) call {
+		w.enableKannada()
+		id, sha, source := w.draftTranslation(w.newDish(w.name("Benne Dosa")), "outdated")
+		return call{who: w.owner, method: http.MethodPost, path: sheetOfKannada + "/confirm", status: http.StatusNoContent,
+			body: map[string]any{"translations": []map[string]any{{"id": id, "content_sha256": sha, "source_sha256": source}}}}
+	}
 	out["POST /api/admin/restaurants/{rid}/publications/{no}/restore"] = func(w *writers) call {
 		then := w.newest()
 		w.newDish(w.name("Rasam Vada"))
@@ -486,6 +515,7 @@ var noChange = map[string]string{
 
 	"POST /api/admin/restaurants/{rid}/translations/{locale}/discard": "drops drafts, never the approved text",
 	"POST /api/admin/vocabulary/{locale}/approve":                     "the platform's words: publishing.due takes them up",
+	"POST /api/restaurants/{rid}/translations/{locale}/discard":       "drops drafts, never the approved text",
 
 	"POST /api/restaurants/{rid}/photos/uploads":                               "an upload is not on the menu",
 	"POST /api/restaurants/{rid}/photos/uploads/{aid}/complete":                "an upload is not on the menu",

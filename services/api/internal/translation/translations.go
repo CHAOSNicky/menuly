@@ -149,7 +149,7 @@ func nameSource(name string) source {
 // readSources returns the current English of the named subjects. An archived or
 // foreign item or category is absent. With inUse, so is a label that no
 // unarchived item has; otherwise a label is its own English. With drafts, a
-// dish's open version counts (drafting).
+// dish's open version counts (preparing).
 func readSources(ctx context.Context, q *store.Queries, rid uuid.UUID, wanted subjects, inUse, drafts bool) (map[subjectKey]source, error) {
 	items, categories, labels := wanted.items, wanted.categories, wanted.labels
 	out := map[subjectKey]source{}
@@ -238,11 +238,21 @@ func restaurantSource(ctx context.Context, q *store.Queries, rid uuid.UUID, draf
 }
 
 // Source returns the current English of s, its hash and, for an item, the ID of
-// the version it is from (drafting). An archived or foreign subject is not
+// the version it is from (preparing). An archived or foreign subject is not
 // found, and an item without such a version is refused. With lock, the item or category row
 // is held until tx ends. A label is its own English; whether an item still has
 // it is LabelInUse.
 func Source(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock bool) (Text, [32]byte, *uuid.UUID, error) {
+	drafts, err := preparing(ctx, tx, rid, true)
+	if err != nil {
+		return Text{}, [32]byte{}, nil, err
+	}
+	return sourceFor(ctx, tx, rid, s, lock, drafts)
+}
+
+// sourceFor is Source with the choice of English made: with drafts, a dish's
+// open version counts.
+func sourceFor(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock, drafts bool) (Text, [32]byte, *uuid.UUID, error) {
 	q := store.New(tx)
 	var items, categories []uuid.UUID
 	var labels []string
@@ -269,10 +279,6 @@ func Source(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock bool)
 		restaurant, key = true, subjectKey{s.Type, s.ID.String()}
 	default:
 		return Text{}, [32]byte{}, nil, apperr.Invalid("validation", map[string]string{"subject_type": "invalid"})
-	}
-	drafts, err := drafting(ctx, tx, rid)
-	if err != nil {
-		return Text{}, [32]byte{}, nil, err
 	}
 	found, err := readSources(ctx, q, rid, subjects{items, categories, labels, restaurant}, false, drafts)
 	if err != nil {
@@ -387,10 +393,10 @@ func move(ctx context.Context, tx pgx.Tx, row store.Translation, to string, now 
 	return record(ctx, tx, "translation.state_changed", row, row.State, to)
 }
 
-// teamWrite opens a change of the translations of locale by a: the rule for the
-// team first (teamchange.Gate) and, while the menu is being prepared, only a
-// language it shows.
-func teamWrite(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, locale string, now time.Time) (teamchange.Pass, error) {
+// write opens a change of the translations of locale by a: the gate first
+// (teamchange.Gate) and then only a language the menu shows. The team after
+// onboarding translates any language, on the restaurant's request.
+func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, locale string, now time.Time) (teamchange.Pass, error) {
 	if !slices.Contains(Locales, locale) {
 		return teamchange.Pass{}, errUnknownLocale
 	}
@@ -436,20 +442,22 @@ func publish(ctx context.Context, tx pgx.Tx, row store.Translation, a teamchange
 		SubjectID: subject, EventID: event, Detail: teamchange.Detail{Fields: []string{row.Locale}}}, now)
 }
 
-// Save keeps a draft of the translation of a subject, by the team member a. It
+// Save keeps the translation of a subject that a wrote. It
 // updates the open draft or checked row, which is then an unchecked draft. A row
 // whose text was sent, or has changes requested, is discarded and replaced by a
 // new one that names its editors too, so that what was sent never changes. It is
 // refused while the open row waits for approval, when the English is not the one
-// named, and when the open row is not the one named. After onboarding the text
-// must be complete, and it is checked, approved and told to the Owner at once.
+// named, and when the open row is not the one named. A Save that is live at once
+// (liveAtOnce) must be complete; it is approved with the save, and the team's
+// is told to the Owner. Otherwise it is a draft.
 func Save(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, in SaveInput, now time.Time) (Translation, error) {
-	pass, err := teamWrite(ctx, tx, rid, a, in.Locale, now)
+	pass, err := write(ctx, tx, rid, a, in.Locale, now)
 	if err != nil {
 		return Translation{}, err
 	}
 	by := a.UserID
-	english, hash, revision, err := Source(ctx, tx, rid, in.Subject, true)
+	live := liveAtOnce(pass, a)
+	english, hash, revision, err := sourceFor(ctx, tx, rid, in.Subject, true, !live)
 	if err != nil {
 		return Translation{}, err
 	}
@@ -484,7 +492,7 @@ func Save(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, in 
 	if err != nil {
 		return Translation{}, err
 	}
-	if pass.Ended {
+	if live {
 		if err := Complete(english, t); err != nil {
 			return Translation{}, err
 		}
@@ -517,7 +525,7 @@ func Save(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, in 
 			return Translation{}, err
 		}
 	}
-	if pass.Ended {
+	if live {
 		if err := publish(ctx, tx, row, a, pass, now); err != nil {
 			return Translation{}, err
 		}
@@ -565,8 +573,9 @@ func errBatchSize() error {
 }
 
 // lockBatch locks the translations of list, of one locale, all of which must be
-// the restaurant's, and before them their subjects.
-func lockBatch(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, list []Seen, what readBatch) (batch, error) {
+// the restaurant's, and before them their subjects. team says whose English is
+// read (preparing).
+func lockBatch(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, list []Seen, what readBatch, team bool) (batch, error) {
 	q := store.New(tx)
 	if !slices.Contains(Locales, locale) {
 		return batch{}, errUnknownLocale
@@ -599,7 +608,7 @@ func lockBatch(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, lis
 		if err := lockSubjects(ctx, q, rid, wanted.items, wanted.categories); err != nil {
 			return batch{}, err
 		}
-		drafts, err := drafting(ctx, tx, rid)
+		drafts, err := preparing(ctx, tx, rid, team)
 		if err != nil {
 			return batch{}, err
 		}
@@ -681,15 +690,17 @@ func (b batch) seenIn(i int, e Seen) error {
 	return entryError(i, Complete(src.text, textOf(row)))
 }
 
-// Check is Menuly's check of complete drafts (D-64), all or none. After
-// onboarding, where a draft is left over from before, the check also approves it.
+// Check takes complete drafts as checked (D-64), all or none. Where a Save is
+// live at once (liveAtOnce), so where a draft is left over from before, the
+// check also approves them.
 func Check(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, locale string, list []Seen, now time.Time) error {
-	pass, err := teamWrite(ctx, tx, rid, a, locale, now)
+	pass, err := write(ctx, tx, rid, a, locale, now)
 	if err != nil {
 		return err
 	}
 	q := store.New(tx)
-	b, err := lockBatch(ctx, tx, rid, locale, list, withUse)
+	live := liveAtOnce(pass, a)
+	b, err := lockBatch(ctx, tx, rid, locale, list, withUse, a.Internal)
 	if err != nil {
 		return err
 	}
@@ -706,7 +717,7 @@ func Check(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, lo
 		if err := record(ctx, tx, "translation.state_changed", row, row.State, StateChecked); err != nil {
 			return err
 		}
-		if !pass.Ended {
+		if !live {
 			continue
 		}
 		row.State = StateChecked
@@ -720,7 +731,7 @@ func Check(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, lo
 // Discard drops drafts, checked rows and rows with changes requested, all or
 // none. A live translation of the same subject stays.
 func Discard(ctx context.Context, tx pgx.Tx, rid, _ uuid.UUID, locale string, list []Seen, now time.Time) error {
-	b, err := lockBatch(ctx, tx, rid, locale, list, rowsOnly)
+	b, err := lockBatch(ctx, tx, rid, locale, list, rowsOnly, false)
 	if err != nil {
 		return err
 	}
@@ -839,17 +850,18 @@ func targetType(subject string) string {
 }
 
 // Confirm is "Still correct": the text of an outdated translation is copied to
-// the current English, without retyping (D-111). While the menu is being
-// prepared the copy is checked and waits for the onboarding approval, and the
-// live row stays as it is; afterwards the copy is approved at once. All or none.
+// the current English, without retyping (D-111). Where a Save is live at once
+// (liveAtOnce) the copy is approved at once. For the team while the menu is
+// being prepared it is checked and waits for the onboarding approval, and the
+// live row stays as it is. All or none.
 func Confirm(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, locale string, list []Seen, now time.Time) error {
-	pass, err := teamWrite(ctx, tx, rid, a, locale, now)
+	pass, err := write(ctx, tx, rid, a, locale, now)
 	if err != nil {
 		return err
 	}
-	by := a.UserID
+	by, live := a.UserID, liveAtOnce(pass, a)
 	q := store.New(tx)
-	b, err := lockBatch(ctx, tx, rid, locale, list, withUse)
+	b, err := lockBatch(ctx, tx, rid, locale, list, withUse, a.Internal)
 	if err != nil {
 		return err
 	}
@@ -883,7 +895,7 @@ func Confirm(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, 
 			return entryError(i, err)
 		}
 		// A draft of the English never marks an approved translation outdated.
-		if row.State == StateApproved && pass.Ended {
+		if row.State == StateApproved && live {
 			if err := move(ctx, tx, row, StateOutdated, now); err != nil {
 				return err
 			}
@@ -901,7 +913,7 @@ func Confirm(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, 
 		if err != nil {
 			return err
 		}
-		if !pass.Ended {
+		if !live {
 			continue
 		}
 		if err := publish(ctx, tx, copied, a, pass, now); err != nil {
@@ -930,12 +942,13 @@ type Row struct {
 	Open         *Translation `json:"open"`
 }
 
-// LoadSheet reads the sheet of locale with a fixed number of queries.
-func LoadSheet(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string) (Sheet, error) {
+// LoadSheet reads the sheet of locale, with the English that a translates, with
+// a fixed number of queries.
+func LoadSheet(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, locale string) (Sheet, error) {
 	if !slices.Contains(Locales, locale) {
 		return Sheet{}, errUnknownLocale
 	}
-	drafts, err := drafting(ctx, tx, rid)
+	drafts, err := preparing(ctx, tx, rid, a.Internal)
 	if err != nil {
 		return Sheet{}, err
 	}

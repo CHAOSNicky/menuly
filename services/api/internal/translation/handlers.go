@@ -1,7 +1,7 @@
 package translation
 
-// The HTTP endpoints of the translation package. Each exists in the restaurant
-// group and in the admin group; the access middleware has checked the session,
+// The HTTP endpoints of the translation package, most in the restaurant group
+// and in the admin group; the access middleware has checked the session,
 // the restaurant and the route's capability.
 
 import (
@@ -118,9 +118,13 @@ func (h *Handlers) Languages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	a, ok := h.actor(w, r, p)
+	if !ok {
+		return
+	}
 	var out []Language
 	if !h.run(w, r, p, "restaurant", func(ctx context.Context, tx pgx.Tx) (err error) {
-		out, err = Languages(ctx, tx, p.RestaurantID)
+		out, err = Languages(ctx, tx, p.RestaurantID, a)
 		return err
 	}) {
 		return
@@ -128,8 +132,9 @@ func (h *Handlers) Languages(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"languages": out})
 }
 
-// teamActor is p as the maker of a change; it has answered when ok is false.
-func (h *Handlers) teamActor(w http.ResponseWriter, r *http.Request, p authz.Principal) (teamchange.Actor, bool) {
+// actor is p as a translator, of the restaurant or of the team; it has answered
+// when ok is false.
+func (h *Handlers) actor(w http.ResponseWriter, r *http.Request, p authz.Principal) (teamchange.Actor, bool) {
 	a, err := teamchange.ActorOf(r, p)
 	if err != nil {
 		httpx.WriteError(w, r, err)
@@ -146,7 +151,7 @@ func (h *Handlers) SetEnabled(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a, ok := h.teamActor(w, r, p)
+	a, ok := h.actor(w, r, p)
 	if !ok {
 		return
 	}
@@ -188,9 +193,13 @@ func (h *Handlers) Sheet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	a, ok := h.actor(w, r, p)
+	if !ok {
+		return
+	}
 	var out Sheet
 	if !h.run(w, r, p, "translation", func(ctx context.Context, tx pgx.Tx) (err error) {
-		out, err = LoadSheet(ctx, tx, p.RestaurantID, locale)
+		out, err = LoadSheet(ctx, tx, p.RestaurantID, a, locale)
 		return err
 	}) {
 		return
@@ -209,7 +218,7 @@ func (h *Handlers) Save(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a, ok := h.teamActor(w, r, p)
+	a, ok := h.actor(w, r, p)
 	if !ok {
 		return
 	}
@@ -305,7 +314,7 @@ func (h *Handlers) batch(w http.ResponseWriter, r *http.Request, withSource bool
 	if !ok {
 		return
 	}
-	a, ok := h.teamActor(w, r, p)
+	a, ok := h.actor(w, r, p)
 	if !ok {
 		return
 	}

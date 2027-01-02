@@ -43,12 +43,23 @@ type Language struct {
 	Missing  int    `json:"missing"`  // neither an open nor a live translation
 }
 
-// drafting reports whether the menu of rid is still being prepared: until the
-// onboarding approval, the English to translate is the open version of a dish,
-// else the approved one (D-161); afterwards the approved one (D-111).
-func drafting(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (bool, error) {
+// preparing reports whether a translator reads a menu that is still being
+// prepared: the team, until the onboarding approval. The English to translate
+// is then the open version of a dish, else the approved one (D-161). Otherwise,
+// and always for the restaurant, it is the approved English (D-111).
+func preparing(ctx context.Context, tx pgx.Tx, rid uuid.UUID, team bool) (bool, error) {
+	if !team {
+		return false, nil
+	}
 	ended, err := teamchange.Ended(ctx, tx, rid)
 	return !ended, err
+}
+
+// liveAtOnce reports whether what a saves is approved with the save: the
+// restaurant's own always (D-202), the team's after onboarding (D-144). It is
+// the other side of preparing.
+func liveAtOnce(pass teamchange.Pass, a teamchange.Actor) bool {
+	return pass.Ended || !a.Internal
 }
 
 func enabledLocales(ctx context.Context, q *store.Queries, rid uuid.UUID) ([]string, error) {
@@ -107,7 +118,7 @@ func SetEnabled(ctx context.Context, tx pgx.Tx, rid uuid.UUID, from, to []string
 type subjectKey struct{ kind, key string }
 
 // sources returns the hash of the current English of every subject of rid; with
-// drafts, a dish's open version counts (drafting).
+// drafts, a dish's open version counts (preparing).
 func sources(ctx context.Context, q *store.Queries, rid uuid.UUID, drafts bool) (map[subjectKey][32]byte, error) {
 	items, err := q.ItemSources(ctx, store.ItemSourcesParams{RestaurantID: rid, Drafts: drafts})
 	if err != nil {
@@ -140,14 +151,14 @@ func sources(ctx context.Context, q *store.Queries, rid uuid.UUID, drafts bool) 
 }
 
 // Languages returns every translation language of restaurant rid with its
-// progress.
-func Languages(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Language, error) {
+// progress, against the English that a translates.
+func Languages(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor) ([]Language, error) {
 	q := store.New(tx)
 	enabled, err := enabledLocales(ctx, q, rid)
 	if err != nil {
 		return nil, err
 	}
-	drafts, err := drafting(ctx, tx, rid)
+	drafts, err := preparing(ctx, tx, rid, a.Internal)
 	if err != nil {
 		return nil, err
 	}

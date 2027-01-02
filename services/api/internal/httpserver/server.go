@@ -748,6 +748,14 @@ func translationRoutes(rs *authz.Routes, h *translation.Handlers) {
 	selectLanguages := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationLanguagesSelect}
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.Languages))
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.SetEnabled))
+	// The restaurant writes its own translations (D-202).
+	translate := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationApprove}
+	sheet := "/api/restaurants/{rid}/translations/{locale}"
+	rs.Handle(http.MethodGet, sheet, translate, http.HandlerFunc(h.Sheet))
+	rs.Handle(http.MethodPut, sheet, translate, http.HandlerFunc(h.Save))
+	rs.Handle(http.MethodPost, sheet+"/check", translate, http.HandlerFunc(h.Check))
+	rs.Handle(http.MethodPost, sheet+"/discard", translate, http.HandlerFunc(h.Discard))
+	rs.Handle(http.MethodPost, sheet+"/confirm", translate, http.HandlerFunc(h.Confirm))
 }
 
 // vocabularyRoutes declares the endpoints of the platform's fixed public words

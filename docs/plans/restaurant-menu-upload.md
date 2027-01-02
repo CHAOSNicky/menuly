@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Plan approved by the founder on 2027-01-02, the limits included (D-202); Build comes next.
-- **Next action:** Build, Task 3 (Sonnet 5.6, `high`).
-- **Checks:** after Task 2, Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
+- **Next action:** Build, Task 4 (Sonnet 5.6, `medium`).
+- **Checks:** after Task 3, Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
 
 ## Global Constraints
 
@@ -136,8 +136,8 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 
 **Produces:** one function that answers, for an actor, "is this Save live at once?" (not internal, or onboarding ended) and "which English?" (drafts only for the team before onboarding ends); `Save`, `Check`, `Confirm`, `Discard`, `Source`, `LoadSheet` and `Languages` use it. `LoadSheet(ctx, tx, rid, a teamchange.Actor, locale)`, `Languages(ctx, tx, rid, a teamchange.Actor)`.
 
-- [ ] Failing tests: `TestRestaurantSaveIsLive` (before and after publication; a new version only when live; capacity `restaurant_approver`; no notice); `TestRestaurantOnlyPickedLanguages` (409 `language_not_picked`, also after onboarding); `TestRestaurantConfirmsOutdated` ("Still correct" live at once; refused when the English changed again); `TestRestaurantTranslatesApprovedEnglish` (an approved dish with an open team draft: the sheet shows the approved English and a Save is for it; a dish that is only a draft is counted, not listed; the Languages page counts the saved translation as up to date); `TestRestaurantTakesAnOpenDraft` (check and save of a team draft go live; one that waits in a review request 409); incomplete 422 with the field; permissions (Staff 403) and isolation on the five routes.
-- [ ] Code. The team's tests pass unchanged except for the new argument. Quick checks, commit, push.
+- [x] Failing tests: `TestRestaurantSaveIsLive` (before and after publication; a new version only when live; capacity `restaurant_approver`; no notice); `TestRestaurantOnlyPickedLanguages` (409 `language_not_picked`, also after onboarding); `TestRestaurantConfirmsOutdated` ("Still correct" live at once; refused when the English changed again); `TestRestaurantTranslatesApprovedEnglish` (an approved dish with an open team draft: the sheet shows the approved English and a Save is for it; a dish that is only a draft is counted, not listed; the Languages page counts the saved translation as up to date); `TestRestaurantTakesAnOpenDraft` (check and save of a team draft go live; one that waits in a review request 409); incomplete 422 with the field; permissions (Staff 403) and isolation on the five routes.
+- [x] Code. The team's tests pass unchanged except for the new argument. Quick checks, commit, push.
 
 ### Task 4: Uploading and checking in the restaurant dashboard
 
