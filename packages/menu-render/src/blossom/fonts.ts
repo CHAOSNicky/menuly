@@ -3,10 +3,10 @@
 import "@fontsource/marcellus/latin-400.css";
 import "@fontsource/outfit/latin-400.css";
 import "@fontsource/outfit/latin-700.css";
-import "@fontsource/great-vibes/latin-400.css";
+import "../fonts/great-vibes-400.css";
 import "@fontsource/noto-sans-kannada/kannada-400.css";
 import "@fontsource/noto-sans-kannada/kannada-700.css";
-import "@fontsource/noto-sans-devanagari/devanagari-400.css";
-import "@fontsource/noto-sans-devanagari/devanagari-700.css";
+import "../fonts/devanagari-400.css";
+import "../fonts/devanagari-700.css";
 import "@fontsource/noto-sans-tamil/tamil-400.css";
 import "@fontsource/noto-sans-tamil/tamil-700.css";

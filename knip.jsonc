@@ -2,6 +2,14 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     "e2e": { "entry": ["fake-sarvam.mjs"] },
+    // These fonts are named in url() of src/fonts/*.css, which knip does not read.
+    "packages/menu-render": {
+      "ignoreDependencies": [
+        "@fontsource/caveat",
+        "@fontsource/great-vibes",
+        "@fontsource/noto-sans-devanagari",
+      ],
+    },
   },
   // Vendored as published: the UPI test page's file exports more than the page uses, and the
   // Impeccable skill (doc 13 §6) runs its own scripts.

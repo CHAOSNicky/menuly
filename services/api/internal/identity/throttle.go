@@ -206,6 +206,13 @@ func (b *Bucket) Allow(key string) bool {
 	return true
 }
 
+// AllowRequest takes a token for the client of r, keyed as Limit keys it, and
+// reports whether one was left; true when the client cannot be told.
+func (b *Bucket) AllowRequest(r *http.Request) bool {
+	p, err := ipPrefix(httpx.ClientIP(r))
+	return err != nil || b.Allow(p.String())
+}
+
 func (b *Bucket) refill(t *tokens, now time.Time) float64 {
 	elapsed := now.Sub(t.last).Seconds()
 	if elapsed < 0 {

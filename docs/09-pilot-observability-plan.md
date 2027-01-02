@@ -32,7 +32,7 @@
 | M9 | Google Sheets workbook on the company Workspace account (plan per D-48) with roster, time log, support log, QR placements, field tests, usability sessions, interviews; data validation | 5.6 |
 | M10 | GitHub labels and issue templates (bug, incident, engineer intervention, pilot feedback) | 5.7 |
 | M11 | Weekly report pack (SQL views + scheduled CSV export) and the scorecard sheet | 6 |
-| M12 | Lighthouse CI results persisted beyond CI artifact expiry | 5.3 |
+| M12 | Lighthouse results persisted beyond CI artifact expiry | 5.3 |
 | M13 | Backups (hourly `pg_dump` to S3, daily EBS snapshots, a dump before every migration, monthly long-term copy), S3 versioning and one restore drill | 8 |
 | M14 | Privacy baseline: data inventory, notices, consent for usability sessions, team notice for the time log, access control, incident and breach procedure | 9 |
 | M15 | Data-quality checks: event registry tests, completeness checks, exclusion rules | 11 |
@@ -143,6 +143,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `item.structure_updated` | A | `changes` (category, order, visibility; per D-44) | ME-3 |
 | `restaurant.tax_display_changed` | A | `from`, `to` | D-14 |
 | `restaurant.unavailable_default_changed` | A | `from`, `to` (`hide`, `show_as_unavailable`) | |
+| `restaurant.search_indexing_changed` | A | `from`, `to` (`on`, `off`) | D-34 |
 | `item.archived` | A | — | |
 | `item.restored` | A | — (an archived item came back with an earlier version, D-197) | PB-8 |
 | `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` (the dish details `cook_minutes`, `spice_level`, `serves_min`, `serves_max`, `calories_kcal`, `highlight` and `pairs_with` are fields too) | ME-4, ME-5 |
@@ -206,13 +207,12 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 
 | Measurement | Class | Fields | Feeds |
 |---|---|---|---|
-| `qr.created` / `qr.revoked` | A | `code` | QR-3 |
 | `qr.downloaded` | A | `format` (`png`, `svg`) | whether owners got their QR |
-| `public.qr_redirected` (API log for `menuly.co.in/q/{code}`) | B | `qr_code`, `restaurant_id`, `target_host`, `status`, `restaurant_status` | QR-8 (authoritative QR-open count, D-03) |
+| `public.qr_redirected` (API log for `menuly.co.in/q/{code}`) | B | `kind` (`restaurant`, `table`), `restaurant_id`, `restaurant_status`, `status`; never the code, because a table's code opens that table | QR-8 (authoritative QR-open count, D-03) |
 | `public.host_not_found` (API log) | B | `host_label` (truncated), `status` | BG-2 drill 6, mistyped slugs |
 | Menu loads per restaurant (access-log roll-up) | C | `day_ist`, `restaurant_id`, `menu_loads`, `qr_redirects`, `bot_requests_excluded`, `status_5xx`, `bytes`, `p50/p95 duration_ms` | QR-8, QR-9 |
 | API latency and errors per route | B (log fields `route`, `status`, `duration_ms`; the API 5xx rate is checked by `menuly-watch`, D-95) | `route`, `status_class`, `duration_ms` | QR-9 |
-| Lighthouse CI per build | CI → S3 | `git_sha`, `fixture`, `lcp_ms`, `tbt_ms`, `cls`, `js_bytes_gz`, `snapshot_bytes_gz`, `a11y_violations` | QR-4, QR-5 |
+| Menu budgets per CI run | CI artifact `menu-budget` | `design`, `dishes`, `lcp` (ms), `total`, `script`, `answer`, `images`, `font` (bytes); accessibility is checked by axe in the journeys | QR-4, QR-5 |
 | Uptime check run | B (uptime Lambda logs and its metric, D-92) | `restaurant_id`, `status`, `duration_ms` | QR-6 |
 | In-venue time-to-menu | D (sheet) | `restaurant_code`, `date`, `device_model`, `network`, `signal_bars`, `seconds_to_readable`, `scanner_app` | QR-7 |
 | QR placement | D (sheet) | `placement_id`, `restaurant_code`, `location`, `print_size_cm`, `installed_at`, `scan_test_result`, `light_condition` | QR-2 |
@@ -306,17 +306,17 @@ Every payload holds IDs, counts, fixed codes and amounts only, never a PIN, a ph
 
 ### 5.3 CI
 
-Lighthouse CI and axe results are uploaded as a summary JSON per build to the S3 bucket under `reports/ci/{git_sha}/` by the *Release* workflow. GitHub Actions artifacts expire, so S3 is the record of truth.
+Each run of the browser journeys writes the figures of the public menu's budgets (QR-4) to a summary file, kept as a CI artifact for 90 days. GitHub Actions artifacts expire, so the record of truth is a copy in the S3 bucket under `reports/ci/{git_sha}/`, which the *Release* workflow makes (M12, with Monitoring).
 
 ### 5.4 Public traffic logs (Caddy access log, D-95)
 
-- There is no CDN and no load balancer. Caddy's JSON access log (host, path without the query string, status, duration, bytes, user agent; no client IP address, no port, no `X-Forwarded-For`, no `X-Menuly-CSRF` and no `Referer` header, filtered by a `format filter` in the Caddyfile) goes to the journal and from there to the daily archive under `logs/` (180 days). Access to `logs/` is limited to the instance role (write only) and the platform-admin role. Every `GetObject` on `logs/` is recorded by CloudTrail, because the archives contain the IP addresses of dashboard users from the authentication logs (D-89).
-- The `/q/{code}` response carries `Cache-Control: no-store`, so every scan reaches the API and is logged (`public.qr_redirected`). This is the authoritative QR count; the access log is the cross-check.
+- There is no CDN and no load balancer. Caddy's JSON access log (host, path without the query string and without the code of a printed QR, status, duration, bytes, user agent; no client IP address, no port, no `X-Forwarded-For`, no `X-Menuly-CSRF` and no `Referer` header, filtered by a `format filter` in the Caddyfile) goes to the journal and from there to the daily archive under `logs/` (180 days). Access to `logs/` is limited to the instance role (write only) and the platform-admin role. Every `GetObject` on `logs/` is recorded by CloudTrail, because the archives contain the IP addresses of dashboard users from the authentication logs (D-89).
+- The `/q/{code}` response carries `Cache-Control: no-store`, so every scan reaches the API and is logged (`public.qr_redirected`). One address may scan 600 times a minute, so that nobody can inflate the count without limit. This is the authoritative QR count; the access log is the cross-check.
 - A nightly worker job (`ops.traffic_rollup`, existing job framework) reads the previous IST day's Caddy access lines from the journal and writes `public_traffic_daily` (aggregates only). It recomputes the last 3 days each run. Known bot user agents are counted separately and excluded.
 
 ### 5.5 Synthetic checks
 
-- **Uptime check (D-92 item 1, kept by D-95):** a small Lambda function (Go, arm64) started by EventBridge Scheduler **every 5 minutes**. Each run requests `/q/{code}` and the menu snapshot for every pilot restaurant directly from the public hosts, checks the redirect target and the expected restaurant name, retries a failed request once, logs one line per restaurant and publishes one custom metric: the number of failing restaurants in the run (`UptimeFailingRestaurants`). Its targets are the SSM parameter `/menuly/production/uptime/targets`. It uses a known user agent excluded from pilot traffic (F9). It runs outside the instance, so it still works when the instance is down. It does not render the page in a browser; Lighthouse CI covers rendering (QR-4). Its own logs stay 7 days in CloudWatch Logs (the only log group, a few MB).
+- **Uptime check (D-92 item 1, kept by D-95):** a small Lambda function (Go, arm64) started by EventBridge Scheduler **every 5 minutes**. Each run requests `/q/{code}` and the menu snapshot for every pilot restaurant directly from the public hosts, checks the redirect target and the expected restaurant name, retries a failed request once, logs one line per restaurant and publishes one custom metric: the number of failing restaurants in the run (`UptimeFailingRestaurants`). Its targets are the SSM parameter `/menuly/production/uptime/targets`. It uses a known user agent excluded from pilot traffic (F9). It runs outside the instance, so it still works when the instance is down. It does not render the page in a browser; Lighthouse in the browser journeys covers rendering (QR-4). Its own logs stay 7 days in CloudWatch Logs (the only log group, a few MB).
 - **Propagation probe:** worker job, hourly, on the production `test` restaurant. It changes a price, polls the public snapshot through Caddy until the change is visible, records `latency_ms` in `ops_probe_runs`, then restores the price.
 - **Reconciliation:** worker job, daily at 04:00 IST. It rebuilds each pilot restaurant's snapshot in memory and compares it with the current publication. It also checks that every governed field in the snapshot has an approval event, and that no hidden, archived or unapproved record is present.
 

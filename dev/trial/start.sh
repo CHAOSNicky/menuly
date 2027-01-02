@@ -15,6 +15,8 @@ MENULY_DOMAIN="$(echo "$TRIAL_IP" | tr . -).sslip.io"
 export MENULY_DOMAIN MENULY_ENV=local MENULY_ORIGIN_PORT=8443
 # Where the worker writes the public pictures and Caddy reads them.
 export MENULY_MEDIA_DIR=/srv/media
+# The built public menu page, which the API fills.
+export MENULY_PUBLIC_MENU_DIR=/srv/public-menu
 
 menuly db roles
 menuly migrate up

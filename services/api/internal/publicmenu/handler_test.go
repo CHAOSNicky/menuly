@@ -51,6 +51,12 @@ func newEnv(t *testing.T) *env {
 // newEnvWith is newEnv with the limit of the menu's reads; nil: the API's own.
 func newEnvWith(t *testing.T, reads *identity.Bucket) *env {
 	t.Helper()
+	return newEnvLimits(t, reads, nil)
+}
+
+// newEnvLimits is newEnvWith with the limit of the first page too.
+func newEnvLimits(t *testing.T, reads, pages *identity.Bucket) *env {
+	t.Helper()
 	d := dbtest.New(t)
 	raw, err := os.ReadFile("../publishing/testdata/document.golden.json")
 	if err != nil {
@@ -62,8 +68,8 @@ func newEnvWith(t *testing.T, reads *identity.Bucket) *env {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	routes, err := httpserver.APIRoutes(httpserver.Deps{
-		Config: config.Config{Env: config.EnvTest, Domain: domain}, Pools: d.Pools, Logger: logger,
-		PublicMenuBucket: reads,
+		Config: config.Config{Env: config.EnvTest, Domain: domain, PublicMenuDir: builtApp(t)}, Pools: d.Pools, Logger: logger,
+		PublicMenuBucket: reads, PublicPageBucket: pages,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -219,8 +225,6 @@ func TestPublicMenuOfItsOwnHostOnly(t *testing.T) {
 	expectStatus(t, "the new slug", e.menu("alpha-new", ""), http.StatusOK)
 
 	for name, sql := range map[string]string{
-		"churned": `UPDATE restaurants SET status = 'churned', churned_at = now(), churn_reason = 'test',
-			dashboard_access = 'none', dashboard_access_reason = 'churned' WHERE id = $1`,
 		"onboarding": `UPDATE restaurants SET status = 'onboarding' WHERE id = $1`,
 		"no pointer": `UPDATE public_menus SET snapshot_id = NULL WHERE restaurant_id = $1`,
 		"no menu":    `DELETE FROM public_menus WHERE restaurant_id = $1`,
@@ -231,6 +235,15 @@ func TestPublicMenuOfItsOwnHostOnly(t *testing.T) {
 		expectStatus(t, "before "+name, e.menu("bravo", ""), http.StatusOK)
 		e.exec(sql, restB)
 		expectNotFound(t, name, e.menu("bravo", ""))
+	}
+	// A restaurant that left with a live menu shows the paused page (D-31).
+	e.publish(restB, e.doc2("churned"))
+	e.exec(`UPDATE restaurants SET status = 'churned', churned_at = now(), churn_reason = 'test',
+		dashboard_access = 'none', dashboard_access_reason = 'churned' WHERE id = $1`, restB)
+	rec := e.menu("bravo", "")
+	expectStatus(t, "churned", rec, http.StatusOK)
+	if want := `{"state":"paused","name":{"en":"Idli House"}}`; strings.TrimSpace(rec.Body.String()) != want {
+		t.Errorf("churned: %s, want %s", rec.Body, want)
 	}
 	// A paused restaurant without a live menu is not found either. The loop ran
 	// in map order, so the menu and what the last case set are removed here.

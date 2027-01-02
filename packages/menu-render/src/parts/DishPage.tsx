@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { DietMark } from "./DietMark";
 import { Facts } from "./Facts";
 import { Left } from "./icons";
-import { Picture } from "./Picture";
+import { Picture, WIDE } from "./Picture";
 import { Placeholder } from "./Placeholder";
 import { Price } from "./Price";
 import { SoldOut } from "./dish";
@@ -74,7 +74,11 @@ export function DishPage({
   return (
     <div ref={page} className="mr-detail" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="mr-arch mr-detail-arch">
-        {dish.photo ? <Picture picture={dish.photo} alt={name.text} eager /> : <Placeholder />}
+        {dish.photo ? (
+          <Picture picture={dish.photo} alt={name.text} eager sizes={WIDE} />
+        ) : (
+          <Placeholder />
+        )}
         <button type="button" className="mr-back" onClick={onClose}>
           <Left />
           <span className="mr-sr">{t(locale, "back")}</span>
@@ -133,7 +137,11 @@ export function DishPage({
                   <li key={pair.id}>
                     <button type="button" onClick={(e) => onOpen(pair.id, e.currentTarget)}>
                       <span className="mr-thumb">
-                        {pair.photo ? <Picture picture={pair.photo} alt="" /> : <Placeholder />}
+                        {pair.photo ? (
+                          <Picture picture={pair.photo} alt="" sizes="132px" />
+                        ) : (
+                          <Placeholder />
+                        )}
                       </span>
                       <span lang={other.lang}>{other.text}</span>
                     </button>

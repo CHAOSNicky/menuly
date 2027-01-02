@@ -44,6 +44,7 @@ export const notices: Record<keyof typeof english, string> = {
   "notices.field.ordering": "மேசையிலிருந்து ஆர்டர்",
   "notices.field.order_route": "ஆர்டர்கள் எங்கே செல்கின்றன",
   "notices.field.tables": "மேசைகள் மற்றும் QR குறியீடுகள்",
+  "notices.field.search_indexable": "தேடுபொறிகளில் காட்டுவது",
   "notices.value.on": "இயக்கத்தில்",
   "notices.value.off": "முடக்கத்தில்",
   "notices.value.staff_first": "முதலில் ஊழியர் உறுதிசெய்வார்",

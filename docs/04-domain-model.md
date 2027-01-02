@@ -19,7 +19,7 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | media | MediaAsset, MediaRendition |
 | photography | PhotographyJob, PhotoTask, PhotoServiceRecord (next phase, D-182) |
 | publishing | Publication (baseline), PublicationItem, PublicationCategory, PublicationTranslation, PublicSnapshot, PublicMenu |
-| qr | QrCode |
+| qr | none: the code is a field of Restaurant and of DiningTable; the module draws and redirects it |
 | billing | Subscription (the trial included), OwnerNotice; Plan, PlanFeature and RestaurantFeature come with Subscription plans |
 | audit | AuditLog (domain events) |
 | translation | Translation (of an item, a category name, a custom price label or the restaurant's name, description and slogan), platform vocabulary labels (thin release, D-53) |
@@ -98,7 +98,6 @@ erDiagram
   PUBLICATION ||--o{ PUBLICATION_ITEM : freezes
   PUBLICATION ||--o{ PUBLIC_SNAPSHOT : renders
   RESTAURANT ||--o| PUBLIC_SNAPSHOT : current
-  RESTAURANT ||--|| QR_CODE : has
   RESTAURANT ||--o{ DINING_TABLE : has
   DINING_TABLE ||--o{ TABLE_VISIT : "opened as"
   TABLE_VISIT ||--o{ VISIT_PHONE : connects
@@ -286,7 +285,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Change prices and availability; after onboarding with proof (D-144) | ✓ | ✓ | ✗ | ✓ |
 | Record the restaurant's request for a change, with proof (D-144) | ✓ | ✓ | ✗ | ✓ |
 | Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
-| Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106) | ✓ | ✓ | ✗ | ✗ |
+| Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display, showing the menu in search engines (D-34, D-44, D-101, D-106) | ✓ | ✓ | ✗ | ✗ |
 | Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Record an Owner's or Manager's dietary or allergen confirmation given by phone or WhatsApp (D-117) | ✓ | ✓ | ✗ | ✗ |
 | Set the menu languages: at onboarding, later with proof (D-101 (c), D-144) | ✓ | ✓ | ✗ | ✗ |
@@ -314,7 +313,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Mark dishes sold out (update availability) | ✓ | ✓ | ✓ (switch) |
 | Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ (switch) |
 | Change prices (price entries and price on request) | ✓ | ✓ | ✓ (switch, D-41) |
-| Tax display setting and the restaurant's unavailable default (fast update, D-44, D-107) | ✓ | ✓ | ✗ |
+| Tax display setting, the restaurant's unavailable default and showing the menu in search engines (fast update, D-34, D-44, D-107) | ✓ | ✓ | ✗ |
 | Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94) | ✓ | ✓ | ✗ (**[C]** categories D-106, items D-94) |
 | Reorder items/categories, manage categories | ✓ | ✓ | ✗ |
 | Create items (structure) | ✓ | ✓ | ✗ |
@@ -392,7 +391,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 7. Every approved version records how it was allowed to go live, with person, time and hash: an Owner's or Manager's Save or Publish (D-116), their onboarding approval (D-143), or a team member's save with a change request that has who asked, how, when, and a screenshot or note (D-144). Dietary and allergen values are public only with an Owner's or Manager's confirmation of that exact version; one recorded by the team names who confirmed, how and when (D-117). AI never creates a confirmation (D-137).
 8. Published images are only renditions of photo versions referenced by some baseline. The small pictures made when a file is checked stay private until then.
 9. `first_published_at` is set once and never changes; trial end = `first_published_at` + 30 days; only a test restaurant's can be moved **[R]**.
-10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
+10. Every restaurant has exactly one QR code, from its creation on; it never changes and is never reassigned.
 11. Audit rows are never updated or deleted by the application.
 12. No capability check is written as a role-name comparison (lint rule).
 13. A slug is unique across current and retired slugs; a retired slug is never assigned again (D-02).

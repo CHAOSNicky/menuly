@@ -97,6 +97,15 @@ jobs:
         run: pnpm --filter @menuly/e2e exec playwright install-deps "$E2E_BROWSERS"
       - name: Journeys (desktop and mobile)
         run: PATH="$(go env GOPATH)/bin:$PATH" make e2e
+      # The figures of the public menu's budgets (QR-4), measured in Chromium only.
+      - name: Keep the budget figures
+        if: always() && matrix.browser == 'chromium'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: menu-budget
+          path: e2e/budget-results/
+          retention-days: 90
+          if-no-files-found: warn
       # The report and the service logs only; never e2e/.run/caddy-data (the local CA key).
       - name: Upload the report and logs
         if: failure()

@@ -10,6 +10,7 @@ import { LanguagesRoute } from "./LanguagesRoute";
 import { ItemRoute, MenuRoute, PhotosRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
 import { MembersRoute } from "./MembersRoute";
 import { PublishRoute } from "./PublishRoute";
+import { QrRoute } from "./QrRoute";
 import { RestaurantHome } from "./RestaurantHome";
 import { RestaurantRoute } from "./RestaurantRoute";
 import { ReviewRoute, ReviewsRoute } from "./ReviewRoutes";
@@ -69,6 +70,17 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <QuickRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/qr",
+    navKey: "qr.title",
+    navGroup: "more",
+    capability: "qr.download",
+    element: (
+      <RestaurantRoute>
+        <QrRoute />
       </RestaurantRoute>
     ),
   },

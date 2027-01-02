@@ -13,6 +13,18 @@ function psql(sql: string): string {
   });
 }
 
+// Runs a script too long for one argument, such as a whole menu.
+export function runScript(sql: string): void {
+  const url = process.env["E2E_DATABASE_URL"];
+  if (!url) throw new Error("E2E_DATABASE_URL is not set: global setup did not run");
+  execFileSync(PSQL, [url, "-v", "ON_ERROR_STOP=1", "-qAt", "-f", "-"], { input: sql });
+}
+
+// The restaurant of this slug is a real one, which search engines may list (D-34).
+export function realRestaurant(slug: string): void {
+  psql(`UPDATE restaurants SET kind = 'pilot' WHERE slug = '${slug}';`);
+}
+
 // Remembers the seeded users and their password hashes, so each journey can
 // start from the seeded state.
 export function snapshotSeed(): void {
@@ -20,7 +32,8 @@ export function snapshotSeed(): void {
     CREATE TABLE e2e_seed AS SELECT id, password_hash FROM users;
     CREATE TABLE e2e_seed_restaurants AS
       SELECT id, slug, kind, assigned_to, tax_display, unavailable_default, version, status,
-             enabled_locales, onboarding_approved_at, onboarding_approved_by, display_name FROM restaurants;
+             enabled_locales, onboarding_approved_at, onboarding_approved_by, display_name,
+             search_indexable FROM restaurants;
     CREATE TABLE e2e_seed_slug_history AS SELECT restaurant_id, slug FROM restaurant_slug_history;
     CREATE TABLE e2e_seed_memberships AS SELECT id FROM restaurant_memberships;
     CREATE TABLE e2e_seed_profiles AS SELECT * FROM restaurant_profiles;
@@ -143,6 +156,7 @@ function reset(): void {
     UPDATE restaurants r SET slug = s.slug, kind = s.kind, assigned_to = s.assigned_to,
         tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version,
         status = s.status, enabled_locales = s.enabled_locales,
+        search_indexable = s.search_indexable,
         dashboard_access = 'full', dashboard_access_reason = NULL, menuly_paused_at = NULL,
         churned_at = NULL, churn_reason = NULL,
         onboarding_approved_at = s.onboarding_approved_at,

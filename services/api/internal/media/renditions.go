@@ -16,7 +16,7 @@ import (
 
 // The widths of the small pictures of each kind, narrowest first.
 var (
-	renditionWidths = []int{320, 640, 1280} // a dish photo
+	renditionWidths = []int{192, 320, 640, 1280} // a dish photo; the narrowest for a thumbnail on a phone (QR-4)
 	logoWidths      = []int{96, 192, 384}
 	coverWidths     = []int{640, 1280}
 )

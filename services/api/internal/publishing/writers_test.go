@@ -466,6 +466,8 @@ var firstPublications = []string{"POST /api/restaurants/{rid}/publications",
 var noChange = map[string]string{
 	"POST /api/auth/": "accounts and sessions",
 
+	"PUT /api/restaurants/{rid}/menu-settings/search-indexing":              "search engines only; catalog: TestSearchIndexingMakesNoVersion",
+	"PUT /api/admin/restaurants/{rid}/menu-settings/search-indexing":        "search engines only; catalog: TestSearchIndexingMakesNoVersion",
 	"POST /api/restaurants/{rid}/revisions/{rev}/withdraw":                  "drops a draft, never the approved text",
 	"POST /api/admin/restaurants/{rid}/revisions/{rev}/withdraw":            "drops a draft, never the approved text",
 	"POST /api/restaurants/{rid}/onboarding-approvals/{id}/request-changes": "nothing is approved",

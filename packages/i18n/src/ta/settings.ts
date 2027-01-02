@@ -13,4 +13,10 @@ export const settings: Record<keyof typeof english, string> = {
   "settings.default.saved": "இயல்புநிலை சேமிக்கப்பட்டது.",
   "settings.error.version_conflict":
     "வேறொருவர் அமைப்புகளை மாற்றினார். சமீபத்திய மதிப்புகள் காட்டப்படுகின்றன; மீண்டும் முயற்சிக்கவும்.",
+  "settings.search.legend": "தேடுபொறிகள்",
+  "settings.search.label": "Google போன்ற தேடுபொறிகளில் இந்த மெனுவைக் காட்டு",
+  "settings.search.save": "தேடல் அமைப்பைச் சேமி",
+  "settings.search.saved": "தேடல் அமைப்பு சேமிக்கப்பட்டது.",
+  "settings.search.on": "தேடுபொறிகளில் காட்டப்படுகிறது",
+  "settings.search.off": "தேடுபொறிகளில் காட்டப்படவில்லை",
 };

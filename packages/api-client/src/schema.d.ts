@@ -2943,6 +2943,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/menu-settings/search-indexing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set whether search engines may list the menu
+         * @description D-34. It acts at once, without a new version of the menu. `version` is the restaurant's.
+         *     Needs `catalog.tax_display.update` (Owner, Manager).
+         */
+        put: operations["putSearchIndexing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{rid}/menu-settings/unavailable-default": {
         parameters: {
             query?: never;
@@ -3092,6 +3116,30 @@ export interface paths {
          *     Needs `restaurants.tax_display.update`.
          */
         put: operations["putAdminTaxDisplay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-settings/search-indexing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set whether search engines may list the menu
+         * @description D-34. It acts at once, without a new version of the menu. `version` is the restaurant's.
+         *     The team needs `restaurants.tax_display.update`.
+         */
+        put: operations["putAdminSearchIndexing"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3935,6 +3983,98 @@ export interface paths {
         patch: operations["admin_renameTable"];
         trace?: never;
     };
+    "/api/restaurants/{rid}/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the restaurant's QR code
+         * @description `url` is what the code holds: `https://<domain>/q/{code}`, the same for the life of the restaurant. Needs `qr.download`.
+         */
+        get: operations["getRestaurantQR"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/qr/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The restaurant's QR code as an image
+         * @description The PNG is 2048 pixels wide. With `download=1` it is sent as a file and the download is recorded. Needs `qr.download`.
+         */
+        get: operations["getRestaurantQRImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the restaurant's QR code
+         * @description `url` is what the code holds: `https://<domain>/q/{code}`, the same for the life of the restaurant. The team needs `restaurants.access_all`.
+         */
+        get: operations["admin_getRestaurantQR"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/qr/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The restaurant's QR code as an image
+         * @description The PNG is 2048 pixels wide. With `download=1` it is sent as a file and the download is recorded. The team needs `restaurants.access_all`.
+         */
+        get: operations["admin_getRestaurantQRImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{rid}/tables/{tid}/qr": {
         parameters: {
             query?: never;
@@ -4172,6 +4312,28 @@ export interface paths {
          * @description `from` is what the caller saw.
          */
         put: operations["putCounterAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The first page of a restaurant host
+         * @description The built public menu page, filled from the live menu of the restaurant of the host (D-32): its title and
+         *     preview tags, what search engines may do (D-34) and a plain menu that shows until the app has drawn. The web
+         *     server sends the restaurant host's `/` here. No sign-in.
+         */
+        get: operations["getPublicPage"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -6455,12 +6617,18 @@ export interface components {
             version: number;
             items: components["schemas"]["MenuItem"][];
         };
+        SearchIndexingRequest: {
+            search_indexable: boolean;
+            version: number;
+        };
         MenuSettings: {
             /** @enum {string} */
             tax_display: "inclusive" | "exclusive" | "not_specified";
             /** @enum {string} */
             unavailable_default: "hide" | "show_as_unavailable";
-            /** @description The restaurant's version, which guards both settings. */
+            /** @description Whether search engines may list the menu (D-34). */
+            search_indexable: boolean;
+            /** @description The restaurant's version, which guards all the settings. */
             version: number;
         };
         Menu: {
@@ -12350,6 +12518,42 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
         };
     };
+    putSearchIndexing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchIndexingRequest"];
+            };
+        };
+        responses: {
+            /** @description The restaurant's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     putUnavailableDefault: {
         parameters: {
             query?: never;
@@ -12599,6 +12803,51 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TaxDisplayRequest"];
+            };
+        };
+        responses: {
+            /** @description The restaurant's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminSearchIndexing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchIndexingRequest"];
             };
         };
         responses: {
@@ -13995,6 +14244,126 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
         };
     };
+    getRestaurantQR: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address the code holds. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getRestaurantQRImage: {
+        parameters: {
+            query: {
+                format: string;
+                download?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_getRestaurantQR: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address the code holds. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_getRestaurantQRImage: {
+        parameters: {
+            query: {
+                format: string;
+                download?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     downloadTableQR: {
         parameters: {
             query: {
@@ -14521,6 +14890,47 @@ export interface operations {
                         /** @enum {unknown} */
                         code?: "not_staff" | "version_conflict";
                     };
+                };
+            };
+        };
+    };
+    getPublicPage: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page of a live or a paused menu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description The "no menu at this address" page, or, on a host that is no restaurant's, a problem. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The menu cannot be read; the web server shows its own page. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

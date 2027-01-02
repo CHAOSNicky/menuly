@@ -504,7 +504,7 @@ func TestDishPhotoGetsRenditions(t *testing.T) {
 	if got["state"] != "valid" || got["page_count"] != nil {
 		t.Fatalf("upload is %v", got)
 	}
-	for name, small := range c.renditions(id, 320, 640, 1280) {
+	for name, small := range c.renditions(id, 192, 320, 640, 1280) {
 		format := "jpeg"
 		if strings.HasSuffix(name, ".webp") {
 			format = "webp"
@@ -526,7 +526,7 @@ func TestDishPhotoGetsRenditions(t *testing.T) {
 	}
 	if n := c.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'media.renditions_generated' AND event_version = 1
 		AND restaurant_id = $1 AND target_id = $2 AND payload->>'asset_id' = $2::text
-		AND payload->'formats' = '["webp","jpeg"]' AND payload->'widths' = '[320,640,1280]'
+		AND payload->'formats' = '["webp","jpeg"]' AND payload->'widths' = '[192,320,640,1280]'
 		AND (payload->>'ms')::int >= 0`, restA, id); n != 1 {
 		t.Errorf("%d media.renditions_generated events, want 1", n)
 	}
@@ -538,7 +538,7 @@ func TestSidewaysDishPhotoIsUpright(t *testing.T) {
 	if got["state"] != "valid" {
 		t.Fatalf("upload is %v", got)
 	}
-	img := decodeRendition(t, "jpeg", c.renditions(id, 320, 400)["400.jpg"])
+	img := decodeRendition(t, "jpeg", c.renditions(id, 192, 320, 400)["400.jpg"])
 	size(t, img, 400, 800)
 	// Turned a quarter clockwise, the top-left quarter is the top-right one.
 	if !isRed(img.At(300, 200)) || isRed(img.At(100, 200)) || isRed(img.At(300, 600)) {
@@ -552,7 +552,7 @@ func TestClearPNGBecomesWhite(t *testing.T) {
 	if got["state"] != "valid" {
 		t.Fatalf("upload is %v", got)
 	}
-	small := c.renditions(id, 320, 400)
+	small := c.renditions(id, 192, 320, 400)
 	for name, format := range map[string]string{"320.webp": "webp", "320.jpg": "jpeg", "400.webp": "webp", "400.jpg": "jpeg"} {
 		if img := decodeRendition(t, format, small[name]); !isWhite(img.At(100, 100)) {
 			t.Errorf("%s: a clear background is %v, want white", name, img.At(100, 100))
@@ -608,9 +608,9 @@ func TestProofBecomesOnePicture(t *testing.T) {
 func TestDishPhotoTwiceSameResult(t *testing.T) {
 	c := newChecks(t)
 	id, _ := c.checkAs(media.PurposeDishPhoto, jpegOf(t, corner(700, 500)))
-	first := c.renditions(id, 320, 640, 700)
+	first := c.renditions(id, 192, 320, 640, 700)
 	c.run(restA, id)
-	for name, again := range c.renditions(id, 320, 640, 700) {
+	for name, again := range c.renditions(id, 192, 320, 640, 700) {
 		if !bytes.Equal(first[name], again) {
 			t.Errorf("%s changed", name)
 		}
@@ -685,7 +685,7 @@ func TestFailedDishPhotoLeavesNoPicture(t *testing.T) {
 			t.Errorf("%s: %v", name, s)
 		}
 		keys := []string{quarantineKey(restA, id), evidenceKey(id)}
-		for _, w := range []string{"320", "640", "700"} {
+		for _, w := range []string{"192", "320", "640", "700"} {
 			keys = append(keys, renditionKey(id, w+".webp"), renditionKey(id, w+".jpg"))
 		}
 		for _, key := range keys {
@@ -703,7 +703,7 @@ func TestFailedDishPhotoLeavesNoPicture(t *testing.T) {
 func TestRenditionsHoldNoMetadata(t *testing.T) {
 	c := newChecks(t)
 	id, _ := c.checkAs(media.PurposeDishPhoto, withExif(jpegOf(t, corner(800, 600)), 1))
-	for name, data := range c.renditions(id, 320, 640, 800) {
+	for name, data := range c.renditions(id, 192, 320, 640, 800) {
 		for _, mark := range []string{"Exif", "EXIF", "XMP ", "ICCP", "SecretCamera"} {
 			if bytes.Contains(data, []byte(mark)) {
 				t.Errorf("%s holds %q", name, mark)
@@ -769,7 +769,7 @@ func TestRenditionKey(t *testing.T) {
 	}{
 		"just that wide":       {restA, photo, 640, renditionKey(photo, "640.webp")},
 		"the next wider one":   {restA, photo, 321, renditionKey(photo, "640.webp")},
-		"the narrowest":        {restA, photo, 1, renditionKey(photo, "320.webp")},
+		"the narrowest":        {restA, photo, 1, renditionKey(photo, "192.webp")},
 		"wider than them all":  {restA, photo, 1280, renditionKey(photo, "700.webp")},
 		"no small pictures":    {restA, proof, 320, ""},
 		"another restaurant's": {restB, photo, 320, ""},

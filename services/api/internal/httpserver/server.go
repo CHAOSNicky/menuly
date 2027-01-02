@@ -38,6 +38,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/publicmenu"
 	"github.com/chaosnicky/menuly/services/api/internal/publishing"
+	"github.com/chaosnicky/menuly/services/api/internal/qr"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
@@ -109,6 +110,8 @@ type Deps struct {
 	// PublicMenuBucket limits the reads of a public menu per client IP; nil:
 	// PublicMenuReadRate with a burst of PublicMenuReadBurst.
 	PublicMenuBucket *identity.Bucket
+	// PublicPageBucket is the same for the first page of a restaurant host.
+	PublicPageBucket *identity.Bucket
 	// ReviewNotifier enqueues the emails of sent review requests and of changes
 	// requested; nil: the enqueuing queue on the tenant pool, or none without
 	// a database.
@@ -239,13 +242,16 @@ func APIRoutes(d Deps) (Routes, error) {
 		OriginPort: d.Config.OriginPort, Now: d.Now, Logger: d.Logger, Notifier: notifier}}
 	orderingRoutes(routes.App, routes.Admin, orders)
 	subscriptionRoutes(routes.App, routes.Admin, &billing.Handlers{Pool: cfg.Pool, Now: live.Now})
+	qrRoutes(routes.App, routes.Admin, &qr.Handlers{Pool: cfg.Pool,
+		Origin: httpx.Origin(httpx.GroupApex, d.Config.Domain, d.Config.OriginPort)})
 	routes.Apex = authz.NewRoutes(nil)
-	redirect := &ordering.Redirect{Service: orders.Service}
+	redirect := &qr.Redirect{Origin: orders.Service.MenuOrigin, Logger: d.Logger}
 	if d.Pools != nil {
 		redirect.Public = d.Pools.Public
 	}
 	routes.Apex.Handle(http.MethodGet, "/q/{code}", authz.Rule{Access: authz.Public,
-		Reason: "a table's printed QR code; it redirects to the restaurant's host"}, redirect)
+		Reason: "a printed QR code of a restaurant or a table; it redirects to the restaurant's host"},
+		identity.NewBucket(identity.PublicMenuReadRate, identity.PublicMenuReadBurst).Limit(redirect))
 	diners := authz.DinerConfig{Tenant: cfg.Pool, Domain: d.Config.Domain, OriginPort: d.Config.OriginPort}
 	if d.Pools != nil {
 		diners.Public = d.Pools.Public
@@ -262,6 +268,14 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	routes.Restaurant.Handle(http.MethodGet, "/api/public/menus/{slug}", authz.Rule{Access: authz.PublicMenu,
 		Reason: "anyone reads the public menu of the restaurant host"}, reads.Limit(menus))
+	pages := d.PublicPageBucket
+	if pages == nil {
+		pages = identity.NewBucket(identity.PublicMenuReadRate, identity.PublicMenuReadBurst)
+	}
+	routes.Restaurant.Handle(http.MethodGet, "/api/public/page", authz.Rule{Access: authz.PublicPage,
+		Reason: "anyone opens the first page of the restaurant host"}, &publicmenu.Page{Public: menus.Public,
+		Dir: d.Config.PublicMenuDir, Bucket: pages, Logger: d.Logger, Origin: orders.Service.MenuOrigin,
+		Site: httpx.Origin(httpx.GroupApex, d.Config.Domain, d.Config.OriginPort)})
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -302,6 +316,16 @@ func adminPublicationRoutes(rs *authz.Routes, h *publishing.Handlers) {
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/publications/{no}/preview", rollback,
 		http.HandlerFunc(h.VersionPreview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/publications/{no}/restore", rollback, http.HandlerFunc(h.Restore))
+}
+
+// qrRoutes declares the restaurant's printed code (D-03) of both dashboards.
+func qrRoutes(app, admin *authz.Routes, h *qr.Handlers) {
+	for path, fn := range map[string]http.HandlerFunc{"/qr": h.Link, "/qr/image": h.Image} {
+		app.Handle(http.MethodGet, "/api/restaurants/{rid}"+path,
+			authz.Rule{Access: authz.Restaurant, Capability: authz.QRDownload}, fn)
+		admin.Handle(http.MethodGet, "/api/admin/restaurants/{rid}"+path,
+			authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsAccessAll}, fn)
+	}
 }
 
 // orderingRoutes declares the tables and the ordering settings (D-121, D-122,
@@ -612,6 +636,7 @@ func catalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/items/{iid}/visibility", rule(authz.CatalogVisibilityUpdate), h.SetItemVisibility())
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/menu-settings/tax-display", rule(authz.CatalogTaxDisplayUpdate), h.SetTaxDisplay())
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/menu-settings/unavailable-default", rule(authz.CatalogTaxDisplayUpdate), h.SetUnavailableDefault())
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/menu-settings/search-indexing", rule(authz.CatalogTaxDisplayUpdate), h.SetSearchIndexing())
 }
 
 // adminCatalogRoutes declares the same menu endpoints for the Menuly team:
@@ -644,6 +669,7 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/items/{iid}/visibility", rule(authz.RestaurantsVisibilityUpdate), h.SetItemVisibility())
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/menu-settings/tax-display", rule(authz.RestaurantsTaxDisplayUpdate), h.SetTaxDisplay())
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/menu-settings/unavailable-default", rule(authz.RestaurantsTaxDisplayUpdate), h.SetUnavailableDefault())
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/menu-settings/search-indexing", rule(authz.RestaurantsTaxDisplayUpdate), h.SetSearchIndexing())
 }
 
 // contentRoutes declares the revision workflow endpoints of the restaurant

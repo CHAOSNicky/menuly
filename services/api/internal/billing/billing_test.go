@@ -296,8 +296,10 @@ func TestChurnTwice(t *testing.T) {
 	e.churn(restA)
 	e.expect(e.login(e.admin), http.MethodPost, adm(restA, "/churn"), map[string]any{"reason": "Again"},
 		http.StatusConflict, "already_churned")
-	if got := e.visitor("alpha", http.MethodGet, "/api/public/menus/alpha"); got.status != http.StatusNotFound {
-		t.Errorf("a churned menu: %d", got.status)
+	// A restaurant that left shows the paused page and nothing of its menu (D-31).
+	got := e.visitor("alpha", http.MethodGet, "/api/public/menus/alpha")
+	if got.status != http.StatusOK || got.body["state"] != "paused" || got.body["categories"] != nil {
+		t.Errorf("a churned menu: %d %v", got.status, got.body)
 	}
 	// The trial's end is no pause to tell about at a restaurant that left.
 	e.clock = trialEnd.Add(time.Hour)

@@ -250,6 +250,24 @@
   border-color: var(--mr-button);
 }
 
+.mr-menu .mr-powered {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+}
+
+/* A link as large to the finger as a button. */
+.mr-menu .mr-powered a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mr-menu *,
   .mr-menu *::before,

@@ -54,12 +54,12 @@ func TestRenditionSizes(t *testing.T) {
 		w, h int
 		want map[int]int // height by width
 	}{
-		"a large photo":             {3000, 2000, map[int]int{320: 213, 640: 427, 1280: 853}},
-		"just over the smallest":    {500, 400, map[int]int{320: 256, 500: 400}},
-		"smaller than them all":     {200, 100, map[int]int{200: 100}},
+		"a large photo":             {3000, 2000, map[int]int{192: 128, 320: 213, 640: 427, 1280: 853}},
+		"just over the smallest":    {500, 400, map[int]int{192: 154, 320: 256, 500: 400}},
+		"smaller than them all":     {150, 100, map[int]int{150: 100}},
 		"very tall":                 {40, 3000, map[int]int{40: 3000}},
-		"exactly the largest":       {1280, 720, map[int]int{320: 180, 640: 360, 1280: 720}},
-		"very wide, at least 1 row": {3000, 2, map[int]int{320: 1, 640: 1, 1280: 1}},
+		"exactly the largest":       {1280, 720, map[int]int{192: 108, 320: 180, 640: 360, 1280: 720}},
+		"very wide, at least 1 row": {3000, 2, map[int]int{192: 1, 320: 1, 640: 1, 1280: 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -103,8 +103,8 @@ func TestRenditionFormats(t *testing.T) {
 		size(t, img, r.Width, r.Height)
 		corners(t, fmt.Sprintf("%s %d", r.Format, r.Width), img)
 	}
-	if formats["webp"] != 3 || formats["jpeg"] != 3 || len(formats) != 2 {
-		t.Errorf("formats %v, want three of webp and of jpeg", formats)
+	if formats["webp"] != 4 || formats["jpeg"] != 4 || len(formats) != 2 {
+		t.Errorf("formats %v, want four of webp and of jpeg", formats)
 	}
 }
 

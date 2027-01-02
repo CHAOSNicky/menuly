@@ -21,12 +21,13 @@ The only place that records status; every other file links here. Decisions and g
 - Tables and ordering, merged on 2026-12-28 (pull request 44); closing a table is not yet tried on real phones
 - Branding and menu designs, merged (pull request 46): both menu designs, more dish details and Menuly's brand on the dashboards
 - Kitchen screen, merged on 2026-12-29 (pull request 47); not yet tried on a tablet and a phone
+- Publishing, merged on 2026-12-30 (pull request 48); the founder's own try is left
 
 ## Current task
 
-**Publishing** (Session 1): built, tried in a browser and reviewed. Left: the pull request with CI green (Firefox and WebKit run there), and the founder's own try.
+**Public menu and QR** (Session 1): the build and the reviews are finished; the pull request and the founder's own try are left. Plan: [`plans/public-menu-and-qr.md`](plans/public-menu-and-qr.md).
 
-**Next:** Bills and payments (Session 2); Public menu and QR (Session 1) after Publishing. Each task needs the founder's go-ahead.
+**Next:** Bills and payments (Session 2); Restaurant's own menu upload (Session 1) after Public menu and QR. Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
@@ -47,6 +48,7 @@ A working version to try by **about 23 January 2027**. The first restaurant open
 | 27 Dec – 2 Jan | 2 | **Tables and ordering: tables, live orders and the staff side** | Every order shows live on the dashboard with a sound. The team or the Owner sets up tables, each with its own QR code. **A phone's first order waits until the waiter enters its PIN at the table**; the first phone becomes the main phone and allows the others. Staff choose, change or remove phones, take an order by hand, mark items as takeaway, take a takeaway order at the counter or by phone call, confirm orders and answer a waiter call. The restaurant sets who may cancel an ordered item, and who has Counter access | **The merge of this plan's pull request**; Roles and one Save | 6.5 | Open the live orders page on a laptop, and a small test page on two phones that stands in for the diner's menu. Send an order from the first phone, read its PIN and enter it as Staff; send one from the second phone and tap Yes, then try No and no answer. Let one order wait 5 and 15 minutes. Enter an order by hand with one takeaway item. Cancel one item with a reason, with and without Counter access |
 | 3–4 Jan | 2 | **Kitchen screen** | The kitchen sees each order on a screen in its own language, with the items to pack clearly marked, and marks it ready | Tables and the staff side | 1.5 | Open the kitchen screen on a tablet, enter an order on another phone and watch it arrive. Mark a dish as being made: Staff can no longer cancel it, a Manager or Counter access can |
 | 7–8 Jan | 1 | **Public menu and QR** | A customer scans the restaurant's QR and reads the menu in the languages the restaurant picked | Publishing | 2 | Scan the test restaurant's QR with an Android phone and an iPhone; switch the language |
+| After Public menu and QR | 1 | **Menu not found for unknown addresses** (D-201) | A mistyped restaurant address shows the "menu not found" page, not a browser error | Public menu and QR; you apply a small server change | 1 | Open an address that no restaurant has |
 | 4–9 Jan | 2 | **Bills and payments** | The customer makes the numbered bill on the main phone, or staff make it, with the packing charge and the rounding on their own lines. The customer sees it, downloads it or presses Pay with UPI. Staff tap Mark as paid and confirm on a second screen, also for part cash and part UPI. A wrong bill can be cancelled with a reason. When it is paid, all phones are disconnected | Tables and the staff side; the CA's advice, one UPI ID and two or three phones (3 Jan) | 5 | Make a bill on the main phone, press Pay with UPI with a small real amount, and mark it paid in two steps. Pay another one half in cash, half by UPI. Then send a new order from the same phone: it needs a new PIN |
 | 9–10 Jan | 1 | **Restaurant's own menu upload** | An Owner or Manager uploads a photo or PDF of their menu, checks and corrects what the AI read, and publishes it without Menuly. They can write their own translations | AI menu reader; Publishing | 2 | As the Owner of a new test restaurant, photograph a menu with your phone, correct the draft, publish it and open the public menu |
 | 11–13 Jan | 1 | **Owner report** | The Owner gets a daily or weekly report of what others changed. It is built so that edits of orders, bills, refunds and coupons, with name, time and reason, show up as each of those tasks is finished. **Also, for the Menuly team:** one list, across all restaurants, of dishes whose diet details wait for confirmation, and the log of all changes made on request | Roles and one Save; Publishing | 2.5 | Change a dish as the Manager and read the Owner's report the next morning; look again after Bill corrections and refunds. In the admin dashboard, open both lists with two test restaurants and find a waiting dish and a change on request of each |
@@ -194,6 +196,7 @@ Code comments, migrations, old commits and some documents use the short codes. A
 | — | Ordering on the diner's phone | `ordering-on-the-diners-phone.md` |
 | — | Phone login | `phone-login.md` |
 | — | Restaurant's own menu upload | `restaurant-menu-upload.md` |
+| — | Menu not found for unknown addresses | `menu-not-found-address.md` |
 | — | Takeaway from home | `takeaway-from-home.md` |
 | — | Offline ordering | `offline-ordering.md` |
 | — | Paid add-ons | `paid-add-ons.md` |

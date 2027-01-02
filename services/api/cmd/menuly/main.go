@@ -60,6 +60,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
+	"github.com/chaosnicky/menuly/services/api/internal/publicmenu"
 	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
@@ -148,6 +149,13 @@ var apiRoutes = httpserver.APIRoutes
 // serve runs the HTTP API. It does not start when the route table cannot be
 // built (httpserver.APIRoutes).
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	// The API fills the built public menu page; without it no restaurant host
+	// would have a first page.
+	if cfg.Env == config.EnvProduction {
+		if err := publicmenu.CheckDir(cfg.PublicMenuDir); err != nil {
+			return err
+		}
+	}
 	if err := cfg.RequireAPIKeys(); err != nil {
 		return err
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/ordering/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/qr"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
@@ -40,8 +41,8 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-// menuOrigin is https://<slug>.<domain>, the restaurant's host.
-func (s *Service) menuOrigin(slug string) string {
+// MenuOrigin is https://<slug>.<domain>, the restaurant's host.
+func (s *Service) MenuOrigin(slug string) string {
 	host := slug + "." + s.Domain
 	if s.OriginPort != "" {
 		host += ":" + s.OriginPort
@@ -52,7 +53,7 @@ func (s *Service) menuOrigin(slug string) string {
 // tableLink is what a table's QR code holds: the main site, which redirects to
 // the restaurant's address of the day.
 func (s *Service) tableLink(code string) string {
-	return httpx.Origin(httpx.GroupApex, s.Domain, s.OriginPort) + "/q/" + code
+	return qr.URL(httpx.Origin(httpx.GroupApex, s.Domain, s.OriginPort), code)
 }
 
 // inRestaurant runs fn as app_tenant in the scope of a restaurant.

@@ -233,7 +233,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-8.3 The Owner or a Manager picks the languages the menu shows; the team can set them at onboarding and, on request, later (D-101 (c), D-144) **[C]**. An Owner's or Manager's own translation goes live with their Save; the team's follows the menu rules (§4.3). Each language has its own status; only approved translations are published. **[C]** D-120
 - FR-8.4 A change to English source content marks affected translations as potentially outdated; they must be saved again or confirmed before publication. **[C]** D-17. Only a change of the English text (name, description, ingredients, portion) does this, not a price, offer, dietary or allergen change; an Owner, a Manager or the team can confirm an outdated translation as "Still correct" without retyping it. **[C]** D-111, D-120. Binding each translation to the English text it translates **[R]**.
 - FR-8.5 If a translation is not approved (or is outdated), the English dish name is shown; no automatic transliteration; manually reviewed transliteration allowed where appropriate. **[C]** D-18. An outdated or unapproved translation is excluded from the next publication and the item shows English in that language; publication is not blocked (derived, D-17/D-18/D-42).
-- FR-8.6 Platform vocabulary (allergens, dietary labels, "Jain-friendly", "Vegan", price labels) is translated once by the platform; a label can be public only after a Platform Owner approves it. **[C]** D-114. The public menu's interface words follow the same rule when the public menu is built. **[R]**
+- FR-8.6 Platform vocabulary (allergens, dietary labels, "Jain-friendly", "Vegan", price labels) is translated once by the platform; a label can be public only after a Platform Owner approves it. **[C]** D-114. The public menu's interface words are kept in the code and need no approval. **[C]** D-200.
 - FR-8.7 Manual language selector; no browser-language detection. **[C]**
 
 ### E9 — Publishing — Thin release: **Yes**
@@ -264,11 +264,12 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-10.4 Price entries shown as labelled amounts or "Price on request", with the tax display note. **[C]**
 - FR-10.5 Opened through the restaurant's one QR or its address, the menu is for browsing, without a cart, add buttons or quantities, unless the restaurant has takeaway from home on (E20). It never orders for a table. Opened through a table's QR, it offers ordering at that table (E15). **[C]** D-121, D-148
 - FR-10.6 No stock food images; AI-generated images only under D-99, shown without an AI label. **[C]** D-66, D-99. Items without an approved photo shown with a neutral graphic placeholder. **[C]** D-52
-- FR-10.7 Footer: privacy notice, allergen disclaimer **[C]** (Menuly's own plain wording in the pilot, in the four languages (D-139), no compliance claim; counsel review before scaling, D-96); small "Powered by Menuly" mark linking to `menuly.co.in` **[C]** D-38.
+- FR-10.7 Footer: privacy notice (at `menuly.co.in/privacy/`, four languages), allergen disclaimer **[C]** (Menuly's own plain wording in the pilot, in the four languages (D-139), no compliance claim; counsel review before scaling, D-96); small "Powered by Menuly" mark linking to `menuly.co.in` **[C]** D-38.
 - FR-10.8 Manual language selector (English, Kannada, Hindi, Tamil) and an offers section (FR-4.15), a search by dish name, a "Veg only" switch, and the dishes marked "Bestseller" or "Top pick" in the thin release **[C]** D-53, D-20, D-191, D-195. A dish shows stars only from real diners' ratings, and the restaurant's own rating is shown as "Google" **[C]** D-192. **Built in the designs:** the slides at the top show dishes with a photo, on offer first, then "Bestseller", then "Top pick", at most six, else the cover; a category shows the photo of its first dish that has one; "Veg only" leaves out egg dishes and dishes without a confirmed class (D-117); search looks in the name on screen and in the English one; the design without offers in its list has a "Today's offers" row. No text claims what Menuly does not measure, such as "Most ordered". **Later in Phase 1:** other filters, other featured sections, templates 3–5.
 - FR-10.9 Indexable by default with a per-restaurant setting; paused or unpublished menus are never indexed. **[C]** D-34
 - FR-10.10 A paused restaurant's QR and subdomain show a neutral paused page (no menu, no other restaurant, no error). **[C]** D-04
 - FR-10.11 Rendering: single-page app reading the published snapshot, with a pre-rendered fallback page. **[C]** D-32
+- **Built:** FR-10.1 to FR-10.11 for the two designs, except ordering at a table through its QR (FR-10.5), which comes with Ordering on the diner's phone; the first page and the language choice as in doc 03 §7.3. An address that no restaurant holds gets no certificate until the wildcard certificate is built (D-201), so the browser shows its own error there.
 
 ### E11 — QR — Thin release: **Yes**
 
@@ -276,7 +277,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-11.6 One permanent QR per table, with its own code; it opens the menu for that table. A removed table's code is never given to another table. **[C]** D-121, mechanism **[C]**
 - FR-11.2 The redirect resolves the code to the restaurant's current menu URL and responds `302` with `Cache-Control: no-store`; it is logged as a QR open. **[C]**
 - FR-11.3 QR identity survives slug, branding and template changes; codes are never reassigned. **[C]**
-- FR-11.4 Downloads: PNG (high resolution) and SVG. Printable poster PDF: **Later**. **[R]**
+- FR-11.4 Downloads: PNG (high resolution) and SVG, from the restaurant dashboard (every role) and the restaurant's page in the admin dashboard. Printable poster PDF: **Later**. **[R]**
 - FR-11.5 After trial expiry the same QR shows the neutral paused page **[C]** D-04; the QR identity is never broken or reassigned **[C]**.
 
 ### E12 — Analytics — Thin release: **Partial**

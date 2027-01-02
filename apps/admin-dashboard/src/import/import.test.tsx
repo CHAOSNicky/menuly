@@ -94,7 +94,12 @@ const detail = (over: object = {}) => ({
 
 const menu = (onboarding: "open" | "waiting" | "ended") => ({
   body: {
-    settings: { tax_display: "not_specified", unavailable_default: "show", version: 1 },
+    settings: {
+      tax_display: "not_specified",
+      unavailable_default: "show",
+      search_indexable: true,
+      version: 1,
+    },
     categories: [],
     onboarding,
   },

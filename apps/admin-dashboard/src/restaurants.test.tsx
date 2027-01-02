@@ -483,7 +483,12 @@ describe("owner section", () => {
 const dosa = "00000000-0000-0000-0000-000000000021";
 const breakfast = "00000000-0000-0000-0000-000000000011";
 const menuBody = {
-  settings: { tax_display: "not_specified", unavailable_default: "hide", version: 1 },
+  settings: {
+    tax_display: "not_specified",
+    unavailable_default: "hide",
+    search_indexable: true,
+    version: 1,
+  },
   categories: [
     {
       id: breakfast,

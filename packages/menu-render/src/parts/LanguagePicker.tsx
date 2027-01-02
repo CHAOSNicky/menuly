@@ -2,7 +2,12 @@ import { t } from "../strings";
 import type { Locale } from "../types";
 
 // Each language is named in its own script.
-const NAMES: Record<Locale, string> = { en: "English", kn: "ಕನ್ನಡ", hi: "हिन्दी", ta: "தமிழ்" };
+export const languageNames: Record<Locale, string> = {
+  en: "English",
+  kn: "ಕನ್ನಡ",
+  hi: "हिन्दी",
+  ta: "தமிழ்",
+};
 
 export function LanguagePicker({
   languages,
@@ -24,7 +29,7 @@ export function LanguagePicker({
           aria-pressed={code === locale}
           onClick={() => onLocale(code)}
         >
-          {NAMES[code]}
+          {languageNames[code]}
         </button>
       ))}
     </div>

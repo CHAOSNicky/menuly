@@ -164,6 +164,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
     adminSql(db.admin, `CREATE DATABASE ${db.name}`);
     process.env["E2E_DATABASE_URL"] = db.e2e;
+    // For the journey that weighs the public menu: where the pictures are served from, and
+    // the certificates its browser is told to accept.
+    process.env["E2E_MEDIA_DIR"] = path.join(runDir, "media");
+    process.env["E2E_CADDY_CERTS"] = path.dirname(caddyRoot);
 
     const apiEnv: NodeJS.ProcessEnv = {
       ...process.env,
@@ -182,6 +186,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       MENULY_SARVAM_URL: FAKE_SARVAM,
       MENULY_SARVAM_KEY: "CHANGE_ME_E2E_PROVIDER_KEY",
       MENULY_MEDIA_DIR: path.join(runDir, "media"),
+      // The built public menu page, which the API fills.
+      MENULY_PUBLIC_MENU_DIR: path.join(root, "apps/public-menu/dist"),
     };
     for (const args of [
       ["db", "roles"],

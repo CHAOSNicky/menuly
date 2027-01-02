@@ -32,8 +32,8 @@
 -- app_platform: BYPASSRLS, used only by the worker and the `menuly admin` commands (never by the API or the public read path;
 --               no peer mapping lets the API's operating-system user open it, D-75)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
---               restaurants, restaurant_slug_history, qr_codes, public_menus and public_snapshots, with RLS policies (§3.8)
---               and of dining_tables, for the link behind a table's QR code
+--               restaurants, restaurant_slug_history, dining_tables, public_menus and public_snapshots, with RLS policies (§3.8);
+--               dining_tables for the link behind a table's QR code
 -- app_diner:    a guest at a table; NOLOGIN, the API switches to it with SET LOCAL ROLE inside the restaurant
 --               transaction; RLS enforced by diner_isolation policies; only the ordering tables and the menu
 -- app_readonly: SELECT on every table except users.password_hash (and the secret identity tables, §3.1) for
@@ -224,6 +224,10 @@ CREATE TABLE restaurants (
   tax_display     text NOT NULL DEFAULT 'not_specified'
                   CHECK (tax_display IN ('inclusive','exclusive','not_specified')),   -- D-14; fast update (D-44)
   search_indexable boolean NOT NULL DEFAULT true,  -- D-34 [C]: per-restaurant setting; paused/unpublished menus are noindex regardless
+  listed_in_search boolean GENERATED ALWAYS AS (search_indexable AND kind = 'pilot') STORED,  -- what app_public reads of it
+  qr_code         text NOT NULL UNIQUE           -- D-03: the printed code at menuly.co.in/q/{code}; random, permanent (FR-11.3)
+                  DEFAULT translate(left(replace(gen_random_uuid()::text, '-', ''), 12), '0189', 'ghij')
+                  CHECK (qr_code ~ '^[a-z2-7]{12}$'),  -- a trigger refuses any new value
   dashboard_access text NOT NULL DEFAULT 'full' CHECK (dashboard_access IN ('full','read_only','none')),
                                                  -- D-04: read_only while paused (trial ended, paid lapse);
                                                  -- none after the recovery period or when churned (D-04, D-31)
@@ -1094,22 +1098,13 @@ CREATE TABLE public_menus (
 );
 
 ALTER TABLE restaurants ADD FOREIGN KEY (id, approved_branding_revision_id) REFERENCES branding_revisions (restaurant_id, id);
-
-CREATE TABLE qr_codes (
-  id            uuid PRIMARY KEY,
-  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
-  code          text NOT NULL UNIQUE,            -- short random (e.g. 8 chars base32); never reassigned
-  created_at    timestamptz NOT NULL DEFAULT now(),
-  revoked_at    timestamptz
-);
-CREATE UNIQUE INDEX one_active_qr ON qr_codes (restaurant_id) WHERE revoked_at IS NULL;
 ```
 
 The six publishing tables have RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`. `app_tenant` (the API) has `SELECT` and `INSERT` on the four `publication` tables, `UPDATE (to_version)` on the three row tables and `SELECT` on `public_menus`. `app_platform` (the worker) has `SELECT` on the `publication` tables and on what a render reads, `photo_versions` and `branding_revisions` included, and `SELECT, INSERT, UPDATE, DELETE` on `public_snapshots` and `public_menus`. `app_readonly` has `SELECT`; `app_diner` nothing.
 
 The render (doc 03 §7.2) takes `pg_advisory_xact_lock` on `render:{restaurant}`, one render at a time, never the publish lock. It names the restaurant in every statement. `public_menus.version_no` is the version the live answer was last built from, so "the newest version is live" reads `version_no` = the newest; a newer version whose answer is equal keeps the snapshot, whose own `version_no` stays the one it was made from. `checked_at` is the time taken before that version was read. `document` holds every language of the menu, and `sha256` is of it as compact JSON. A diner receives English plus one language of it, as compact JSON (not as the `jsonb` column prints it, with spaces); the size limits (QR-4) are of that answer.
 
-The public read path uses its own role `app_public` **[R]** and a read-only repository. It selects only `restaurants (id, slug, status)`, `restaurant_slug_history`, `qr_codes`, `public_menus (restaurant_id, snapshot_id)` and `public_snapshots (id, restaurant_id, sha256, document)`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its restaurant's `public_menus.snapshot_id` points to it; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
+The public read path uses its own role `app_public` **[R]** and a read-only repository. It selects only `restaurants (id, slug, status, qr_code, listed_in_search)`, `restaurant_slug_history`, `dining_tables (restaurant_id, qr_code, removed_at)`, `public_menus (restaurant_id, snapshot_id)` and `public_snapshots (id, restaurant_id, sha256, document)`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its restaurant's `public_menus.snapshot_id` points to it; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
 
 Going back to an earlier version (D-197) is one transaction, in the lock order: the restaurant row (the change gate, so no other write of the menu runs), the open review requests, the menu, every category and dish, archived ones included (`FOR NO KEY UPDATE`, so that table orders, whose lines refer to dishes, go on), and the publish lock last. It unarchives the version's categories and dishes and archives what was added since; stores differing content as new approved rows (approvals with capacity `menuly_on_request` and the change request; a translation that returns is a copy, so approved rows never come back to life); and writes one `publications` row with `kind = 'restore'`. No old row changes its content.
 

@@ -57,7 +57,7 @@ The gopls-lsp and typescript-lsp plugins. Library documentation is read locally 
 | In use | Go fuzz targets for parsers and validators; OpenAPI response checks in handler tests; Playwright journeys with axe (`make e2e`, `browser.yml`; Chromium, Firefox, WebKit, desktop and 360 px); the permission-matrix completeness test |
 | Photos | Upload fuzz corpus |
 | Branding and menu designs | Screenshot tests per template and language |
-| Public menu and QR | Lighthouse CI for the 150-item and 300-item menus |
+| Public menu and QR | Lighthouse budgets for the 150-item and 300-item menus, in the journeys (`menu-budget.spec.ts`) |
 | Testing and rehearsal | k6 (D-83), full claude-security scan |
 
 ## 3. Setup

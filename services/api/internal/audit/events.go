@@ -371,6 +371,22 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.8: class B, a printed code was scanned. Never the code: a
+		// table's code opens that table.
+		Name: "public.qr_redirected", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "restaurant_id", "restaurant_status", "status"],
+  "properties": {
+    "kind": {"enum": ["restaurant", "table"]},
+    "restaurant_id": ` + uuidSchema + `,
+    "restaurant_status": {"enum": ["onboarding", "active", "paused", "churned"]},
+    "status": {"type": "integer"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: a member's role changed; never the Owner's (D-41).
 		Name: "membership.role_changed", Class: ClassAudit, Version: 1,
 		Schema: `{
@@ -971,6 +987,19 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.5: whether search engines may list the menu (D-34).
+		Name: "restaurant.search_indexing_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["on", "off"]},
+    "to": {"enum": ["on", "off"]}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.5: the restaurant's default for unavailable items changed.
 		Name: "restaurant.unavailable_default_changed", Class: ClassAudit, Version: 1,
 		Schema: `{
@@ -1271,6 +1300,8 @@ var definitions = []Definition{
 	},
 	// Tables and ordering (doc 09 §4, D-121 to D-126, D-170, D-171). Payloads
 	// hold IDs, counts, amounts in paise and codes only.
+	// The restaurant's code was saved as a file (doc 09 §4.8).
+	ordered("qr.downloaded", `{"format": {"enum": ["png", "svg"]}}`),
 	ordered("table.created", `{"table_id": `+uuidSchema+`}`),
 	ordered("table.renamed", `{"table_id": `+uuidSchema+`}`),
 	ordered("table.removed", `{"table_id": `+uuidSchema+`}`),

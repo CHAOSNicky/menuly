@@ -4,7 +4,7 @@ import { useT } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
 import { MembersPanel, RoleSwitches, useSession } from "@menuly/dashboard-shell";
 import { DietaryConfirm } from "@menuly/menu-editor";
-import { RestaurantStanding, VersionsSection } from "@menuly/publishing";
+import { QrCode, RestaurantStanding, VersionsSection } from "@menuly/publishing";
 import { getRestaurant } from "../adminApi";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
@@ -110,6 +110,17 @@ function OpenRestaurant({ rid }: { rid: string }) {
         />
       ) : null}
       {caps.includes("publishing.rollback") ? <VersionsSection rid={restaurant.id} /> : null}
+      {caps.includes("restaurants.access_all") ? (
+        <section aria-labelledby="qr-heading">
+          <h2 id="qr-heading">{t("qr.title")}</h2>
+          <QrCode
+            api="admin"
+            rid={restaurant.id}
+            live={restaurant.status !== "onboarding"}
+            menuUrl={restaurant.public_url}
+          />
+        </section>
+      ) : null}
       {caps.includes("restaurants.dietary_attributes.set") ? (
         <section aria-labelledby="dietary-heading">
           <h2 id="dietary-heading">{t("dietary.title")}</h2>

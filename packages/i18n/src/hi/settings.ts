@@ -12,4 +12,10 @@ export const settings: Record<keyof typeof english, string> = {
   "settings.default.save": "डिफ़ॉल्ट सहेजें",
   "settings.default.saved": "डिफ़ॉल्ट सहेज लिया गया।",
   "settings.error.version_conflict": "किसी और ने सेटिंग बदलीं। नवीनतम मान दिखाए गए हैं; फिर कोशिश करें।",
+  "settings.search.legend": "सर्च इंजन",
+  "settings.search.label": "इस मेनू को Google जैसे सर्च इंजन में दिखाएँ",
+  "settings.search.save": "सर्च सेटिंग सहेजें",
+  "settings.search.saved": "सर्च सेटिंग सहेज ली गई।",
+  "settings.search.on": "सर्च इंजन में दिखता है",
+  "settings.search.off": "सर्च इंजन में नहीं दिखता",
 };

@@ -11,7 +11,8 @@
 #   4. Back up, then database roles and peer mappings (menuly-db-setup), then
 #      migrate (expand/contract, D-75) with the new binary as menuly-migrate.
 #   5. Switch /opt/menuly/current, restart the API and the worker, reload Caddy.
-#   6. Require /health/ready within 60 s; otherwise switch back and fail.
+#   6. Require /health/ready within 60 s; otherwise switch back, the Caddyfile
+#      included, and fail.
 #   7. Record the release.deployed event (a failure is logged and alerted, not
 #      fatal: the release is live), record the release in SSM and keep the
 #      newest 5 releases on disk.
@@ -45,10 +46,14 @@ if [ ! -f "$dir/VERSION" ]; then
 fi
 
 install -m 0755 "$dir"/instance/bin/* /usr/local/sbin/
-install -m 0755 "$dir/bin/caddy" /usr/local/bin/caddy.new && mv -f /usr/local/bin/caddy.new /usr/local/bin/caddy
-sed "s/__DOMAIN__/$MENULY_DOMAIN/g; s/__ACME_EMAIL__/$MENULY_ACME_EMAIL/g" "$dir/instance/Caddyfile" >/etc/caddy/Caddyfile.new
-/usr/local/bin/caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile >/dev/null
-mv -f /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile
+# Caddy and its settings belong to the release: its routes name paths of the API.
+install_caddy() {
+  install -m 0755 "$1/bin/caddy" /usr/local/bin/caddy.new && mv -f /usr/local/bin/caddy.new /usr/local/bin/caddy
+  sed "s/__DOMAIN__/$MENULY_DOMAIN/g; s/__ACME_EMAIL__/$MENULY_ACME_EMAIL/g" "$1/instance/Caddyfile" >/etc/caddy/Caddyfile.new
+  /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile >/dev/null
+  mv -f /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile
+}
+install_caddy "$dir"
 
 # 3. Settings and keys, before the units that read them are installed.
 /usr/local/sbin/menuly-env
@@ -90,6 +95,7 @@ if ! ready; then
   if [ -n "$prev" ] && [ "$prev" != "$dir" ]; then
     log "release $id not ready within 60 s; switching back to $(basename "$prev")"
     switch_to "$prev"
+    { install_caddy "$prev" && systemctl reload caddy; } || log "the previous Caddyfile is not back: incident"
     ready || log "previous release not ready either: incident"
   fi
   exit 1

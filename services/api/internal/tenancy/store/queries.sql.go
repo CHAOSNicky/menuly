@@ -206,20 +206,26 @@ func (q *Queries) ExpireMembershipInvitations(ctx context.Context, arg ExpireMem
 }
 
 const getMenuSettings = `-- name: GetMenuSettings :one
-SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = $1
+SELECT tax_display, unavailable_default, search_indexable, version FROM restaurants WHERE id = $1
 `
 
 type GetMenuSettingsRow struct {
 	TaxDisplay         string
 	UnavailableDefault string
+	SearchIndexable    bool
 	Version            int32
 }
 
-// The restaurant's two menu settings (doc 05 §3.2) and the version that guards them.
+// The restaurant's menu settings (doc 05 §3.2) and the version that guards them.
 func (q *Queries) GetMenuSettings(ctx context.Context, id uuid.UUID) (GetMenuSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getMenuSettings, id)
 	var i GetMenuSettingsRow
-	err := row.Scan(&i.TaxDisplay, &i.UnavailableDefault, &i.Version)
+	err := row.Scan(
+		&i.TaxDisplay,
+		&i.UnavailableDefault,
+		&i.SearchIndexable,
+		&i.Version,
+	)
 	return i, err
 }
 
@@ -774,12 +780,13 @@ func (q *Queries) MemberByUser(ctx context.Context, arg MemberByUserParams) (Mem
 }
 
 const menuSettingsForUpdate = `-- name: MenuSettingsForUpdate :one
-SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
+SELECT tax_display, unavailable_default, search_indexable, version FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type MenuSettingsForUpdateRow struct {
 	TaxDisplay         string
 	UnavailableDefault string
+	SearchIndexable    bool
 	Version            int32
 }
 
@@ -787,7 +794,12 @@ type MenuSettingsForUpdateRow struct {
 func (q *Queries) MenuSettingsForUpdate(ctx context.Context, id uuid.UUID) (MenuSettingsForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, menuSettingsForUpdate, id)
 	var i MenuSettingsForUpdateRow
-	err := row.Scan(&i.TaxDisplay, &i.UnavailableDefault, &i.Version)
+	err := row.Scan(
+		&i.TaxDisplay,
+		&i.UnavailableDefault,
+		&i.SearchIndexable,
+		&i.Version,
+	)
 	return i, err
 }
 
@@ -1251,6 +1263,20 @@ func (q *Queries) SetRoleSwitch(ctx context.Context, arg SetRoleSwitchParams) er
 		arg.ChangedBy,
 		arg.ChangedAt,
 	)
+	return err
+}
+
+const setSearchIndexable = `-- name: SetSearchIndexable :exec
+UPDATE restaurants SET search_indexable = $1, version = version + 1, updated_at = now() WHERE id = $2
+`
+
+type SetSearchIndexableParams struct {
+	SearchIndexable bool
+	ID              uuid.UUID
+}
+
+func (q *Queries) SetSearchIndexable(ctx context.Context, arg SetSearchIndexableParams) error {
+	_, err := q.db.Exec(ctx, setSearchIndexable, arg.SearchIndexable, arg.ID)
 	return err
 }
 

@@ -338,8 +338,9 @@ func (s *Service) SetItemVisibility(ctx context.Context, rid, iid uuid.UUID, a A
 	return newVersion, nil
 }
 
-// setting changes one of the restaurant's two menu settings in tenancy and
-// records its event; version is the restaurant's.
+// setting changes one of the restaurant's menu settings in tenancy and records
+// its event; version is the restaurant's. Search indexing is no part of the
+// menu, so it writes no version and renders nothing.
 func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, field, value string, version int32, event string, hide bool,
 	set func(context.Context, pgx.Tx, uuid.UUID, string, int32) (string, int32, error)) (int32, error) {
 	newVersion := version
@@ -362,6 +363,9 @@ func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, field, va
 			return err
 		}
 		live.EventID = recorded
+		if field == fieldSearchIndexable {
+			live.Kind = ""
+		}
 		return s.tell(ctx, tx, p, rid, a, teamchange.KindSettings, "restaurant", rid, recorded,
 			teamchange.Detail{Fields: []string{field}, From: from, To: value})
 	})
@@ -383,4 +387,18 @@ func (s *Service) SetUnavailableDefault(ctx context.Context, rid uuid.UUID, a Ac
 	// "Hide" for the whole menu needs no request (D-107, D-144).
 	return s.setting(ctx, rid, a, "unavailable_default", value, version, "restaurant.unavailable_default_changed", value == "hide",
 		tenancy.SetUnavailableDefault)
+}
+
+const fieldSearchIndexable = "search_indexable"
+
+// SetSearchIndexing sets whether search engines may list the menu (D-34),
+// guarded by the restaurant's version. The record and the Owner's notice name
+// the value in words.
+func (s *Service) SetSearchIndexing(ctx context.Context, rid uuid.UUID, a Actor, value bool, version int32) (int32, error) {
+	word := map[bool]string{true: "on", false: "off"}
+	return s.setting(ctx, rid, a, fieldSearchIndexable, word[value], version, "restaurant.search_indexing_changed", false,
+		func(ctx context.Context, tx pgx.Tx, rid uuid.UUID, _ string, version int32) (string, int32, error) {
+			from, v, err := tenancy.SetSearchIndexing(ctx, tx, rid, value, version)
+			return word[from], v, err
+		})
 }

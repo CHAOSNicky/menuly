@@ -13,4 +13,10 @@ export const settings: Record<keyof typeof english, string> = {
   "settings.default.saved": "ಡೀಫಾಲ್ಟ್ ಉಳಿಸಲಾಗಿದೆ.",
   "settings.error.version_conflict":
     "ಬೇರೊಬ್ಬರು ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಬದಲಿಸಿದ್ದಾರೆ. ಇತ್ತೀಚಿನ ಮೌಲ್ಯಗಳನ್ನು ತೋರಿಸಲಾಗಿದೆ; ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "settings.search.legend": "ಸರ್ಚ್ ಎಂಜಿನ್‌ಗಳು",
+  "settings.search.label": "Google ನಂತಹ ಸರ್ಚ್ ಎಂಜಿನ್‌ಗಳಲ್ಲಿ ಈ ಮೆನು ತೋರಿಸಿ",
+  "settings.search.save": "ಸರ್ಚ್ ಸೆಟ್ಟಿಂಗ್ ಉಳಿಸಿ",
+  "settings.search.saved": "ಸರ್ಚ್ ಸೆಟ್ಟಿಂಗ್ ಉಳಿಸಲಾಗಿದೆ.",
+  "settings.search.on": "ಸರ್ಚ್ ಎಂಜಿನ್‌ಗಳಲ್ಲಿ ತೋರಿಸಲಾಗುತ್ತದೆ",
+  "settings.search.off": "ಸರ್ಚ್ ಎಂಜಿನ್‌ಗಳಲ್ಲಿ ತೋರಿಸುವುದಿಲ್ಲ",
 };

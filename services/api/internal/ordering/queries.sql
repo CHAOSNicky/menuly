@@ -42,12 +42,6 @@ UPDATE dining_tables SET label = @label WHERE restaurant_id = @restaurant_id AND
 -- name: RemoveTable :exec
 UPDATE dining_tables SET removed_at = @removed_at WHERE restaurant_id = @restaurant_id AND id = @id;
 
--- name: SlugOfTableCode :one
--- The current address of the restaurant of a table code (app_public: only
--- these columns are granted).
-SELECT r.slug FROM dining_tables t JOIN restaurants r ON r.id = t.restaurant_id
-WHERE t.qr_code = @qr_code AND t.removed_at IS NULL;
-
 -- name: TableHasVisit :one
 SELECT EXISTS (SELECT 1 FROM table_visits
   WHERE restaurant_id = @restaurant_id AND table_id = @table_id AND state <> 'closed');

@@ -10,10 +10,18 @@ export function useTitle(title: string) {
 }
 
 // A page that only says something: a heading, and what follows it.
-export function Notice({ title, children }: { title: string; children?: ReactNode }) {
+export function Notice({
+  title,
+  lang,
+  children,
+}: {
+  title: string;
+  lang?: string;
+  children?: ReactNode;
+}) {
   return (
     <main className="notice">
-      <h1>{title}</h1>
+      <h1 lang={lang}>{title}</h1>
       {children}
     </main>
   );

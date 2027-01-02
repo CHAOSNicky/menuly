@@ -46,7 +46,7 @@ func DinerFrom(ctx context.Context) (DinerCaller, bool) {
 }
 
 // NewDinerRoutes returns the route table of restaurant hosts; it takes Diner
-// and PublicMenu rules only.
+// PublicMenu and PublicPage rules only.
 func NewDinerRoutes(cfg DinerConfig) *Routes {
 	return &Routes{diner: &cfg, rules: map[string]Rule{}}
 }
@@ -91,6 +91,29 @@ func (c *DinerConfig) publicMenu(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(audit.WithSource(r.Context(), "public")))
+	})
+}
+
+type pageKey struct{}
+
+// PageSlug is the address of the restaurant host of a PublicPage request.
+func PageSlug(ctx context.Context) (string, bool) {
+	slug, ok := ctx.Value(pageKey{}).(string)
+	return slug, ok
+}
+
+// publicPage lets anyone open the first page of a restaurant host. The handler
+// sets the caching of what it answers.
+func (c *DinerConfig) publicPage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		slug, ok := httpx.RestaurantSlug(r.Host, c.Domain)
+		if !ok {
+			fail(w, r, errNotFound)
+			return
+		}
+		ctx := context.WithValue(r.Context(), pageKey{}, slug)
+		next.ServeHTTP(w, r.WithContext(audit.WithSource(ctx, "public")))
 	})
 }
 

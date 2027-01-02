@@ -1,0 +1,24 @@
+/* Written by scripts/subset-fonts.py: the signs of Hindi, and the published file for the rest. */
+@font-face {
+  font-family: "Noto Sans Devanagari";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./devanagari-hindi-400.woff2") format("woff2");
+  unicode-range:
+    U+D, U+20, U+A0, U+901-903, U+905-90D, U+90F-911, U+913-928, U+92A-930, U+932-933, U+935-939,
+    U+93C-943, U+945, U+947-949, U+94B-94D, U+950, U+958-95F, U+964-96F, U+200B-200D, U+20B9, U+25CC;
+}
+
+@font-face {
+  font-family: "Noto Sans Devanagari";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+2BC, U+900, U+904, U+90E, U+912, U+929, U+931, U+934, U+93A-93B, U+944, U+946, U+94A,
+    U+94E-94F, U+951-957, U+960-963, U+970-97F, U+1CD0-1CF4, U+1CF8-1CF9, U+20F0, U+A830-A839,
+    U+A8E0-A8FF, U+11B00-11B09;
+}

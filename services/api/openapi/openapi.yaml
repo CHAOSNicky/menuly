@@ -94,6 +94,8 @@ tags:
     description: |
       The approval of the whole menu before onboarding ends (D-143): the team
       sends it, an Owner or a Manager approves all of it or sends it back.
+  - name: "qr"
+    description: "The restaurant's printed QR code (D-03, FR-11)."
   - name: "tables"
     description: "A restaurant's tables, their QR codes and its ordering settings (D-121, D-122, D-126)."
   - name: "orders"
@@ -4784,6 +4786,45 @@ paths:
           $ref: "#/components/responses/CatalogConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/menu-settings/search-indexing:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putSearchIndexing
+      summary: Set whether search engines may list the menu
+      description: |
+        D-34. It acts at once, without a new version of the menu. `version` is the restaurant's.
+        Needs `catalog.tax_display.update` (Owner, Manager).
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchIndexingRequest"
+      responses:
+        "200":
+          description: The restaurant's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/menu-settings/unavailable-default:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -5012,6 +5053,46 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/TaxDisplayRequest"
+      responses:
+        "200":
+          description: The restaurant's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-settings/search-indexing:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putAdminSearchIndexing
+      summary: Set whether search engines may list the menu
+      description: |
+        D-34. It acts at once, without a new version of the menu. `version` is the restaurant's.
+        The team needs `restaurants.tax_display.update`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchIndexingRequest"
       responses:
         "200":
           description: The restaurant's version.
@@ -6373,6 +6454,146 @@ paths:
                   - properties:
                       code:
                         enum: ["table_in_use", "change_request_required", "change_request_invalid"]
+  /api/restaurants/{rid}/qr:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "getRestaurantQR"
+      summary: "Read the restaurant's QR code"
+      description: "`url` is what the code holds: `https://<domain>/q/{code}`, the same for the life of the restaurant. Needs `qr.download`."
+      tags: ["qr"]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: "The address the code holds."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                required: ["url"]
+                properties:
+                  url:
+                    type: "string"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/qr/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "getRestaurantQRImage"
+      summary: "The restaurant's QR code as an image"
+      description: "The PNG is 2048 pixels wide. With `download=1` it is sent as a file and the download is recorded. Needs `qr.download`."
+      tags: ["qr"]
+      security:
+        - appSession: []
+      parameters:
+        - name: "format"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "download"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The image."
+          content:
+            image/svg+xml:
+              schema:
+                type: "string"
+            image/png:
+              schema:
+                type: "string"
+                format: "binary"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/qr:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "admin_getRestaurantQR"
+      summary: "Read the restaurant's QR code"
+      description: "`url` is what the code holds: `https://<domain>/q/{code}`, the same for the life of the restaurant. The team needs `restaurants.access_all`."
+      tags: ["qr"]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: "The address the code holds."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                required: ["url"]
+                properties:
+                  url:
+                    type: "string"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/qr/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "admin_getRestaurantQRImage"
+      summary: "The restaurant's QR code as an image"
+      description: "The PNG is 2048 pixels wide. With `download=1` it is sent as a file and the download is recorded. The team needs `restaurants.access_all`."
+      tags: ["qr"]
+      security:
+        - adminSession: []
+      parameters:
+        - name: "format"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "download"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "The image."
+          content:
+            image/svg+xml:
+              schema:
+                type: "string"
+            image/png:
+              schema:
+                type: "string"
+                format: "binary"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/tables/{tid}/qr:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -6905,6 +7126,44 @@ paths:
                   - properties:
                       code:
                         enum: ["not_staff", "version_conflict"]
+  /api/public/page:
+    get:
+      operationId: getPublicPage
+      summary: The first page of a restaurant host
+      description: |
+        The built public menu page, filled from the live menu of the restaurant of the host (D-32): its title and
+        preview tags, what search engines may do (D-34) and a plain menu that shows until the app has drawn. The web
+        server sends the restaurant host's `/` here. No sign-in.
+      tags: [public-menu]
+      security: []
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The page of a live or a paused menu.
+          content:
+            text/html:
+              schema:
+                type: string
+        "404":
+          description: The "no menu at this address" page, or, on a host that is no restaurant's, a problem.
+          content:
+            text/html:
+              schema:
+                type: string
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: The menu cannot be read; the web server shows its own page.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/public/menus/{slug}:
     parameters:
       - name: "slug"
@@ -11318,10 +11577,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MenuItem"
+    SearchIndexingRequest:
+      type: object
+      additionalProperties: false
+      required: [search_indexable, version]
+      properties:
+        search_indexable:
+          type: boolean
+        version:
+          type: integer
     MenuSettings:
       type: object
       additionalProperties: false
-      required: [tax_display, unavailable_default, version]
+      required: [tax_display, unavailable_default, search_indexable, version]
       properties:
         tax_display:
           type: string
@@ -11329,9 +11597,12 @@ components:
         unavailable_default:
           type: string
           enum: [hide, show_as_unavailable]
+        search_indexable:
+          type: boolean
+          description: Whether search engines may list the menu (D-34).
         version:
           type: integer
-          description: The restaurant's version, which guards both settings.
+          description: The restaurant's version, which guards all the settings.
     Menu:
       type: object
       additionalProperties: false

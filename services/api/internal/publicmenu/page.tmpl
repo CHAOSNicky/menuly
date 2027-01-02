@@ -1,0 +1,23 @@
+{{define "head" -}}
+<!--page:head-->{{if .Noindex}}<meta name="robots" content="noindex" />{{end}}<title>{{.Title}}</title>
+{{- with .Description}}<meta name="description" content="{{.}}" />{{end}}
+{{- with .Canonical}}<link rel="canonical" href="{{.}}" /><meta property="og:url" content="{{.}}" />{{end}}
+{{- if .Canonical}}<meta property="og:title" content="{{.Title}}" />{{end}}
+{{- if and .Canonical .Description}}<meta property="og:description" content="{{.Description}}" />{{end}}
+{{- with .Image}}<meta property="og:image" content="{{.}}" />{{end}}
+{{- with .Preload}}<link rel="preload" as="fetch" crossorigin="anonymous" href="{{.}}" />{{end}}
+{{- end}}
+
+{{define "body" -}}
+<main class="plain">
+{{- with .Name}}<h1 lang="{{.Lang}}">{{.Text}}</h1>{{end}}
+{{- range .Lines}}<p>{{.}}</p>{{end}}
+{{- range .Categories}}<section><h2 lang="{{.Name.Lang}}">{{.Name.Text}}</h2><ul>
+{{- range .Dishes}}<li><span class="plain-name" lang="{{.Name.Lang}}">{{.Name.Text}}</span> <span class="plain-diet" lang="{{.Diet.Lang}}">{{.Diet.Text}}</span>
+{{- range .Prices}} <span class="plain-price">{{with .Label}}<span lang="{{.Lang}}">{{.Text}}</span> {{end}}{{if .Usual}}<b>{{.Amount}}</b> <s>{{.Usual}}</s>{{else}}{{.Amount}}{{end}}</span>{{end}}
+{{- with .Note}} <span class="plain-note">{{.}}</span>{{end}}</li>{{end -}}
+</ul></section>{{end}}
+{{- range .Notes}}<p class="plain-foot">{{.}}</p>{{end}}
+{{- with .Foot}}<p class="plain-foot"><a href="{{.Site}}/privacy/#{{$.Lang}}">{{.Privacy}}</a> · <a href="{{.Site}}/">{{.PoweredBy}}</a></p>{{end -}}
+</main>
+{{- end}}
