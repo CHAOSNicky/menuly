@@ -14,3 +14,6 @@ export { FileField, uploading } from "./FileField";
 export type { Pick } from "./FileField";
 export type { ChangeRequestState } from "./useChangeRequest";
 export type { MenuApiKind } from "./menuApi";
+export { DietFields } from "./DietFields";
+export type { DietValue } from "./DietFields";
+export type { AllergenCode, AllergenState, DietaryClass } from "./menuApi";

@@ -11358,6 +11358,7 @@ components:
           type: array
           items:
             type: string
+            enum: [gluten_cereals, crustaceans, milk, eggs, fish, peanuts, tree_nuts, soybeans, sulphites]
     MenuImportPreview:
       type: object
       additionalProperties: false

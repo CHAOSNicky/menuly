@@ -5,6 +5,7 @@ import type { MenuApiKind } from "@menuly/menu-editor";
 export type MenuImport = components["schemas"]["MenuImport"];
 export type ImportRow = components["schemas"]["MenuImportRow"];
 export type Applied = components["schemas"]["MenuImportApplied"];
+export type Preview = components["schemas"]["MenuImportPreview"];
 export type ImportPage = components["schemas"]["MenuImportPage"];
 export type ImportText = ImportRow["texts"][number];
 export type RowEdit = components["schemas"]["MenuImportRowEdit"];
@@ -79,6 +80,16 @@ export function importApi(client: ApiClient, api: MenuApiKind, rid: string) {
     apply: async (mid: string) =>
       outcome(
         await client.POST(at("/api/admin/restaurants/{rid}/menu-imports/{mid}/apply"), one(mid)),
+      ),
+    // The restaurant looks at the menu as it will be, then adds exactly that (D-202).
+    preview: async (mid: string) =>
+      outcome(await client.GET("/api/restaurants/{rid}/menu-imports/{mid}/preview", one(mid))),
+    publish: async (mid: string, seen: string, dietaryConfirmed: boolean) =>
+      outcome(
+        await client.POST("/api/restaurants/{rid}/menu-imports/{mid}/apply", {
+          ...one(mid),
+          body: { seen_sha256: seen, dietary_confirmed: dietaryConfirmed },
+        }),
       ),
   };
 }

@@ -6565,7 +6565,7 @@ export interface components {
             vegan: boolean;
             /** @enum {string} */
             allergen_state: "not_provided" | "contains" | "none_confirmed";
-            allergen_codes: string[];
+            allergen_codes: ("gluten_cereals" | "crustaceans" | "milk" | "eggs" | "fish" | "peanuts" | "tree_nuts" | "soybeans" | "sulphites")[];
         };
         MenuImportPreview: {
             /** @description A version of the menu is published, so adding changes what diners see. */

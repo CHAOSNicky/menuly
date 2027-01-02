@@ -8,7 +8,7 @@ import { LoadError, useLoad, useReadOnly } from "@menuly/dashboard-shell";
 import { AddResult, AddToMenu } from "./AddToMenu";
 import type { Onboarding } from "./AddToMenu";
 import { failureKey } from "./codes";
-import { draftOf, editOf, nameOf, over } from "./draft";
+import { countRows, draftOf, editOf, nameOf, over } from "./draft";
 import type { Typed } from "./draft";
 import { importApi } from "./importApi";
 import type { Applied, ImportRow, MenuImport, MenuLocale } from "./importApi";
@@ -25,6 +25,25 @@ function scrollTo(row: HTMLElement | null) {
   if (!row || seen.has(row)) return;
   seen.add(row);
   row.scrollIntoView?.({ block: "start" });
+}
+
+// The restaurant's way on, once something is accepted.
+function SeeMenu({ upload, unsaved, to }: { upload: MenuImport; unsaved: boolean; to: string }) {
+  const t = useT();
+  const { sections, dishes } = countRows(upload.rows);
+  return (
+    <section className="import-add">
+      {sections === 0 && dishes === 0 ? (
+        <p>{t("menuImport.add.nothing")}</p>
+      ) : unsaved ? (
+        <p>{t("menuImport.add.unsaved")}</p>
+      ) : (
+        <p>
+          <Link to={to}>{t("menuImport.publish.see")}</Link>
+        </p>
+      )}
+    </section>
+  );
 }
 
 export function CheckPage(props: { api: MenuApiKind; rid: string; mid: string; base: string }) {
@@ -250,6 +269,7 @@ function Check({
           problems={problems}
           busy={busy}
           focus={chosen !== null}
+          withDiet={own}
           onChange={(draft) =>
             setTyped((old) => {
               // After a conflict the newest row is what they go on from.
@@ -380,6 +400,9 @@ function Check({
                 : []),
             ])}
           </ul>
+          {own && open && upload.state === "ready" && !upload.translating ? (
+            <SeeMenu upload={upload} unsaved={unsaved} to={`${base}/import/${mid}/publish`} />
+          ) : null}
           {!own && upload.state === "ready" && !upload.translating && !added ? (
             <AddToMenu
               rid={rid}

@@ -20,7 +20,7 @@ import type {
 import { useCan } from "./access";
 import { savedKey } from "./savedKey";
 import { useMenu } from "./useMenu";
-import { AllergenField } from "./AllergenField";
+import { DietFields } from "./DietFields";
 import {
   DetailsFields,
   detailError,
@@ -56,8 +56,6 @@ const PHOTO_CONFLICTS = new Set<MessageKey>([
   "photo.error.changed_remove",
   "photo.error.already_removed",
 ]);
-
-const DIETARY: DietaryClass[] = ["veg", "non_veg", "egg"];
 
 const CONTENT_ERROR: Record<string, MessageKey> = {
   name_required: "item.error.name_required",
@@ -541,7 +539,6 @@ function ItemFormBody({
 
   if (creating && menu.categories.length === 0) return <p>{t("item.no_categories")}</p>;
 
-  const veg = values.dietary === "veg";
   const dietaryProblem = err("jain_friendly") ?? err("vegan") ?? err("dietary_class");
 
   const fields: ReactNode = (
@@ -586,48 +583,11 @@ function ItemFormBody({
         onChange={(ingredients) => set({ ingredients })}
         error={err("ingredients_en")}
       />
-      <div className="auth-field">
-        <label htmlFor="item-dietary">{t("item.dietary")}</label>
-        <select
-          id="item-dietary"
-          value={values.dietary}
-          onChange={(e) => {
-            const dietary = e.target.value as Values["dietary"];
-            set(dietary === "veg" ? { dietary } : { dietary, jain: false, vegan: false });
-          }}
-        >
-          <option value="">{t("item.dietary.none")}</option>
-          {DIETARY.map((d) => (
-            <option key={d} value={d}>
-              {t(`dietary.${d}` as MessageKey)}
-            </option>
-          ))}
-        </select>
-        <label className="menu-choice">
-          <input
-            type="checkbox"
-            checked={values.jain}
-            disabled={!veg}
-            onChange={(e) => set({ jain: e.target.checked })}
-          />
-          {t("item.jain")}
-        </label>
-        <label className="menu-choice">
-          <input
-            type="checkbox"
-            checked={values.vegan}
-            disabled={!veg}
-            onChange={(e) => set({ vegan: e.target.checked })}
-          />
-          {t("item.vegan")}
-        </label>
-        <p className="auth-hint">{t("item.dietary_hint")}</p>
-        {dietaryProblem ? <p className="auth-error auth-field-error">{dietaryProblem}</p> : null}
-      </div>
-      <AllergenField
-        value={values.allergens}
-        onChange={(allergens) => set({ allergens })}
-        error={err("allergen_codes") ?? err("allergen_state")}
+      <DietFields
+        value={values}
+        onChange={set}
+        problem={dietaryProblem}
+        allergenProblem={err("allergen_codes") ?? err("allergen_state")}
       />
       <DetailsFields
         value={values.details}

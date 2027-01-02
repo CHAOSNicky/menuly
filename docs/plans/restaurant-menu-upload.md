@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Plan approved by the founder on 2027-01-02, the limits included (D-202); Build comes next.
-- **Next action:** Build, Task 5 (Sonnet 5.6, `medium`).
-- **Checks:** after Task 4, front-end tests, axe at 360 px and desktop (against a faked server), Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
+- **Next action:** Build, Task 6 (Sonnet 5.6, `medium`).
+- **Checks:** after Task 5, front-end tests, axe at 360 px and desktop (against a faked server), Go tests and lint, `make migrate`, `make rlscheck`, typecheck, format and the contract lint passed.
 
 ## Global Constraints
 
@@ -156,8 +156,8 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 
 **Consumes:** `ShownMenu`, `brandingBase` from `@menuly/branding`; the preview and apply routes.
 
-- [ ] Failing page tests: details are typed on a dish of the restaurant's upload and absent in the team's; the tick is shown only when an accepted dish has details, lists those dishes with what they say, and Publish waits for it; the preview shows the menu, the rows that stay out with the reason, and possible doubles that were accepted; only the menu that is drawn can be published; 409 `content_changed` shows the new menu and says so; not live: the same page with "Add to the menu", then the link to the Publish page; an approval of the team's menu that waits is named with its link.
-- [ ] After Publish: how many dishes went live, where the menu stands (`MenuState`), links to the translations still missing. Browser check at 360 px and desktop with axe. Commit, push.
+- [x] Failing page tests: details are typed on a dish of the restaurant's upload and absent in the team's; the tick is shown only when an accepted dish has details, lists those dishes with what they say, and Publish waits for it; the preview shows the menu, the rows that stay out with the reason, and possible doubles that were accepted; only the menu that is drawn can be published; 409 `content_changed` shows the new menu and says so; not live: the same page with "Add to the menu", then the link to the Publish page; an approval of the team's menu that waits is named with its link.
+- [x] After Publish: how many dishes went live, where the menu stands (`MenuState`), links to the translations still missing. Browser check at 360 px and desktop with axe. Commit, push.
 
 ### Task 6: The translation sheet in the restaurant dashboard
 

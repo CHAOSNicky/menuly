@@ -362,6 +362,9 @@ importers:
       '@menuly/auth-ui':
         specifier: workspace:*
         version: link:../auth-ui
+      '@menuly/branding':
+        specifier: workspace:*
+        version: link:../branding
       '@menuly/dashboard-shell':
         specifier: workspace:*
         version: link:../dashboard-shell
@@ -371,6 +374,9 @@ importers:
       '@menuly/menu-editor':
         specifier: workspace:*
         version: link:../menu-editor
+      '@menuly/publishing':
+        specifier: workspace:*
+        version: link:../publishing
       react:
         specifier: 19.3.1
         version: 19.3.1

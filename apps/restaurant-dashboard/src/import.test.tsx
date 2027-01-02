@@ -1,4 +1,12 @@
-import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardApp } from "@menuly/dashboard-shell";
 import { membership, restA, sessionOf } from "@menuly/dashboard-shell/testing";
@@ -8,6 +16,16 @@ import { en } from "@menuly/i18n/en";
 import { routes } from "./routes";
 
 // The upload of the printed menu by an Owner or Manager (D-202).
+
+// The menu is drawn when the test says so.
+let draw: (() => void) | undefined;
+vi.mock("@menuly/branding", async (original) => ({
+  ...(await original()),
+  ShownMenu: ({ menu, onDrawn }: { menu: { name: { en: string } }; onDrawn?: () => void }) => {
+    draw = onDrawn;
+    return <p>Drawn: {menu.name.en}</p>;
+  },
+}));
 configure({ asyncUtilTimeout: 4000 });
 beforeEach(() => {
   localStorage.clear();
@@ -256,4 +274,247 @@ describe("ways in", () => {
       expect(screen.queryByRole("link", { name: en["menuImport.own.link"] })).toBeNull();
     });
   }
+});
+
+const PREVIEW = `${IMPORTS}/${MID}/preview`;
+const APPLY = `${IMPORTS}/${MID}/apply`;
+const PUBLISH_PATH = `${CHECK_PATH}/publish`;
+
+const shown = (name = "Cafe A") => ({
+  template: "ember",
+  main_colour: "",
+  accent_colour: "",
+  effects: false,
+  logo: null,
+  cover: null,
+  google_rating: "",
+  google_reviews: 0,
+  name: { en: name },
+  slogan: null,
+  description: null,
+  languages: ["en"],
+  locality: "",
+  city: "",
+  tax_display: "inclusive",
+  categories: [],
+  words: {},
+});
+
+const preview = (over: object = {}) => ({
+  body: {
+    live: true,
+    seen_sha256: "a".repeat(64),
+    menu: shown(),
+    not_added: [],
+    translations_not_added: 0,
+    ...over,
+  },
+});
+
+const accepted = (extra: object = {}) => ({
+  body: {
+    ...detail.body,
+    rows: [
+      row(1, "category", "Dosa", "accepted"),
+      row(2, "item", "Idli", "accepted"),
+      { ...row(3, "item", "Vada", "accepted"), ...extra },
+    ],
+  },
+});
+
+const details = {
+  dietary: {
+    dietary_class: "veg",
+    jain_friendly: true,
+    vegan: false,
+    allergen_state: "contains",
+    allergen_codes: ["milk"],
+  },
+};
+
+const menuRead = (onboarding: string) => ({
+  body: {
+    settings: {
+      tax_display: "inclusive",
+      unavailable_default: "show",
+      search_indexable: true,
+      version: 1,
+    },
+    categories: [],
+    onboarding,
+  },
+});
+
+const done = {
+  body: {
+    state: "applied",
+    sections: 1,
+    dishes: 2,
+    translations: 3,
+    translations_not_added: 0,
+    not_added: [],
+  },
+};
+
+const standing = {
+  body: {
+    state: "live",
+    published_at: "2026-12-29T04:30:00Z",
+    behind: false,
+    approval_waiting: false,
+    left_out: [],
+    left_out_photos: 0,
+    left_out_branding: false,
+  },
+};
+
+function publishPage(extra: Record<string, Reply> = {}) {
+  return mount(PUBLISH_PATH, {
+    [`GET ${IMPORTS}/${MID}`]: accepted(),
+    [`GET ${PREVIEW}`]: preview(),
+    [`GET ${REST}/menu`]: menuRead("ended"),
+    [`GET ${REST}/publications/current`]: standing,
+    [`POST ${APPLY}`]: done,
+    ...extra,
+  });
+}
+
+const button = (name: string) =>
+  screen.findByRole("button", { name }) as Promise<HTMLButtonElement>;
+const drawn = async () => {
+  await screen.findByText("Drawn: Cafe A");
+  act(() => draw?.());
+};
+
+describe("diet details", () => {
+  it("are typed on a dish and saved with it", async () => {
+    const seen = mount(CHECK_PATH, {
+      [`PATCH ${IMPORTS}/${MID}/rows/${id(3)}`]: { body: row(3, "item", "Vada", "accepted") },
+    });
+    fireEvent.change(await screen.findByLabelText(en["item.dietary"]), {
+      target: { value: "veg" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: en["item.jain"] }));
+    fireEvent.click(screen.getByRole("radio", { name: en["allergen.state.contains"] }));
+    fireEvent.click(screen.getByRole("checkbox", { name: en["allergen.milk"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(seen.some((r) => r.method === "PATCH")).toBe(true));
+    expect(seen.find((r) => r.method === "PATCH")?.body).toMatchObject(details);
+  });
+
+  it("are not sent for a dish where none were typed", async () => {
+    const seen = mount(CHECK_PATH, {
+      [`PATCH ${IMPORTS}/${MID}/rows/${id(3)}`]: { body: row(3, "item", "Vada", "accepted") },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(seen.some((r) => r.method === "PATCH")).toBe(true));
+    expect(seen.find((r) => r.method === "PATCH")?.body).not.toHaveProperty("dietary");
+  });
+});
+
+describe("publish page", () => {
+  it("is reached from the check page once dishes are accepted", async () => {
+    mount(CHECK_PATH, { [`GET ${IMPORTS}/${MID}`]: accepted() });
+    const link = await screen.findByRole("link", { name: en["menuImport.publish.see"] });
+    expect(link.getAttribute("href")).toBe(PUBLISH_PATH);
+  });
+
+  it("publishes only the menu that is drawn", async () => {
+    const seen = publishPage();
+    const publish = await button("Publish");
+    expect(publish.disabled).toBe(true);
+    await drawn();
+    expect(screen.queryByRole("checkbox", { name: en["dietary.tick"] })).toBeNull();
+    await waitFor(() => expect(publish.disabled).toBe(false));
+    fireEvent.click(publish);
+    expect(await screen.findByText(/Dishes: 2/)).toBeDefined();
+    expect(seen.find((r) => r.path === APPLY)?.body).toEqual({
+      seen_sha256: "a".repeat(64),
+      dietary_confirmed: false,
+    });
+  });
+
+  it("waits for the tick on the diet details, which it lists", async () => {
+    const seen = publishPage({ [`GET ${IMPORTS}/${MID}`]: accepted(details) });
+    const tick = await screen.findByRole("checkbox", { name: en["dietary.tick"] });
+    const section = screen.getByRole("region", { name: en["menuImport.publish.details"] });
+    expect(within(section).getByText("Vada")).toBeDefined();
+    expect(section.textContent).toContain("Vegetarian");
+    expect(section.textContent).toContain("Milk");
+    await drawn();
+    const publish = await button("Publish");
+    expect(publish.disabled).toBe(true);
+    fireEvent.click(tick);
+    fireEvent.click(publish);
+    await waitFor(() => expect(seen.some((r) => r.path === APPLY)).toBe(true));
+    expect(seen.find((r) => r.path === APPLY)?.body).toMatchObject({ dietary_confirmed: true });
+  });
+
+  it("shows what stays out and the doubles that were accepted", async () => {
+    publishPage({
+      [`GET ${IMPORTS}/${MID}`]: accepted({
+        flags: ["possible_double"],
+        double_of: { name: "Idli", row_id: id(2) },
+      }),
+      [`GET ${PREVIEW}`]: preview({
+        not_added: [{ row_id: id(2), reason: "english_name_missing" }],
+        translations_not_added: 2,
+      }),
+    });
+    expect(await screen.findByText("Idli: no English name")).toBeDefined();
+    expect(screen.getByText(/Translations left out/)).toBeDefined();
+    expect(screen.getByText("Vada: May repeat this dish: Idli")).toBeDefined();
+  });
+
+  it("shows the menu again when it changed since it was looked at", async () => {
+    let reads = 0;
+    mount(PUBLISH_PATH, {
+      [`GET ${IMPORTS}/${MID}`]: accepted(),
+      [`GET ${REST}/menu`]: menuRead("ended"),
+      [`POST ${APPLY}`]: problem(409, "content_changed"),
+      [`GET ${PREVIEW}`]: () => preview({ menu: shown(reads++ === 0 ? "Cafe A" : "Cafe B") }),
+    } as Record<string, Reply>);
+    await drawn();
+    fireEvent.click(await button("Publish"));
+    expect(await screen.findByText("Drawn: Cafe B")).toBeDefined();
+    expect(screen.getByRole("alert").textContent).toBe(en["menu_approval.changed"]);
+    expect((await button("Publish")).disabled).toBe(true);
+  });
+
+  it("adds to a menu that is not live, then sends to Publish", async () => {
+    publishPage({
+      [`GET ${PREVIEW}`]: preview({ live: false }),
+      [`GET ${REST}/menu`]: menuRead("open"),
+    });
+    await drawn();
+    fireEvent.click(await button("Add to the menu"));
+    const link = await screen.findByRole("link", { name: en["menuImport.publish.then_publish"] });
+    expect(link.getAttribute("href")).toBe(`/r/${restA}/publish`);
+  });
+
+  it("names an approval of the team's menu that waits", async () => {
+    publishPage({
+      [`GET ${PREVIEW}`]: preview({ live: false }),
+      [`GET ${REST}/menu`]: menuRead("waiting"),
+    });
+    const link = await screen.findByRole("link", { name: en["menu_approval.title"] });
+    expect(link.getAttribute("href")).toBe(`/r/${restA}/menu/approve`);
+  });
+
+  it("links to the translations still missing", async () => {
+    publishPage({
+      [`GET ${REST}/languages`]: {
+        body: {
+          languages: [
+            { ...picked.body.languages[0], total: 5, approved: 3, missing: 2 },
+            ...picked.body.languages.slice(1),
+          ],
+        },
+      },
+    });
+    await drawn();
+    fireEvent.click(await button("Publish"));
+    const link = await screen.findByRole("link", { name: /^Kannada/ });
+    expect(link.getAttribute("href")).toBe(`/r/${restA}/translations/kn`);
+  });
 });

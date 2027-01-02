@@ -126,6 +126,20 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.field.category_not_accepted": "முதலில் இந்த உணவின் பிரிவை ஏற்கவும்.",
   "menuImport.field.category_missing": "இந்த உணவின் பிரிவைத் தேர்ந்தெடுக்கவும்.",
   "menuImport.field.other": "இதைச் சேமிக்க முடியவில்லை.",
+  "menuImport.publish.see": "சேர்க்கும் முன் மெனுவைப் பாருங்கள்",
+  "menuImport.publish.title": "வாடிக்கையாளர்கள் காணும் உங்கள் மெனு",
+  "menuImport.publish.back": "சரிபார்ப்புக்குத் திரும்பு",
+  "menuImport.publish.live_intro": "நீங்கள் வெளியிடு அழுத்தியதும் வாடிக்கையாளர்கள் இதைக் காண்பார்கள்.",
+  "menuImport.publish.draft_intro":
+    "உணவுகள் உங்கள் மெனுவில் சேர்க்கப்படும். மெனுவை வெளியிட்ட பிறகு வாடிக்கையாளர்கள் காண்பார்கள்.",
+  "menuImport.publish.approval_waiting":
+    "Menuly அனுப்பிய மெனு இன்னும் உங்கள் ஒப்புதலுக்காகக் காத்திருக்கிறது.",
+  "menuImport.publish.left_out": "வெளியே இருப்பவை",
+  "menuImport.publish.doubles": "இவை ஓர் உணவை மீண்டும் குறிக்கலாம்: மீண்டும் பாருங்கள்",
+  "menuImport.publish.details": "நீங்கள் தட்டச்சு செய்த உணவு மற்றும் ஒவ்வாமை விவரங்கள்",
+  "menuImport.publish.then_publish": "உங்கள் மெனுவை வெளியிடுங்கள்",
+  "menuImport.publish.missing": "இன்னும் இல்லாத மொழிபெயர்ப்புகள்",
+  "menuImport.publish.missing_in": "{language}: இன்னும் இல்லாதவை {count}",
   "menuImport.add.title": "மெனுவில் சேர்க்கவும்",
   "menuImport.add.ready": "சேர்க்கப்படும் உணவுகள்: {dishes}.",
   "menuImport.add.left":

@@ -595,3 +595,13 @@ describe("failure codes", () => {
     }
   });
 });
+
+describe("the team's upload", () => {
+  it("has no diet or allergen fields: only the restaurant types them", async () => {
+    check();
+    await choose("Vada");
+    expect(screen.getByLabelText("Name in English")).toBeDefined();
+    expect(screen.queryByLabelText(en["item.dietary"])).toBeNull();
+    expect(screen.queryByRole("group", { name: en["allergen.title"] })).toBeNull();
+  });
+});
