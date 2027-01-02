@@ -8,9 +8,9 @@
 
 ## Now
 
-- **Phase:** Review and close.
-- **Next action:** the claude-security scan of this branch's changes (doc 13 §2.2), once the founder agrees to its time and cost; then close: `STATUS.md`, delete this file, and the pull request when the founder asks.
-- **Checks:** after the review fixes passed: `make check` (Go tests uncached, with database and storage), `make infra-check`, `make security-check` and all browser journeys in Chromium (124 passed, 38 skipped by design). The migration is unchanged since `make migrate` and `make rlscheck` passed. Firefox, WebKit and CI: not run.
+- **Phase:** Review finished; close waits for the pull request.
+- **Next action:** open the pull request when the founder asks, CI green, the founder's own try (Exit check); then delete this file.
+- **Checks:** passed: the Go tests (uncached, with database and storage), `make infra-check`, `make security-check` and all browser journeys in Chromium (124 passed, 38 skipped by design) after the review fixes. After the font change, which touches no Go code: `pnpm check`, `make secrets-scan`, and the journeys `menu-budget`, `menu-designs` and `public-menu` at 360 px and the last two on desktop. The migration is unchanged since `make migrate` and `make rlscheck` passed. Firefox, WebKit and CI: not run.
 
 ## For the founder
 
@@ -293,3 +293,5 @@ Reviews: `/code-review` (medium, as the founder asked), `security-reviewer`, `sp
 | Blossom, 150 (300 KB) | 263 | 279 | 296 | 255 |
 | Ember, 300 (360 KB) | 299 | 290 | 299 | 278 |
 | Blossom, 300 (360 KB) | 282 | 304 | 321 | 280 |
+
+- **claude-security, "scan changes"** (medium, this branch against `main`, 181 files): no findings; all nine readings returned.
