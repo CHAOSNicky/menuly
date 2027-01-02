@@ -209,7 +209,36 @@ describe("check page", () => {
     expect(document.activeElement).not.toBe(name);
   });
 
-  it("says when the translation limit for today is reached", async () => {
+  it("keeps the row open that the person types in", async () => {
+    let reads = 0;
+    const read = (first: string, translating: boolean) => ({
+      body: {
+        ...detail.body,
+        translating,
+        rows: [
+          row(1, "category", "Dosa", "accepted"),
+          row(2, "item", "Idli", first),
+          row(3, "item", "Vada", "pending"),
+        ],
+      },
+    });
+    mount(CHECK_PATH, {
+      // A new draft reopens an earlier row while the person types.
+      [`GET ${IMPORTS}/${MID}`]: () =>
+        reads++ === 0 ? read("accepted", true) : read("pending", false),
+    } as Record<string, Reply>);
+    fireEvent.change(await screen.findByLabelText("Name in English"), {
+      target: { value: "Medu Vada" },
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Idli/ }).textContent).toContain(
+        en["menuImport.status.pending"],
+      ),
+    );
+    expect((screen.getByLabelText("Name in English") as HTMLInputElement).value).toBe("Medu Vada");
+  });
+
+  it("says when the translation limit is reached", async () => {
     mount(CHECK_PATH, {
       [`POST ${IMPORTS}/${MID}/translate`]: problem(409, "daily_translation_limit"),
     });
@@ -479,6 +508,68 @@ describe("publish page", () => {
     expect(await screen.findByText("Drawn: Cafe B")).toBeDefined();
     expect(screen.getByRole("alert").textContent).toBe(en["menu_approval.changed"]);
     expect((await button("Publish")).disabled).toBe(true);
+  });
+
+  it("lists the details of the menu the token is for", async () => {
+    // Another phone corrects the allergens while the page loads.
+    let corrected = false;
+    publishPage({
+      [`GET ${PREVIEW}`]: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        corrected = true;
+        return preview();
+      },
+      [`GET ${IMPORTS}/${MID}`]: () =>
+        accepted({
+          dietary: { ...details.dietary, allergen_codes: [corrected ? "peanuts" : "milk"] },
+        }),
+    } as unknown as Record<string, Reply>);
+    const section = await screen.findByRole("region", { name: en["menuImport.publish.details"] });
+    expect(section.textContent).toContain(en["allergen.peanuts"]);
+  });
+
+  it("says that the upload was added when the first answer was lost", async () => {
+    let sent = 0;
+    const closed = () => sent > 0;
+    publishPage({
+      [`GET ${IMPORTS}/${MID}`]: () => ({
+        body: { ...accepted().body, state: closed() ? "applied" : "ready" },
+      }),
+      [`GET ${PREVIEW}`]: () => (closed() ? problem(409, "import_closed") : preview()),
+      [`POST ${APPLY}`]: () => {
+        if (sent++ === 0) throw new Error("connection lost");
+        return problem(409, "import_closed");
+      },
+    } as unknown as Record<string, Reply>);
+    await drawn();
+    fireEvent.click(await button("Publish"));
+    await screen.findByText(en["auth.error.generic"]);
+    fireEvent.click(await button("Publish"));
+    expect(await screen.findByText(en["menuImport.state.applied"])).toBeDefined();
+    expect(screen.queryByText(en["menuImport.closed"])).toBeNull();
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    const link = screen.getByRole("link", { name: en["menuImport.add.see_menu"] });
+    expect(link.getAttribute("href")).toBe(`/r/${restA}/menu`);
+  });
+
+  it("names the dishes that go into a hidden section", async () => {
+    const menu = menuRead("ended");
+    const section = (visibility: string) => ({
+      body: {
+        ...menu.body,
+        categories: [
+          { id: id(50), name: "DOSA", sort_order: 1, visibility, version: 1, items: [] },
+        ],
+      },
+    });
+    publishPage({ [`GET ${REST}/menu`]: section("hidden") });
+    const list = await screen.findByRole("region", { name: en["menuImport.publish.hidden"] });
+    expect(list.textContent).toContain("Idli");
+    expect(list.textContent).toContain("Vada");
+    cleanup();
+    publishPage({ [`GET ${REST}/menu`]: section("visible") });
+    await screen.findByText("Drawn: Cafe A");
+    expect(screen.queryByText(en["menuImport.publish.hidden"])).toBeNull();
   });
 
   it("adds to a menu that is not live, then sends to Publish", async () => {

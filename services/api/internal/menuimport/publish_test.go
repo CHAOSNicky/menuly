@@ -366,6 +366,32 @@ func TestPublishNeedsTheMenuSeen(t *testing.T) {
 		map[string]any{"dietary_confirmed": true}), http.StatusUnprocessableEntity, "validation")
 }
 
+// A price label that only the upload brings back is shown with the translation it
+// has; one that changes after the preview is not what the person saw.
+func TestPublishNeedsTheLabelsSeen(t *testing.T) {
+	labelled := func(c *check, name string) {
+		t.Helper()
+		expect(t, "two prices", c.patch(c.named(name).ID, map[string]any{
+			"prices": []map[string]any{{"label_code": "", "amount_paise": 3000}, {"label_code": "full", "amount_paise": 5000}},
+			"texts":  []map[string]any{label(0, "With ghee")}}), http.StatusOK, "")
+	}
+	first, _ := newOwnCheck(t, []string{"en", "kn"}, dish("40", idli(nil)))
+	labelled(first, "Idli")
+	expect(t, "label in Kannada", first.patch(first.named("Idli").ID, map[string]any{"texts": []map[string]any{
+		{"field": "price_label", "position": 0, "locale": "kn", "text": "ತುಪ್ಪದೊಂದಿಗೆ"}}}), http.StatusOK, "")
+	first.acceptAll()
+	first.mustAdd()
+	first.exec(`UPDATE menu_items SET archived_at = now() WHERE restaurant_id = $1`, restA)
+
+	c := first.again([]string{"en"}, dish("50", map[string]string{"en": "Vada"}))
+	labelled(c, "Vada")
+	c.acceptAll()
+	seen := c.mustPreview().Seen
+	c.exec(`UPDATE translations SET state = 'superseded' WHERE label_text = 'With ghee' AND state = 'approved'`)
+	expect(t, "after the label changed", c.add(seen, false), http.StatusConflict, "content_changed")
+	expect(t, "looked again", c.add(c.mustPreview().Seen, false), http.StatusOK, "")
+}
+
 func TestTickNeedsTheDetailsSeen(t *testing.T) {
 	c, _ := newOwnCheck(t, []string{"en"}, dish("40", idli(nil)))
 	c.acceptAll()

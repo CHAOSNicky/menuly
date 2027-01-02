@@ -101,7 +101,8 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.failure.provider_not_configured": "पढ़ने की सेवा चालू नहीं की गई है।",
   "menuImport.failure.page_missing": "पन्ने की तस्वीर नहीं मिली।",
   "menuImport.failure.read_failed": "पढ़ना विफल रहा।",
-  "menuImport.failure.daily_translation_limit": "आज की अनुवाद सीमा पूरी हो गई है।",
+  "menuImport.failure.daily_translation_limit":
+    "24 घंटों में 2,00,000 अक्षरों के अनुवाद की सीमा पूरी हो गई है। बाद में फिर कोशिश करें।",
   "menuImport.failure.translate_failed": "अनुवाद विफल रहा।",
   "menuImport.failure.texts_refused": "कुछ टेक्स्ट का अनुवाद नहीं हो सका। उन्हें खुद टाइप करें।",
   "menuImport.rejected.too_large": "फ़ाइल 25 MB से बड़ी है।",
@@ -129,6 +130,7 @@ export const menuImport: Record<keyof typeof english, string> = {
     "व्यंजन आपके मेनू में जोड़े जाते हैं। मेनू प्रकाशित करने के बाद ग्राहकों को दिखेगा।",
   "menuImport.publish.approval_waiting": "Menuly का भेजा मेनू अभी भी आपकी मंज़ूरी का इंतज़ार कर रहा है।",
   "menuImport.publish.left_out": "जो बाहर रहेगा",
+  "menuImport.publish.hidden": "ग्राहकों को नहीं दिखेंगे: ये छिपे हुए भाग में जुड़ते हैं",
   "menuImport.publish.doubles": "ये किसी व्यंजन को दोहरा सकते हैं: एक बार फिर देखें",
   "menuImport.publish.details": "आपके लिखे आहार और एलर्जी विवरण",
   "menuImport.publish.then_publish": "अपना मेनू प्रकाशित करें",

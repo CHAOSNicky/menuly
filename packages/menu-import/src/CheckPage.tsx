@@ -270,13 +270,15 @@ function Check({
           busy={busy}
           focus={chosen !== null}
           withDiet={own}
-          onChange={(draft) =>
+          onChange={(draft) => {
+            // The row they type in stays open, also when an earlier one waits again.
+            setChosen(r.id);
             setTyped((old) => {
               // After a conflict the newest row is what they go on from.
               const seen = old[r.id]?.seen ?? r.version;
               return { ...old, [r.id]: { base: r, draft, seen } };
-            })
-          }
+            });
+          }}
           onAccept={() => decide(r, "accepted")}
           onReject={() => decide(r, "rejected")}
         />

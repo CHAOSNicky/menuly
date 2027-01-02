@@ -131,7 +131,7 @@ var registry = []CapabilityInfo{
 	{Name: ContentDraftEdit, Scope: ScopeRestaurant, MatrixRow: "Edit the menu, offers included (D-20), with one Save and no review by Menuly (D-116)"},
 	{Name: ContentApprove, Scope: ScopeRestaurant, MatrixRow: "Approve the menu the team prepared; save an edit as approved (D-116, D-143)"},
 	{Name: TranslationLanguagesSelect, Scope: ScopeRestaurant, MatrixRow: "Pick the menu languages (D-120)"},
-	{Name: TranslationApprove, Scope: ScopeRestaurant, MatrixRow: "Confirm the translations in the picked languages (D-161)"},
+	{Name: TranslationApprove, Scope: ScopeRestaurant, MatrixRow: "Write and confirm the translations in the picked languages (D-120, D-161)"},
 	{Name: BrandingDraftEdit, Scope: ScopeRestaurant, MatrixRow: "Edit branding drafts"},
 	{Name: BrandingApprove, Scope: ScopeRestaurant, MatrixRow: "Approve branding"},
 	{Name: PhotosSuppliedUpload, Scope: ScopeRestaurant, MatrixRow: "Upload restaurant-supplied photos"},

@@ -21,6 +21,8 @@ type Seen = {
   refused: Problem | undefined;
   // A menu the team sent waits for the restaurant's approval.
   waiting: boolean;
+  // The names of the menu's hidden sections, in small letters.
+  hidden: Set<string>;
 };
 
 type Problem = { key: MessageKey; vars?: Vars };
@@ -68,11 +70,13 @@ export function PublishUpload({
   const readOnly = useReadOnly();
   const fetcher = useCallback(async (): Promise<Outcome<Seen>> => {
     const api = importApi(client, "restaurant", rid);
-    const [upload, preview, menu] = await Promise.all([
-      api.read(mid),
-      api.preview(mid),
-      client.GET("/api/restaurants/{rid}/menu", { params: { path: { rid } } }).then(outcome),
-    ]);
+    const reading = client
+      .GET("/api/restaurants/{rid}/menu", { params: { path: { rid } } })
+      .then(outcome);
+    // One after the other: the details beside the tick are never older than the token. Newer
+    // ones are refused with it (D-117).
+    const preview = await api.preview(mid);
+    const [upload, menu] = await Promise.all([api.read(mid), reading]);
     if (!upload.ok || !upload.data) return { ...upload, data: undefined };
     return {
       ...upload,
@@ -81,6 +85,11 @@ export function PublishUpload({
         preview: preview.ok ? preview.data : undefined,
         refused: preview.ok ? undefined : problemOf(preview, upload.data.rows, t),
         waiting: menu.data?.onboarding === "waiting",
+        hidden: new Set(
+          menu.data?.categories
+            .filter((c) => c.visibility === "hidden")
+            .map((c) => c.name.toLowerCase()),
+        ),
       },
     };
   }, [client, rid, mid, t]);
@@ -127,7 +136,21 @@ export function PublishUpload({
     );
   }
 
-  const { upload, preview, refused, waiting } = state.data;
+  const { upload, preview, refused, waiting, hidden } = state.data;
+  if (upload.state === "applied") {
+    // Added before: by another person, or by a Publish whose answer was lost.
+    return (
+      <>
+        {back}
+        {heading}
+        <p role="status">{t("menuImport.state.applied")}</p>
+        <MenuState rid={rid} publicUrl={publicUrl} publishPath={`${base}/publish`} />
+        <p>
+          <Link to={`${base}/menu`}>{t("menuImport.add.see_menu")}</Link>
+        </p>
+      </>
+    );
+  }
   const said = problem ?? refused ?? null;
   const out = new Set(preview?.not_added.map((n) => n.row_id));
   const rows = new Map(upload.rows.map((r) => [r.id, r]));
@@ -138,6 +161,11 @@ export function PublishUpload({
   const accepted = upload.rows.filter((r) => r.review_state === "accepted" && !out.has(r.id));
   const detailed = accepted.filter((r) => r.kind === "item" && r.dietary);
   const doubles = accepted.filter((r) => r.flags.includes("possible_double") || r.double_of);
+  // A section of the upload joins the menu's section of the same name, hidden or not.
+  const unseen = accepted.filter((r) => {
+    const section = rows.get(r.parent_row_id ?? "");
+    return section !== undefined && hidden.has(nameOf(section).toLowerCase());
+  });
   const seen = preview?.seen_sha256;
   const needsTick = detailed.length > 0;
 
@@ -148,6 +176,12 @@ export function PublishUpload({
       const result = await importApi(client, "restaurant", rid).publish(mid, seen, needsTick);
       if (result.ok && result.data) {
         setAdded({ result: result.data, live });
+        return;
+      }
+      if (result.code === "import_closed") {
+        // The upload read again says whether it was added or discarded.
+        setDrawn(null);
+        retry();
         return;
       }
       setProblem(problemOf(result, upload.rows, t));
@@ -206,6 +240,16 @@ export function PublishUpload({
                   })}
                 </p>
               ) : null}
+            </section>
+          ) : null}
+          {unseen.length > 0 ? (
+            <section aria-labelledby="import-hidden">
+              <h2 id="import-hidden">{t("menuImport.publish.hidden")}</h2>
+              <ul>
+                {unseen.map((r) => (
+                  <li key={r.id}>{`${named(r.parent_row_id ?? "")}: ${nameOf(r)}`}</li>
+                ))}
+              </ul>
             </section>
           ) : null}
           {doubles.length > 0 ? (

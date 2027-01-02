@@ -13,6 +13,7 @@ package translation
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -302,6 +303,23 @@ func LabelInUse(ctx context.Context, tx pgx.Tx, rid uuid.UUID, label string) (bo
 		return false, fmt.Errorf("load the price label: %w", err)
 	}
 	return len(used) > 0, nil
+}
+
+// LabelsHash names the approved translations of the custom price labels, in all
+// languages, also of labels that no dish has now.
+func LabelsHash(ctx context.Context, tx pgx.Tx, rid uuid.UUID, labels []string) ([32]byte, error) {
+	rows, err := store.New(tx).ApprovedLabelTexts(ctx, store.ApprovedLabelTextsParams{RestaurantID: rid, Labels: labels})
+	if err != nil {
+		return [32]byte{}, fmt.Errorf("load the price labels: %w", err)
+	}
+	h := sha256.New()
+	for _, r := range rows {
+		h.Write(r.ID[:])
+		h.Write(r.ContentSha256)
+	}
+	var out [32]byte
+	h.Sum(out[:0])
+	return out, nil
 }
 
 func textOf(r store.Translation) Text {

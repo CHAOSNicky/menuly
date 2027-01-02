@@ -8,9 +8,9 @@
 
 ## Now
 
-- **Phase:** Build done; Review and close comes next.
-- **Next action:** Review and close (Opus 5.6, `medium`).
-- **Checks:** `make check` with its database tests, `make migrate`, `make rlscheck` and the journeys `own-menu-upload`, `menu-import`, `translations`, `publishing` and `languages-layout` (Chromium, desktop and 360 px) passed on the local stack. Not run: CI (no pull request), Firefox, WebKit, a real phone.
+- **Phase:** Review and close done; the pull request and the founder's own try with a phone are left.
+- **Next action:** the founder asks for the pull request.
+- **Checks:** see "Review and close" under Evidence.
 
 ## Global Constraints
 
@@ -181,10 +181,10 @@ Ways in: a link on the restaurant's start page and on the menu page, both only w
 ## Exit check
 
 - [ ] As the Owner of a new test restaurant, photograph a menu with a phone (on a real iPhone once from the camera and once from the library), correct the draft, publish it and open the public menu (the founder).
-- [ ] On a live menu the draft changes nothing until Publish, and possible doubles are shown.
-- [ ] The daily page limit is the team's; Staff are refused; no other restaurant's upload can be read.
-- [ ] The restaurant writes a translation and confirms an outdated one.
-- [ ] The screens work in four languages.
+- [x] On a live menu the draft changes nothing until Publish, and possible doubles are shown.
+- [x] The daily page limit is the team's; Staff are refused; no other restaurant's upload can be read.
+- [x] The restaurant writes a translation and confirms an outdated one.
+- [x] The screens work in four languages.
 
 ## Evidence
 
@@ -199,3 +199,23 @@ Decided during the build, for the review to weigh:
 - "Make live" on a row the team left checked saves the same text, because the server's check takes drafts only.
 - While the team prepares a first menu, the Owner's Languages page counts approved English only (design call 5); the `translations` journey expects 2 entries before the approval and 5 after. Counting the dishes still being prepared would be a change to `Languages`.
 - The launch check is in doc 12 under G4.
+
+### Review and close
+
+Fixed, each with a test that failed first where behaviour changes:
+
+- The publish page reads the preview before the rows, so the details beside the tick are never older than the token.
+- The row a person types in stays open when a new draft reopens an earlier one.
+- A Publish whose answer was lost: the page then says that the upload was added, with the menu's state.
+- Dishes that join a hidden section of the same name are named before adding.
+- The token covers the translations that the rows' own price labels have already.
+- The text of the translation limit says 24 hours, as D-202 does.
+- The restaurant's upload, check, publish and translation screens are in `languages-layout`, in four languages at 360 px and desktop.
+- `TestPagePaused` of the public menu ran its two cases in a random order and failed by chance; the order is fixed now.
+
+Not changed, with the reason:
+
+- A group of texts that the AI provider refuses is sent again one by one and counted once: D-202 limits what is translated, and the refused group is not. Noted in doc 06.
+- No maximum number of rows added by hand to one upload: the documents give no figure, and dishes typed on the menu have none either. Noted in doc 06.
+
+Checks: the journeys `own-menu-upload`, `languages-layout`, `translations` and `publishing` passed (Chromium, desktop and 360 px), and every part of the full check passed with its database tests; `TestPagePaused` failed in the first run and its package was run again three times after the fix. No migration changed after the build, so `make migrate` and `make rlscheck` were not run again. Not run: CI, Firefox, WebKit, a real phone.

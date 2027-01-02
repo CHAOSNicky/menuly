@@ -978,6 +978,7 @@ CREATE TABLE menu_import_rows (
   price_confidence real,
   double_of       jsonb,                         -- {name, item_id | row_id} of the dish it may repeat (FR-5.8)
   dietary         jsonb,                         -- a dish's diet and allergens typed by an Owner or Manager; NULL: none
+                                                 -- CHECK (dietary IS NULL OR kind = 'item')
   review_state    text NOT NULL DEFAULT 'pending' CHECK (review_state IN ('pending','accepted','rejected')),
   applied_entity_id uuid,                        -- idempotent apply
   corrected       boolean NOT NULL DEFAULT false,  -- a person changed what was read (ME-4)

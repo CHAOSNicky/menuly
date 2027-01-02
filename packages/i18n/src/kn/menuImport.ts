@@ -102,7 +102,8 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.failure.provider_not_configured": "ಓದುವ ಸೇವೆಯನ್ನು ಹೊಂದಿಸಿಲ್ಲ.",
   "menuImport.failure.page_missing": "ಪುಟದ ಚಿತ್ರ ಕಾಣೆಯಾಗಿದೆ.",
   "menuImport.failure.read_failed": "ಓದುವುದು ವಿಫಲವಾಯಿತು.",
-  "menuImport.failure.daily_translation_limit": "ಇಂದಿನ ಅನುವಾದ ಮಿತಿ ತಲುಪಿದೆ.",
+  "menuImport.failure.daily_translation_limit":
+    "24 ಗಂಟೆಗಳಲ್ಲಿ 2,00,000 ಅಕ್ಷರಗಳ ಅನುವಾದ ಮಿತಿ ತಲುಪಿದೆ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   "menuImport.failure.translate_failed": "ಅನುವಾದ ವಿಫಲವಾಯಿತು.",
   "menuImport.failure.texts_refused": "ಕೆಲವು ಪಠ್ಯಗಳನ್ನು ಅನುವಾದಿಸಲು ಆಗಲಿಲ್ಲ. ಅವುಗಳನ್ನು ನೀವೇ ಟೈಪ್ ಮಾಡಿ.",
   "menuImport.rejected.too_large": "ಫೈಲ್ 25 MB ಗಿಂತ ದೊಡ್ಡದಾಗಿದೆ.",
@@ -130,6 +131,7 @@ export const menuImport: Record<keyof typeof english, string> = {
     "ಖಾದ್ಯಗಳು ನಿಮ್ಮ ಮೆನುವಿಗೆ ಸೇರುತ್ತವೆ. ನೀವು ಮೆನು ಪ್ರಕಟಿಸಿದ ನಂತರ ಗ್ರಾಹಕರಿಗೆ ಕಾಣಿಸುತ್ತದೆ.",
   "menuImport.publish.approval_waiting": "Menuly ನಿಮಗೆ ಕಳುಹಿಸಿದ ಮೆನು ಇನ್ನೂ ನಿಮ್ಮ ಅನುಮೋದನೆಗೆ ಕಾಯುತ್ತಿದೆ.",
   "menuImport.publish.left_out": "ಹೊರಗೆ ಉಳಿಯುವವು",
+  "menuImport.publish.hidden": "ಗ್ರಾಹಕರಿಗೆ ಕಾಣುವುದಿಲ್ಲ: ಇವು ಮರೆಮಾಡಿದ ವಿಭಾಗಕ್ಕೆ ಸೇರುತ್ತವೆ",
   "menuImport.publish.doubles": "ಇವು ಒಂದು ಖಾದ್ಯವನ್ನು ಪುನರಾವರ್ತಿಸಬಹುದು: ಮತ್ತೊಮ್ಮೆ ನೋಡಿ",
   "menuImport.publish.details": "ನೀವು ಟೈಪ್ ಮಾಡಿದ ಆಹಾರ ಮತ್ತು ಅಲರ್ಜಿ ವಿವರಗಳು",
   "menuImport.publish.then_publish": "ನಿಮ್ಮ ಮೆನು ಪ್ರಕಟಿಸಿ",

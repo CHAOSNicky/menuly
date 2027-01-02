@@ -88,7 +88,7 @@ var (
 	errNothingToRetry = apperr.New(apperr.Conflict, "nothing_to_retry", "No page is waiting to be read again.")
 	errNoStorage      = errors.New("object storage is not configured (MENULY_S3_BUCKET)")
 	errTranslateLimit = apperr.New(apperr.Conflict, errTranslateLimitCode,
-		"This is more than the characters left to translate today.")
+		"This restaurant reached its limit of 200,000 translated characters in 24 hours.")
 )
 
 func limitReached(left int) error {

@@ -320,7 +320,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Edit the menu, offers included (D-20), with one Save and no review by Menuly (D-116) | ✓ | ✓ | ✗ |
 | Approve the menu the team prepared; save an edit as approved (D-116, D-143) | ✓ | ✓ | ✗ |
 | Pick the menu languages (D-120) | ✓ | ✓ | ✗ |
-| Confirm the translations in the picked languages (D-161) | ✓ | ✓ | ✗ |
+| Write and confirm the translations in the picked languages (D-120, D-161) | ✓ | ✓ | ✗ |
 | Edit branding drafts | ✓ | ✓ | ✗ |
 | Approve branding | ✓ | ✓ | ✗ |
 | Upload restaurant-supplied photos | ✓ | ✓ | ✗ |

@@ -21,6 +21,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
+	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
 var errContentChanged = apperr.New(apperr.Conflict, "content_changed",
@@ -83,7 +84,8 @@ func (s *Service) Preview(ctx context.Context, rid uuid.UUID, a teamchange.Actor
 }
 
 // seenToken names what goes into an upload's menu: the approved menu before,
-// and each row with its version and state. A preview's own menu cannot be
+// each row with its version and state, and the translations that the labels of
+// the rows have already. A preview's own menu cannot be
 // named, because new dishes get new IDs on every run. The caller holds the
 // locks of the menu and of the import.
 func seenToken(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, locales []string, rows []Row) ([32]byte, error) {
@@ -103,6 +105,19 @@ func seenToken(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, locales []stri
 		h.Write(binary.BigEndian.AppendUint64(nil, uint64(r.Version))) //nolint:gosec // G115: a row's version is positive
 		h.Write([]byte(r.ReviewState))
 	}
+	labels := []string{}
+	for _, r := range rows {
+		for _, t := range r.Texts {
+			if t.Field == fieldPriceLabel && t.Locale == "en" {
+				labels = append(labels, t.Text)
+			}
+		}
+	}
+	shown, err := translation.LabelsHash(ctx, tx, rid, labels)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	h.Write(shown[:])
 	var out [32]byte
 	h.Sum(out[:0])
 	return out, nil

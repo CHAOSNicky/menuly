@@ -173,7 +173,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-5.3a Before the reading starts, the person ticks the languages this menu needs; the restaurant's saved menu languages are ticked at the start. AI drafts are made only for the ticked languages, and at onboarding from English that a person has checked; they go live only with the Owner's or a Manager's approval of the whole menu (D-143). The page shows the estimated number of pages and characters first. **[C]** D-137
 - FR-5.4 The draft is shown beside the source, with the text as read. Fields read with low confidence are highlighted. **[C]** D-137. A person accepts, corrects or rejects each row; only accepted rows become items **[C]**.
 - FR-5.5 AI never confirms dietary or allergen details (D-117). Nothing publishes itself (D-64, D-145).
-- FR-5.6 Each restaurant may have 30 pages read a day. **[C]** D-137. A provider failure or a reached limit shows a clear message; typing the menu in by hand always works **[C]**.
+- FR-5.6 Each restaurant may have 30 pages read a day. **[C]** D-137. Of its own uploads it may have at most 100 menu files and 200,000 translated characters in 24 hours. **[C]** D-202. A provider failure or a reached limit shows a clear message; typing the menu in by hand always works **[C]**.
 - FR-5.7 The provider is Sarvam AI, Document AI Extract, with a JSON schema; it stays replaceable. **[C]** D-25. How it is used: doc 03 §11.
 - FR-5.8 A restaurant's upload never changes a live menu by itself: the draft goes live when the Owner or Manager publishes it. **[C]** D-116. Dishes that are already on the menu are shown as possible doubles, and nothing is replaced without a choice **[C]**.
 

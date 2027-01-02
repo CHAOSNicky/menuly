@@ -104,7 +104,8 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.failure.provider_not_configured": "படிக்கும் சேவை அமைக்கப்படவில்லை.",
   "menuImport.failure.page_missing": "பக்கத்தின் படம் காணவில்லை.",
   "menuImport.failure.read_failed": "படித்தல் தோல்வியடைந்தது.",
-  "menuImport.failure.daily_translation_limit": "இன்றைய மொழிபெயர்ப்பு வரம்பு எட்டப்பட்டது.",
+  "menuImport.failure.daily_translation_limit":
+    "24 மணி நேரத்தில் 2,00,000 எழுத்துகள் என்ற மொழிபெயர்ப்பு வரம்பு எட்டப்பட்டது. பிறகு மீண்டும் முயற்சிக்கவும்.",
   "menuImport.failure.translate_failed": "மொழிபெயர்ப்பு தோல்வியடைந்தது.",
   "menuImport.failure.texts_refused":
     "சில உரைகளை மொழிபெயர்க்க முடியவில்லை. அவற்றை நீங்களே தட்டச்சு செய்யுங்கள்.",
@@ -135,6 +136,7 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.publish.approval_waiting":
     "Menuly அனுப்பிய மெனு இன்னும் உங்கள் ஒப்புதலுக்காகக் காத்திருக்கிறது.",
   "menuImport.publish.left_out": "வெளியே இருப்பவை",
+  "menuImport.publish.hidden": "வாடிக்கையாளர்களுக்குத் தெரியாது: இவை மறைக்கப்பட்ட பிரிவில் சேரும்",
   "menuImport.publish.doubles": "இவை ஓர் உணவை மீண்டும் குறிக்கலாம்: மீண்டும் பாருங்கள்",
   "menuImport.publish.details": "நீங்கள் தட்டச்சு செய்த உணவு மற்றும் ஒவ்வாமை விவரங்கள்",
   "menuImport.publish.then_publish": "உங்கள் மெனுவை வெளியிடுங்கள்",
