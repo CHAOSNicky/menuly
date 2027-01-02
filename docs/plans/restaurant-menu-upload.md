@@ -4,19 +4,13 @@
 
 **Goal:** an Owner or Manager photographs the printed menu, corrects what the AI read, publishes it and writes the translations, with no step by Menuly.
 
-**Specification:** doc 06 §1 (row), doc 02 FR-5.1, FR-8.1, FR-8.2; doc 03 §7, §11, §12; doc 04 §5.9, §5.10, §6.2, §6.3; doc 05 §3.7; doc 09 §4. The register wins: D-17, D-18, D-42, D-111, D-116, D-117, D-120, D-137, D-139, D-145, D-181.
+**Specification:** doc 06 §1 (row), doc 02 FR-5.1, FR-8.1, FR-8.2; doc 03 §7, §11, §12; doc 04 §5.9, §5.10, §6.2, §6.3; doc 05 §3.7; doc 09 §4. The register wins: D-17, D-18, D-42, D-111, D-116, D-117, D-120, D-137, D-139, D-145, D-181, D-202.
 
 ## Now
 
-- **Phase:** Plan written; waits for the founder's approval.
+- **Phase:** Plan approved by the founder on 2027-01-02, the limits included (D-202); Build comes next.
 - **Next action:** Build, Task 1 (Sonnet 5.6, `high`).
 - **Checks:** not run (no code yet).
-
-## For the founder
-
-| Point | Recommendation |
-| --- | --- |
-| Daily limits for a restaurant that uploads by itself. The 30 pages a day are decided (D-137); menu files and translated text have no limit yet, because only the team uploaded until now | **[R]** At most 100 menu files and 200,000 translated characters in 24 hours. 30 full pages into three languages are about 180,000 characters, so a normal menu never meets them |
 
 ## Global Constraints
 
@@ -53,7 +47,7 @@
 
 ### Calls made in this plan
 
-1. **Each side sees only its own uploads.** A team upload is not in the restaurant's list, and the other way round (404). The 30 pages a day are shared by both; the limits of files and characters count and stop only the restaurant's.
+1. **Each side sees only its own uploads.** A team upload is not in the restaurant's list, and the other way round (404). The 30 pages a day are shared by both; the limits of files and characters (D-202) count and stop only the restaurant's.
 2. **One new capability, `menu.import`**, for the Owner and Managers: the doc 04 §6.3 row "Upload a menu and publish it (D-116)" moves to §6.2. It is not one of the seven switches.
 3. **Diet and allergens on a dish while checking:** optional, with the fields of the dish page. Without them the dish shows "not provided". Before adding, one tick confirms the details of all dishes that have any; the server refuses without it. Dishes without details need no tick.
 4. **The restaurant's translations are live with its Save** (D-120), only in the picked languages. One that is not complete is refused, in an upload left out and counted, as for the team today.

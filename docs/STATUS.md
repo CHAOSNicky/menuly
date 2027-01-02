@@ -26,7 +26,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Restaurant's own menu upload** (Session 1): the plan waits for the founder's approval. Plan: [`plans/restaurant-menu-upload.md`](plans/restaurant-menu-upload.md).
+**Restaurant's own menu upload** (Session 1): the plan is approved; the build comes next. Plan: [`plans/restaurant-menu-upload.md`](plans/restaurant-menu-upload.md).
 
 **Next:** Bills and payments (Session 2); Owner report (Session 1) after Restaurant's own menu upload. Each task needs the founder's go-ahead.
 
